@@ -1,0 +1,75 @@
+export type View = 'welcome' | 'files' | 'hosts' | 'dashboard' | 'settings';
+export interface Workspace {
+  id: string;
+  name: string;
+  host: string;
+  username: string;
+  port: number;
+  directory: string;
+  openFiles: string[];
+  terminalIds: string[];
+  agentSessionIds: string[];
+}
+export interface WorkspaceInput {
+  name: string;
+  host: string;
+  username: string;
+  port: string;
+  directory: string;
+}
+export function validateWorkspace(input: WorkspaceInput): string | null {
+  if (!input.name.trim()) return '请输入工作区名称。';
+  if (!input.host.trim() || /[\s/@]/.test(input.host))
+    return '请输入有效的主机名、IP 或 Tailscale 地址（不含用户名或空格）。';
+  if (!input.username.trim() || /[\s/@]/.test(input.username))
+    return '请输入有效的 SSH 用户名。';
+  if (
+    !/^\d+$/.test(input.port) ||
+    Number(input.port) < 1 ||
+    Number(input.port) > 65535
+  )
+    return 'SSH 端口需为 1–65535 之间的整数。';
+  if (!input.directory.startsWith('/') || /[\r\n\0]/.test(input.directory))
+    return '请输入 Linux 绝对路径，例如 /home/user/project。';
+  return null;
+}
+export function createWorkspace(input: WorkspaceInput): Workspace {
+  const error = validateWorkspace(input);
+  if (error) throw new Error(error);
+  return {
+    id: crypto.randomUUID(),
+    name: input.name.trim(),
+    host: input.host.trim(),
+    username: input.username.trim(),
+    port: Number(input.port),
+    directory: input.directory.trim(),
+    openFiles: [],
+    terminalIds: [],
+    agentSessionIds: [],
+  };
+}
+export function isWorkspace(value: unknown): value is Workspace {
+  if (!value || typeof value !== 'object') return false;
+  const w = value as Record<string, unknown>;
+  return (
+    typeof w.id === 'string' &&
+    typeof w.name === 'string' &&
+    typeof w.host === 'string' &&
+    typeof w.username === 'string' &&
+    typeof w.port === 'number' &&
+    typeof w.directory === 'string' &&
+    Array.isArray(w.openFiles) &&
+    Array.isArray(w.terminalIds) &&
+    Array.isArray(w.agentSessionIds) &&
+    [w.openFiles, w.terminalIds, w.agentSessionIds].every((a) =>
+      a.every((i) => typeof i === 'string'),
+    ) &&
+    !validateWorkspace({
+      name: w.name,
+      host: w.host,
+      username: w.username,
+      port: String(w.port),
+      directory: w.directory,
+    })
+  );
+}
