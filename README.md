@@ -6,15 +6,19 @@ Tauri 2 · Rust · React · TypeScript · xterm.js
 
 ## 当前实现
 
-- 顶部统一标签，支持左右/上下分屏、拖动标签到另一分屏、调整分屏尺寸。
-- 侧栏直接展示项目历史；项目下有对话草稿历史、文件预览、独立终端。
+- 顶部两个固定页面：Agent 工作台 / SSH Vault，支持 Ctrl+1 / Ctrl+2 切换并保留上下文。
+- 工作台左上会话、左中技能/指令/MCP 配置、左下环境；中央对话、右侧文件树、底部终端。
+- 面板标签可拖到任意边缘拆分或合并为标签组，可多层分屏、调整尺寸、按项目保存布局。
+- SSH Vault 独立管理 Hosts、Keychain、分组和活动 SSH 会话。
+- SSH / WSL / 本地项目可切换；支持真实 PowerShell、WSL 终端和项目文件树。
+- 已连接 SSH 主机显示真实 CPU / 内存采样，支持连接和断开。
 - SSH 主机卡片、搜索、分组、配置详情；读取本机 SSH Config 及 Include。
 - 应用独立 `connections.json`，支持主机新增、修改和删除，不修改系统 SSH Config。
 - 系统 OpenSSH + Rust 管理的 ConPTY + xterm.js：真实交互、密钥/密码认证、resize、断开及重新连接。
 - Ed25519 密钥创建、公钥列表/指纹/复制、公钥上传。保护口令在 PTY 中输入，不写入配置。
 - 通过 SSH 读取项目目录与 UTF-8 文件，只读预览限制为 512 KiB；禁止越出项目根目录。
 
-**Agent Provider 尚未接入。** 对话记录目前是本机草稿，关闭标签后仍可从项目历史恢复，不伪造 Agent 回复。完整 SFTP、编辑器和监控仍属于后续阶段。
+**Agent Provider 尚未接入。** 对话记录目前是本机草稿；技能和 MCP 保存配置引用，尚不执行或建立连接。指令可插入草稿。完整 SFTP、编辑器和监控仍属于后续阶段。
 
 ## 启动
 
@@ -50,7 +54,7 @@ $env:ROVIDE_TEST_SSH_HOST = 'your-ssh-config-alias'
 cargo test --manifest-path src-tauri/Cargo.toml --test ssh_acceptance -- --include-ignored --test-threads=1
 ```
 
-测试包括真实 PTY、中文、远程目录、终端 resize、退出码、密钥生成、项目读取和路径边界。密钥生成测试只使用临时目录。
+测试包括真实 SSH 和 PowerShell PTY、中文、远程目录、终端 resize、退出码、密钥生成、项目读取、路径边界和 SSH 资源指标。密钥生成测试只使用临时目录。
 
 ## 配置与运行时
 
@@ -62,4 +66,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --test ssh_acceptance -- --inclu
 
 项目预览要求远端有 Python 3，并支持无交互 SSH 密钥认证。它不是 SFTP 编辑器，不提供写入。
 
-实施范围、验证结果与限制见 [Phase 1 记录](docs/phase-1.md)。
+实施范围、验证结果与限制见 [工作台重设计](docs/workbench-redesign.md) 和 [Phase 1 记录](docs/phase-1.md)。

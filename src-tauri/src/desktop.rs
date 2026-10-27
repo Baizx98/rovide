@@ -9,14 +9,77 @@ use terminal::{TerminalEvent, Terminals};
 #[tauri::command]
 async fn read_project(
     config: tauri::State<'_, ConfigStore>,
-    host_id: String,
+    host_id: Option<String>,
     root: String,
     path: String,
     action: String,
+    kind: Option<String>,
+    distribution: Option<String>,
 ) -> Result<crate::files::ProjectFileResult, String> {
+    let kind = kind.unwrap_or_else(|| "ssh".into());
+    let host = if kind == "ssh" {
+        Some(config.host(&host_id.ok_or("未关联 SSH 主机")?)?)
+    } else {
+        None
+    };
+    tauri::async_runtime::spawn_blocking(move || match kind.as_str() {
+        "local" => crate::files::read_local(&root, &path, &action),
+        "wsl" => crate::files::read_wsl(
+            &distribution.ok_or("未选择 WSL 发行版")?,
+            &root,
+            &path,
+            &action,
+        ),
+        "ssh" => crate::files::read_project(&host.unwrap(), &root, &path, &action),
+        _ => Err("未知项目类型".into()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn list_environments(
+    config: tauri::State<'_, ConfigStore>,
+) -> crate::environment::EnvironmentInventory {
+    crate::environment::inventory(&config.home)
+}
+#[tauri::command]
+async fn sample_host(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+) -> Result<crate::environment::HostMetrics, String> {
     let host = config.host(&host_id)?;
+    tauri::async_runtime::spawn_blocking(move || crate::environment::sample_host(&host))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn open_environment(
+    terminals: tauri::State<'_, Terminals>,
+    kind: String,
+    directory: Option<String>,
+    distribution: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+) -> Result<String, String> {
+    let terminals = terminals.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        crate::files::read_project(&host, &root, &path, &action)
+        let cmd = match kind.as_str() {
+            "local" => crate::environment::local_terminal(directory.as_deref())?,
+            "wsl" => crate::environment::wsl_terminal(
+                &distribution.ok_or("未选择 WSL 发行版")?,
+                directory.as_deref(),
+            )?,
+            _ => return Err("未知终端环境".into()),
+        };
+        terminals.open(
+            cmd,
+            cols,
+            rows,
+            std::sync::Arc::new(move |event| on_event.send(event).is_ok()),
+            None,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -177,7 +240,10 @@ pub fn run() {
             terminal_resize,
             terminal_ack,
             terminal_close,
-            read_project
+            read_project,
+            list_environments,
+            sample_host,
+            open_environment
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Rovide")

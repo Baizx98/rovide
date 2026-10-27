@@ -103,6 +103,61 @@ fn real_project_preview() {
     let text = rovide_lib::files::read_project(&host, "/", "etc/os-release", "read").unwrap();
     assert!(text.json.contains("NAME="));
     assert!(rovide_lib::files::read_project(&host, "/etc", "../home", "list").is_err());
+    let metrics = rovide_lib::environment::sample_host(&host).unwrap();
+    assert!((0.0..=100.0).contains(&metrics.cpu_percent));
+    assert!(metrics.memory_total > 0);
+    assert!(metrics.memory_used <= metrics.memory_total);
+}
+
+#[test]
+#[cfg(windows)]
+fn native_local_terminal() {
+    let directory = tempfile::tempdir().unwrap();
+    let terminals = Terminals::default();
+    let (tx, rx) = mpsc::channel();
+    let id = terminals
+        .open(
+            rovide_lib::environment::local_terminal(directory.path().to_str()).unwrap(),
+            100,
+            30,
+            Arc::new(move |e| tx.send(e).is_ok()),
+            None,
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut output = Vec::new();
+    let mut sent = false;
+    let mut code = None;
+    while Instant::now() < deadline {
+        match rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(TerminalEvent::Data { data }) => {
+                if data.windows(4).any(|w| w == b"\x1b[6n") {
+                    terminals.write(&id, "\x1b[1;1R").unwrap();
+                }
+                terminals.ack(&id, data.len());
+                output.extend(data);
+                if !sent && String::from_utf8_lossy(&output).contains("PS ") {
+                    terminals
+                        .write(
+                            &id,
+                            "[Console]::WriteLine('LOCAL_'+'READY'); (Get-Location).Path; exit\r",
+                        )
+                        .unwrap();
+                    sent = true;
+                }
+            }
+            Ok(TerminalEvent::Exit { code: c }) => {
+                code = c;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let _ = terminals.close(&id);
+    let text = String::from_utf8_lossy(&output);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("LOCAL_READY"), "{text}");
+    assert!(text.contains(directory.path().to_str().unwrap()), "{text}");
 }
 
 #[test]

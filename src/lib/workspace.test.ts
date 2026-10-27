@@ -28,6 +28,28 @@ const input: WorkspaceInput = {
   directory: '/home/student/project',
 };
 describe('workspace configuration', () => {
+  it('stores local and WSL projects with their actual transport', () => {
+    const local = createWorkspace({
+      ...input,
+      kind: 'local',
+      host: '',
+      username: '',
+      directory: 'C:\\Users\\developer\\project',
+    });
+    expect(isWorkspace(local)).toBe(true);
+    expect(
+      validateWorkspace({ ...input, kind: 'local', directory: '/linux/path' }),
+    ).toBeTruthy();
+    const wsl = createWorkspace({
+      ...input,
+      kind: 'wsl',
+      host: '',
+      username: '',
+      distribution: 'Ubuntu',
+    });
+    expect(isWorkspace(wsl)).toBe(true);
+    expect(validateWorkspace({ ...input, kind: 'wsl' })).toBeTruthy();
+  });
   it('accepts a Tailscale hostname and keeps future runtime contexts empty', () => {
     const workspace = createWorkspace(input);
     expect(workspace.port).toBe(22);

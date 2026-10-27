@@ -1,5 +1,7 @@
 export type View = 'workspace' | 'terminal' | 'files' | 'monitor' | 'agent';
 export interface Workspace {
+  kind?: 'ssh' | 'local' | 'wsl';
+  distribution?: string;
   id: string;
   name: string;
   host: string;
@@ -12,6 +14,8 @@ export interface Workspace {
   hostId?: string;
 }
 export interface WorkspaceInput {
+  kind?: 'ssh' | 'local' | 'wsl';
+  distribution?: string;
   hostId?: string;
   name: string;
   host: string;
@@ -21,16 +25,33 @@ export interface WorkspaceInput {
 }
 export function validateWorkspace(input: WorkspaceInput): string | null {
   if (!input.name.trim()) return '请输入工作区名称。';
-  if (!input.host.trim() || /[\s/@]/.test(input.host))
+  if (
+    (!input.kind || input.kind === 'ssh') &&
+    (!input.host.trim() || /[\s/@]/.test(input.host))
+  )
     return '请输入有效的主机名、IP 或 Tailscale 地址（不含用户名或空格）。';
-  if (!input.username.trim() || /[\s/@]/.test(input.username))
+  if (
+    (!input.kind || input.kind === 'ssh') &&
+    (!input.username.trim() || /[\s/@]/.test(input.username))
+  )
     return '请输入有效的 SSH 用户名。';
   if (
-    !/^\d+$/.test(input.port) ||
-    Number(input.port) < 1 ||
-    Number(input.port) > 65535
+    (!input.kind || input.kind === 'ssh') &&
+    (!/^\d+$/.test(input.port) ||
+      Number(input.port) < 1 ||
+      Number(input.port) > 65535)
   )
     return 'SSH 端口需为 1–65535 之间的整数。';
+  if (input.kind === 'wsl' && !input.distribution?.trim())
+    return '请选择 WSL 发行版。';
+  if (input.kind === 'local') {
+    if (
+      !/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(input.directory) ||
+      /[\r\n\0]/.test(input.directory)
+    )
+      return '请输入 Windows 绝对路径。';
+    return null;
+  }
   if (!input.directory.startsWith('/') || /[\r\n\0]/.test(input.directory))
     return '请输入 Linux 绝对路径，例如 /home/user/project。';
   return null;
@@ -49,6 +70,8 @@ export function createWorkspace(input: WorkspaceInput): Workspace {
     terminalIds: [],
     agentSessionIds: [],
     hostId: input.hostId,
+    kind: input.kind ?? 'ssh',
+    distribution: input.distribution,
   };
 }
 export function isWorkspace(value: unknown): value is Workspace {
@@ -61,6 +84,9 @@ export function isWorkspace(value: unknown): value is Workspace {
     typeof w.username === 'string' &&
     typeof w.port === 'number' &&
     typeof w.directory === 'string' &&
+    (w.kind === undefined ||
+      ['ssh', 'local', 'wsl'].includes(w.kind as string)) &&
+    (w.distribution === undefined || typeof w.distribution === 'string') &&
     Array.isArray(w.openFiles) &&
     Array.isArray(w.terminalIds) &&
     Array.isArray(w.agentSessionIds) &&
@@ -73,6 +99,8 @@ export function isWorkspace(value: unknown): value is Workspace {
       username: w.username,
       port: String(w.port),
       directory: w.directory,
+      kind: w.kind as WorkspaceInput['kind'],
+      distribution: w.distribution as string | undefined,
     })
   );
 }

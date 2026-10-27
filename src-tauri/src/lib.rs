@@ -1,6 +1,7 @@
 pub mod config;
 #[cfg(feature = "desktop")]
 mod desktop;
+pub mod environment;
 pub mod files;
 pub mod ssh;
 pub mod terminal;

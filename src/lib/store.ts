@@ -9,6 +9,8 @@ import {
 
 export type TabKind = 'agent' | 'terminal' | 'files' | 'monitor';
 export interface WorkTab {
+  environmentKind?: 'ssh' | 'local' | 'wsl';
+  distribution?: string;
   id: string;
   kind: TabKind;
   title: string;

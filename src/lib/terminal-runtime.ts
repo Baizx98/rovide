@@ -10,11 +10,15 @@ export interface RuntimeStatus {
   message?: string;
   code?: number | null;
   operation?: TerminalRequest['type'];
+  hostId?: string;
 }
 export const useTerminalStatus = create<{
   sessions: Record<string, RuntimeStatus>;
 }>()(() => ({ sessions: {} }));
 function update(id: string, status: RuntimeStatus) {
+  const request = queued.get(id) ?? entries.get(id)?.request;
+  if (request?.type === 'ssh' || request?.type === 'upload')
+    status.hostId = request.hostId;
   useTerminalStatus.setState((s) => ({
     sessions: { ...s.sessions, [id]: status },
   }));
@@ -156,7 +160,9 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
         else {
           entry.closed = true;
           entry.terminal.options.disableStdin = true;
-          const success = request.type !== 'ssh' && event.code === 0;
+          const success =
+            (request.type === 'keygen' || request.type === 'upload') &&
+            event.code === 0;
           update(id, {
             status: event.code === 0 ? 'closed' : 'error',
             code: event.code,

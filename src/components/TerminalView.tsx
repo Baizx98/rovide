@@ -27,9 +27,22 @@ export function TerminalView({
   const running =
     !!status && ['connecting', 'connected', 'running'].includes(status.status);
   useEffect(() => {
-    if (initialized && ref.current) return attachTerminal(tab.id, ref.current);
-  }, [tab.id, initialized]);
+    if (initialized && visible && ref.current)
+      return attachTerminal(tab.id, ref.current);
+  }, [tab.id, initialized, visible]);
   const connect = () => {
+    if (tab.environmentKind === 'local') {
+      queueTerminal(tab.id, { type: 'local', directory: tab.directory });
+      return;
+    }
+    if (tab.environmentKind === 'wsl' && tab.distribution) {
+      queueTerminal(tab.id, {
+        type: 'wsl',
+        distribution: tab.distribution,
+        directory: tab.directory,
+      });
+      return;
+    }
     if (!host) return;
     onBind(host.id);
     queueTerminal(tab.id, {
@@ -55,8 +68,10 @@ export function TerminalView({
             </button>
           ) : (
             initialized &&
-            host &&
-            status?.operation === 'ssh' && (
+            (host ||
+              tab.environmentKind === 'local' ||
+              tab.environmentKind === 'wsl') &&
+            ['ssh', 'local', 'wsl'].includes(status?.operation ?? '') && (
               <button
                 className="icon-button"
                 title="重新连接"
@@ -78,9 +93,15 @@ export function TerminalView({
       />
       {!initialized && (
         <div className="terminal-empty">
-          {host ? (
+          {host ||
+          tab.environmentKind === 'local' ||
+          tab.environmentKind === 'wsl' ? (
             <Button variant="outline" disabled={!desktop} onClick={connect}>
-              连接 {host.name}
+              {host
+                ? `连接 ${host.name}`
+                : tab.environmentKind === 'wsl'
+                  ? `打开 ${tab.distribution}`
+                  : '打开本地终端'}
             </Button>
           ) : (
             <span>尚未关联 SSH 主机</span>

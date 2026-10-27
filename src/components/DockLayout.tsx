@@ -1,0 +1,215 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { Columns2, Rows2, X, type LucideIcon } from 'lucide-react';
+import { useDockStore } from '../lib/dock-store';
+import { type DockNode, type Edge } from '../lib/dock';
+export interface PanelDescriptor {
+  title: string;
+  icon: LucideIcon;
+  content: (visible: boolean) => ReactNode;
+  closable?: boolean;
+}
+export const PANEL_DRAG = 'application/x-rovide-panel';
+export function DockLayout({
+  scope,
+  tree,
+  describe,
+  onClose,
+  visible = true,
+}: {
+  scope: string;
+  tree: DockNode;
+  describe: (id: string) => PanelDescriptor;
+  onClose?: (id: string) => void;
+  visible?: boolean;
+}) {
+  const dock = useDockStore();
+  const container = useRef<HTMLDivElement>(null);
+  const [drop, setDrop] = useState<Edge | null>(null);
+  if (tree.type === 'split')
+    return (
+      <div className={`dock-split ${tree.axis}`} ref={container}>
+        <div
+          className="dock-branch"
+          style={{ flexBasis: `${tree.ratio * 100}%` }}
+        >
+          <DockLayout
+            scope={scope}
+            tree={tree.first}
+            describe={describe}
+            onClose={onClose}
+            visible={visible}
+          />
+        </div>
+        <div
+          className="dock-separator"
+          role="separator"
+          aria-label="调整面板大小"
+          aria-orientation={
+            tree.axis === 'horizontal' ? 'vertical' : 'horizontal'
+          }
+          aria-valuenow={Math.round(tree.ratio * 100)}
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key.startsWith('Arrow')) {
+              e.preventDefault();
+              dock.resize(
+                scope,
+                tree.id,
+                tree.ratio +
+                  (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -0.03 : 0.03),
+              );
+            }
+          }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            const rect = container.current!.getBoundingClientRect();
+            const move = (event: PointerEvent) =>
+              dock.resize(
+                scope,
+                tree.id,
+                tree.axis === 'horizontal'
+                  ? (event.clientX - rect.left) / rect.width
+                  : (event.clientY - rect.top) / rect.height,
+              );
+            const up = () => {
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up);
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up, { once: true });
+          }}
+        />
+        <div
+          className="dock-branch"
+          style={{ flexBasis: `${(1 - tree.ratio) * 100}%` }}
+        >
+          <DockLayout
+            scope={scope}
+            tree={tree.second}
+            describe={describe}
+            onClose={onClose}
+            visible={visible}
+          />
+        </div>
+      </div>
+    );
+  const getEdge = (element: HTMLElement, x: number, y: number): Edge => {
+    const r = element.getBoundingClientRect(),
+      dx = (x - r.left) / r.width,
+      dy = (y - r.top) / r.height;
+    return dx < 0.19
+      ? 'left'
+      : dx > 0.81
+        ? 'right'
+        : dy < 0.22
+          ? 'top'
+          : dy > 0.78
+            ? 'bottom'
+            : 'center';
+  };
+  return (
+    <section
+      className={`dock-group ${drop ? 'drag-target' : ''}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(PANEL_DRAG)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        setDrop(getEdge(e.currentTarget, e.clientX, e.clientY));
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrop(null);
+        try {
+          const payload = JSON.parse(e.dataTransfer.getData(PANEL_DRAG));
+          if (payload.scope === scope && typeof payload.panel === 'string')
+            dock.move(
+              scope,
+              payload.panel,
+              tree.id,
+              getEdge(e.currentTarget, e.clientX, e.clientY),
+            );
+        } catch {
+          /* An unrelated drag is ignored. */
+        }
+      }}
+    >
+      <div className="dock-tabbar" role="tablist">
+        {tree.tabs.map((panel) => {
+          const item = describe(panel);
+          return (
+            <div
+              className={`dock-tab ${tree.active === panel ? 'active' : ''}`}
+              key={panel}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData(
+                  PANEL_DRAG,
+                  JSON.stringify({ scope, panel }),
+                );
+              }}
+            >
+              <button
+                role="tab"
+                aria-selected={tree.active === panel}
+                onClick={() => dock.activate(scope, tree.id, panel)}
+              >
+                <item.icon size={14} />
+                <span>{item.title}</span>
+              </button>
+              {item.closable !== false && (
+                <button
+                  className="dock-close"
+                  aria-label={`关闭面板 ${item.title}`}
+                  onClick={() =>
+                    onClose ? onClose(panel) : dock.close(scope, panel)
+                  }
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+        <div className="dock-tab-spacer" />
+        <button
+          className="icon-button dock-split-button"
+          title="将当前面板向右分屏"
+          aria-label={`向右分屏 ${describe(tree.active).title}`}
+          disabled={tree.tabs.length < 2}
+          onClick={() => dock.move(scope, tree.active, tree.id, 'right')}
+        >
+          <Columns2 size={13} />
+        </button>
+        <button
+          className="icon-button dock-split-button"
+          title="将当前面板向下分屏"
+          aria-label={`向下分屏 ${describe(tree.active).title}`}
+          disabled={tree.tabs.length < 2}
+          onClick={() => dock.move(scope, tree.active, tree.id, 'bottom')}
+        >
+          <Rows2 size={13} />
+        </button>
+      </div>
+      <div className="dock-body">
+        {tree.tabs.map((panel) => (
+          <div
+            className="dock-panel"
+            key={panel}
+            hidden={tree.active !== panel}
+          >
+            {describe(panel).content(visible && tree.active === panel)}
+          </div>
+        ))}
+      </div>
+      {drop && (
+        <div className={`dock-drop-preview ${drop}`} aria-hidden="true">
+          <span>{drop === 'center' ? '合并标签' : '拆分面板'}</span>
+        </div>
+      )}
+    </section>
+  );
+}

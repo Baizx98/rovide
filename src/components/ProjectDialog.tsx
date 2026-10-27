@@ -1,0 +1,180 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Modal } from './Modal';
+import { Button } from './ui/button';
+import { useAppStore } from '../lib/store';
+import type { Host } from '../lib/backend';
+import type { Workspace } from '../lib/workspace';
+import type { EnvironmentInventory } from './EnvironmentPanel';
+export interface ProjectDialogData {
+  project?: Workspace;
+  kind?: 'ssh' | 'local' | 'wsl';
+  distribution?: string;
+}
+export function ProjectDialog({
+  data,
+  hosts,
+  environments,
+  onClose,
+  onDone,
+}: {
+  data: ProjectDialogData | null;
+  hosts: Host[];
+  environments?: EnvironmentInventory;
+  onClose: () => void;
+  onDone: (id: string) => void;
+}) {
+  const [kind, setKind] = useState<'ssh' | 'local' | 'wsl'>('ssh');
+  const [name, setName] = useState('');
+  const [hostId, setHostId] = useState('');
+  const [distribution, setDistribution] = useState('');
+  const [directory, setDirectory] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (data) {
+      const kind = data.project?.kind ?? data.kind ?? 'ssh';
+      setKind(kind);
+      setName(data.project?.name ?? '');
+      setHostId(data.project?.hostId ?? hosts[0]?.id ?? '');
+      setDistribution(
+        data.project?.distribution ??
+          data.distribution ??
+          environments?.wslDistributions[0] ??
+          '',
+      );
+      setDirectory(
+        data.project?.directory ??
+          (kind === 'local' ? (environments?.localHome ?? '') : ''),
+      );
+      setError('');
+    }
+  }, [data]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const h = hosts.find((h) => h.id === hostId);
+    if (kind === 'ssh' && !h) {
+      setError('请选择 SSH 主机。');
+      return;
+    }
+    const input = {
+      kind,
+      name,
+      hostId: kind === 'ssh' ? hostId : undefined,
+      host:
+        kind === 'ssh'
+          ? h!.target
+          : kind === 'wsl'
+            ? distribution
+            : (environments?.localName ?? '本机'),
+      username: h?.username ?? 'default',
+      port: String(h?.port ?? 22),
+      directory,
+      distribution: kind === 'wsl' ? distribution : undefined,
+    };
+    try {
+      if (data?.project)
+        useAppStore.getState().updateWorkspace(data.project.id, input);
+      else useAppStore.getState().addWorkspace(input);
+      const id = data?.project?.id ?? useAppStore.getState().activeId!;
+      onClose();
+      onDone(id);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  return (
+    <Modal
+      title={data?.project ? '项目设置' : '添加项目'}
+      description=""
+      open={!!data}
+      onClose={onClose}
+    >
+      <form onSubmit={submit}>
+        <div className="project-type-selector" role="tablist">
+          {(['ssh', 'wsl', 'local'] as const).map((k) => (
+            <button
+              key={k}
+              role="tab"
+              type="button"
+              aria-selected={kind === k}
+              onClick={() => {
+                setKind(k);
+                setDirectory(
+                  k === 'local' ? (environments?.localHome ?? '') : '',
+                );
+              }}
+            >
+              {{ ssh: 'SSH', wsl: 'WSL', local: '本地' }[k]}
+            </button>
+          ))}
+        </div>
+        <label className="form-field">
+          项目名称
+          <input
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="off"
+          />
+        </label>
+        {kind === 'ssh' && (
+          <label className="form-field">
+            主机
+            <select
+              required
+              value={hostId}
+              onChange={(e) => setHostId(e.target.value)}
+            >
+              <option value="" disabled>
+                选择主机
+              </option>
+              {hosts.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === 'wsl' && (
+          <label className="form-field">
+            发行版
+            <select
+              required
+              value={distribution}
+              onChange={(e) => setDistribution(e.target.value)}
+            >
+              <option value="" disabled>
+                选择发行版
+              </option>
+              {environments?.wslDistributions.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="form-field">
+          项目目录
+          <input
+            required
+            value={directory}
+            onChange={(e) => setDirectory(e.target.value)}
+            placeholder={
+              kind === 'local' ? 'C:\\projects\\app' : '/home/user/project'
+            }
+          />
+        </label>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <Button type="button" variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button type="submit">保存</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

@@ -40,12 +40,14 @@ export function HostManager({
   error,
   refresh,
   onLaunch,
+  groupFilter,
 }: {
   section: 'hosts' | 'keys';
   inventory?: HostInventory;
   error: string;
   refresh: () => Promise<void>;
   onLaunch: (request: TerminalRequest, title: string, host?: Host) => void;
+  groupFilter?: string;
 }) {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState('');
@@ -102,10 +104,13 @@ export function HostManager({
   };
   const connect = (host: Host) =>
     onLaunch({ type: 'ssh', hostId: host.id }, host.name, host);
+  useEffect(() => {
+    if (groupFilter !== undefined) setGroup(groupFilter);
+  }, [groupFilter]);
   return (
     <div className="host-library">
       <header className="library-heading">
-        <h1>{section === 'hosts' ? '主机' : '密钥'}</h1>
+        <h1>{section === 'hosts' ? 'Hosts' : 'Keychain'}</h1>
         <div>
           <button
             className="icon-button"
@@ -143,7 +148,7 @@ export function HostManager({
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        {section === 'hosts' && (
+        {section === 'hosts' && groupFilter === undefined && (
           <select
             aria-label="主机分组"
             value={group}

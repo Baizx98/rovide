@@ -35,6 +35,8 @@ export type TerminalEvent =
   | { type: 'exit'; code: number | null }
   | { type: 'error'; message: string };
 export type TerminalRequest =
+  | { type: 'local'; directory?: string }
+  | { type: 'wsl'; distribution: string; directory?: string }
   | { type: 'ssh'; hostId: string; directory?: string }
   | { type: 'keygen'; name: string }
   | { type: 'upload'; hostId: string; privatePath: string };
@@ -47,17 +49,30 @@ export async function call<T>(
   return invoke<T>(command, args);
 }
 export const backend = {
+  environments: () =>
+    call<{ localName: string; localHome: string; wslDistributions: string[] }>(
+      'list_environments',
+    ),
+  metrics: (hostId: string) =>
+    call<{ cpuPercent: number; memoryUsed: number; memoryTotal: number }>(
+      'sample_host',
+      { hostId },
+    ),
   readProject: async (
-    hostId: string,
+    hostId: string | undefined,
     root: string,
     path: string,
     action: 'list' | 'read',
+    kind: 'ssh' | 'local' | 'wsl' = 'ssh',
+    distribution?: string,
   ) => {
     const result = await call<{ json: string }>('read_project', {
-      hostId,
+      hostId: hostId ?? null,
       root,
       path,
       action,
+      kind,
+      distribution: distribution ?? null,
     });
     return JSON.parse(result.json) as {
       entries?: { name: string; path: string; directory: boolean }[];
@@ -79,6 +94,15 @@ export const backend = {
     const onEventChannel = new Channel<TerminalEvent>();
     onEventChannel.onmessage = onEvent;
     const options = { onEvent: onEventChannel };
+    if (request.type === 'local' || request.type === 'wsl')
+      return call<string>('open_environment', {
+        ...options,
+        kind: request.type,
+        directory: request.directory ?? null,
+        distribution: request.type === 'wsl' ? request.distribution : null,
+        cols,
+        rows,
+      });
     if (request.type === 'ssh')
       return call<string>('connect_ssh', {
         ...options,
