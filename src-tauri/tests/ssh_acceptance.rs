@@ -1,0 +1,163 @@
+use rovide_lib::{
+    config::{ConfigStore, Host},
+    ssh,
+    terminal::{TerminalEvent, Terminals},
+};
+use std::{
+    sync::{mpsc, Arc},
+    time::{Duration, Instant},
+};
+
+#[test]
+#[ignore = "Set ROVIDE_TEST_SSH_HOST to an authorized host before running"]
+fn real_ssh_pty_acceptance() {
+    let target = std::env::var("ROVIDE_TEST_SSH_HOST").expect("set ROVIDE_TEST_SSH_HOST");
+    let host = Host {
+        id: "acceptance".into(),
+        name: target.clone(),
+        target,
+        username: None,
+        port: None,
+        identity_file: None,
+        group: String::new(),
+        source: "system".into(),
+    };
+    let terminals = Terminals::default();
+    let (tx, rx) = mpsc::channel();
+    let marker = format!("rovide-{}", uuid::Uuid::new_v4());
+    let id = terminals
+        .open(
+            ssh::terminal_command(&host, Some("/tmp"), &marker).unwrap(),
+            100,
+            30,
+            Arc::new(move |e| tx.send(e).is_ok()),
+            Some(marker),
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(35);
+    let mut output = Vec::new();
+    let mut connected = false;
+    let mut code = None;
+    while Instant::now() < deadline {
+        let event = match rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(e) => e,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => break,
+        };
+        match event {
+            TerminalEvent::Data { data } => {
+                if data.windows(4).any(|w| w == b"\x1b[6n") {
+                    terminals.write(&id, "\x1b[1;1R").unwrap();
+                }
+                terminals.ack(&id, data.len());
+                output.extend(data);
+            }
+            TerminalEvent::Connected => {
+                connected = true;
+                terminals.resize(&id, 100, 37).unwrap();
+                terminals.write(&id,"printf '__ROVIDE_NATIVE__\\n'; pwd; tty; stty size; printf '中文\\n'; exit\r").unwrap();
+            }
+            TerminalEvent::Exit { code: c } => {
+                code = c;
+                break;
+            }
+            TerminalEvent::Error { message } => panic!("{message}"),
+        }
+    }
+    let _ = terminals.close(&id);
+    let text = String::from_utf8_lossy(&output);
+    assert!(
+        connected,
+        "SSH shell did not report ready; collected {} bytes",
+        output.len()
+    );
+    assert_eq!(code, Some(0));
+    assert!(text.contains("__ROVIDE_NATIVE__"));
+    assert!(text.contains("/tmp"));
+    assert!(text.contains("/dev/pts/"));
+    assert!(text.contains("37 100"));
+    assert!(text.contains("中文"));
+}
+
+#[test]
+#[ignore = "Read-only preview on an explicitly authorized SSH host"]
+fn real_project_preview() {
+    let target = std::env::var("ROVIDE_TEST_SSH_HOST").unwrap();
+    let host = Host {
+        id: "acceptance".into(),
+        name: target.clone(),
+        target,
+        username: None,
+        port: None,
+        identity_file: None,
+        group: String::new(),
+        source: "system".into(),
+    };
+    let result = rovide_lib::files::read_project(&host, "/", "", "list").unwrap();
+    let value: serde_json::Value = serde_json::from_str(&result.json).unwrap();
+    assert!(value["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["name"] == "etc"));
+    let text = rovide_lib::files::read_project(&host, "/", "etc/os-release", "read").unwrap();
+    assert!(text.json.contains("NAME="));
+    assert!(rovide_lib::files::read_project(&host, "/etc", "../home", "list").is_err());
+}
+
+#[test]
+fn native_key_generation() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = ConfigStore::new(directory.path().join("app"), directory.path().join("home"));
+    let terminals = Terminals::default();
+    let (tx, rx) = mpsc::channel();
+    let id = terminals
+        .open(
+            ssh::keygen_command(&config, "acceptance").unwrap(),
+            100,
+            30,
+            Arc::new(move |e| tx.send(e).is_ok()),
+            None,
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut output = Vec::new();
+    let mut supplied = 0;
+    let mut code = None;
+    while Instant::now() < deadline {
+        let event = match rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(e) => e,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => break,
+        };
+        match event {
+            TerminalEvent::Data { data } => {
+                if data.windows(4).any(|w| w == b"\x1b[6n") {
+                    terminals.write(&id, "\x1b[1;1R").unwrap();
+                }
+                terminals.ack(&id, data.len());
+                output.extend(data);
+                let text = String::from_utf8_lossy(&output);
+                if supplied == 0 && text.contains("passphrase") {
+                    terminals.write(&id, "\r").unwrap();
+                    supplied = 1;
+                } else if supplied == 1 && text.contains("again") {
+                    terminals.write(&id, "\r").unwrap();
+                    supplied = 2;
+                }
+            }
+            TerminalEvent::Exit { code: c } => {
+                code = c;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let _ = terminals.close(&id);
+    assert_eq!(code, Some(0), "{}", String::from_utf8_lossy(&output));
+    let keys = ssh::list_keys(&config).unwrap();
+    assert_eq!(keys.len(), 1);
+    assert!(keys[0].public_key.starts_with("ssh-ed25519 "));
+    assert!(keys[0].fingerprint.contains("SHA256:"));
+    assert!(ssh::keygen_command(&config, "acceptance").is_err());
+}

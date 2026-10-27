@@ -1,84 +1,65 @@
 # Rovide
 
-Your Remote, Agent-Native IDE.
+Remote-first, Agent-native IDE for Windows and remote Linux hosts.
 
-基于 **Tauri 2 + Rust + React + TypeScript + Vite**，面向 Windows 本机与远程 Linux 服务器的轻量 IDE。UI 使用 Tailwind CSS 4 与 shadcn/ui 基础组件（Radix UI + CVA）。
+Tauri 2 · Rust · React · TypeScript · xterm.js
 
-## 当前进度：Phase 0 界面 Demo
+## 当前实现
 
-- IDE 主布局：活动栏、工作区侧栏、中央内容、Agent 区域、底部终端区域与状态栏。
-- 工作台、SSH 主机、远程文件、监控、设置的 hash 路由。
-- 创建、切换、筛选、移除工作区；校验主机、用户名、SSH 端口与 Linux 绝对路径。
-- Zustand 统一管理工作区与布局，通过版本化 localStorage 恢复配置。
-- Tauri Rust 启动入口、最小权限和 `app_info` IPC；设置页区分桌面与浏览器环境。
+- 顶部统一标签，支持左右/上下分屏、拖动标签到另一分屏、调整分屏尺寸。
+- 侧栏直接展示项目历史；项目下有对话草稿历史、文件预览、独立终端。
+- SSH 主机卡片、搜索、分组、配置详情；读取本机 SSH Config 及 Include。
+- 应用独立 `connections.json`，支持主机新增、修改和删除，不修改系统 SSH Config。
+- 系统 OpenSSH + Rust 管理的 ConPTY + xterm.js：真实交互、密钥/密码认证、resize、断开及重新连接。
+- Ed25519 密钥创建、公钥列表/指纹/复制、公钥上传。保护口令在 PTY 中输入，不写入配置。
+- 通过 SSH 读取项目目录与 UTF-8 文件，只读预览限制为 512 KiB；禁止越出项目根目录。
 
-**当前不包含真实 SSH、SFTP、PTY、Monaco 或 Agent 接入。** 所有后续模块显示明确的空状态，不伪造远程数据。Phase 0 的 Windows 原生验收尚未完成，原因及验证记录见 [阶段记录](docs/phase-0.md)。
+**Agent Provider 尚未接入。** 对话记录目前是本机草稿，关闭标签后仍可从项目历史恢复，不伪造 Agent 回复。完整 SFTP、编辑器和监控仍属于后续阶段。
 
-## 运行界面 Demo
+## 启动
 
-需要 Node.js 22.12+（或 24 LTS）与 pnpm 11。
-
-```powershell
-pnpm install
-pnpm dev
-```
-
-打开 <http://127.0.0.1:1420>。此模式复用完整 React 界面，但不提供 Tauri IPC；工作区数据仅属于当前浏览器源。桌面应用使用独立的 WebView 本地存储。
-
-## 运行 Windows 桌面应用
-
-先安装 [Tauri 官方 Windows 前置依赖](https://v2.tauri.app/start/prerequisites/#windows)：
-
-1. Microsoft C++ Build Tools，选择 **Desktop development with C++**，包含 MSVC 与 Windows SDK。
-2. Rust 稳定版，使用 `x86_64-pc-windows-msvc` 工具链。
-3. Microsoft Edge WebView2 Runtime。
-
-安装后重新打开终端，检查 `rustc --version` 与 `cargo --version`，然后运行：
+需要 Node.js 22.12+、pnpm 11、Rust stable（MSVC）、Visual Studio C++ 桌面开发组件、Windows SDK 和 WebView2。安装 Rust 后须重开终端以刷新 PATH。
 
 ```powershell
 pnpm install
-pnpm tauri info
 pnpm tauri dev
 ```
 
-编译桌面可执行文件：
+独立桌面可执行文件（不生成安装包）：
 
 ```powershell
-pnpm tauri build --no-bundle
+pnpm desktop:build
 ```
 
-成功后文件位于 `src-tauri/target/release/rovide.exe`。当前关闭安装包生成，Windows 安装包留在 Phase 6。
+输出：`src-tauri/target/debug/rovide.exe`，内嵌前端资源，可以直接运行，无需 Vite 服务。正式优化构建使用 `pnpm tauri build --features custom-protocol --no-bundle`。先执行测试，再生成交付构建：Cargo 集成测试可能重建同目录下的开发版二进制。
+
+`pnpm dev` 仅用于浏览器 UI 预览，不会提供本机 SSH、密钥或远程文件能力。
 
 ## 验证
 
 ```powershell
 pnpm build
 pnpm test
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-`pnpm build` 包含 TypeScript 检查与 Vite 生产构建。Vitest 覆盖配置校验、工作区隔离、活动工作区删除回退、持久化恢复与无效缓存过滤。浏览器人工验收流程见 [阶段记录](docs/phase-0.md)。
+在用户明确授权的服务器上运行 SSH 验收（不会修改远端授权文件）：
 
-## 目录
-
-```text
-src/
-  App.tsx                 IDE 布局、路由与页面
-  components/ui/          shadcn/ui 基础组件
-  lib/workspace.ts        工作区模型与校验
-  lib/store.ts            状态管理及本地持久化
-  lib/backend.ts          Tauri IPC 边界与浏览器环境识别
-  styles.css              主题与布局
-src-tauri/
-  src/lib.rs              Rust 应用和 IPC 命令
-  capabilities/           Tauri 最小权限
-  tauri.conf.json         桌面窗口、CSP 与构建配置
-docs/
-  requirements.md         产品范围和分阶段计划
-  phase-0.md              最小范围、测试结果和已知问题
+```powershell
+$env:ROVIDE_TEST_SSH_HOST = 'your-ssh-config-alias'
+cargo test --manifest-path src-tauri/Cargo.toml --test ssh_acceptance -- --include-ignored --test-threads=1
 ```
 
-统一上下文为 `SSH Host + Remote Directory + Open Files + Terminals + Agent Sessions`。当前后三项保留为空数组，不提前实现连接池、运行时或 Provider 基础设施。
+测试包括真实 PTY、中文、远程目录、终端 resize、退出码、密钥生成、项目读取和路径边界。密钥生成测试只使用临时目录。
 
-快捷键：`Ctrl K` 创建工作区；`` Ctrl ` `` 切换终端。面板也可通过顶栏按钮及设置页切换。
+## 配置与运行时
 
-一次只实施一个 Phase；上一阶段确认后才进入下一阶段。
+- 主机：应用配置目录下的 `connections.json`（版本 1）。Windows 通常为 `%APPDATA%/dev.rovide.desktop/connections.json`；主机详情可查看实际路径。
+- 新密钥：同目录下 `ssh/keys/`，与主机 JSON 分开，后续 WebDAV 同步不应包含私钥。
+- 系统主机：`~/.ssh/config`，只读枚举具体别名；连接时由 OpenSSH 解析完整规则，包括代理、跳板、known_hosts 和密钥代理。
+- 项目、布局、草稿：桌面 WebView 的本地存储，浏览器预览有独立存储。旧的验收 A/B 示例记录会迁移清理，用户项目保留。
+- 终端进程由 Rust 后端持有，标签移动或项目切换不会重建进程；退出应用会关闭连接。重启后标签保留，连接需主动重连。
+
+项目预览要求远端有 Python 3，并支持无交互 SSH 密钥认证。它不是 SFTP 编辑器，不提供写入。
+
+实施范围、验证结果与限制见 [Phase 1 记录](docs/phase-1.md)。

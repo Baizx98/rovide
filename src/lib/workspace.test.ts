@@ -83,18 +83,18 @@ describe('workspace switching', () => {
   it('restores workspace and layout from local configuration', async () => {
     useAppStore.getState().addWorkspace(input);
     const id = useAppStore.getState().activeId;
-    useAppStore.getState().toggleAgent();
+    useAppStore.getState().mergePanes(id!);
     const saved = localStorage.getItem('rovide:config')!;
     useAppStore.setState({
       workspaces: [],
       activeId: null,
-      agentVisible: true,
+      layouts: {},
     });
     localStorage.setItem('rovide:config', saved);
     await useAppStore.persist.rehydrate();
     expect(useAppStore.getState().activeId).toBe(id);
     expect(useAppStore.getState().workspaces[0].host).toBe(input.host);
-    expect(useAppStore.getState().agentVisible).toBe(false);
+    expect(useAppStore.getState().layouts[id!].panes).toHaveLength(1);
   });
   it('drops invalid saved workspaces and stale active identifiers', async () => {
     localStorage.setItem(
@@ -111,6 +111,6 @@ describe('workspace switching', () => {
     await useAppStore.persist.rehydrate();
     expect(useAppStore.getState().workspaces).toEqual([]);
     expect(useAppStore.getState().activeId).toBeNull();
-    expect(useAppStore.getState().agentVisible).toBe(true);
+    expect(useAppStore.getState().layouts).toEqual({});
   });
 });

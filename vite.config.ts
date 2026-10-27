@@ -9,5 +9,13 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    rollupOptions: {
+      output: {
+        manualChunks: (id) =>
+          id.includes('@xterm') ? 'terminal-vendor' : undefined,
+      },
+    },
+  },
 });

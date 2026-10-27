@@ -1,0 +1,281 @@
+use crate::config::{validate_host, ConfigStore, Host};
+use portable_pty::CommandBuilder;
+use serde::Serialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::Duration,
+};
+use wait_timeout::ChildExt;
+
+pub fn ssh_program() -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()))
+            .join("System32/OpenSSH/ssh.exe")
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from("ssh")
+    }
+}
+pub fn keygen_program() -> PathBuf {
+    ssh_program().with_file_name(if cfg!(windows) {
+        "ssh-keygen.exe"
+    } else {
+        "ssh-keygen"
+    })
+}
+
+pub fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\"'\"'"))
+}
+
+pub fn ssh_arguments(host: &Host) -> Result<Vec<String>, String> {
+    validate_host(host)?;
+    let mut args = vec![
+        "-o".into(),
+        "ConnectTimeout=15".into(),
+        "-o".into(),
+        "ServerAliveInterval=15".into(),
+        "-o".into(),
+        "ServerAliveCountMax=3".into(),
+    ];
+    if let Some(user) = &host.username {
+        args.extend(["-l".into(), user.clone()]);
+    }
+    if let Some(port) = host.port {
+        args.extend(["-p".into(), port.to_string()]);
+    }
+    if let Some(key) = &host.identity_file {
+        args.extend([
+            "-i".into(),
+            key.clone(),
+            "-o".into(),
+            "IdentitiesOnly=yes".into(),
+        ]);
+    }
+    Ok(args)
+}
+
+pub fn terminal_command(
+    host: &Host,
+    directory: Option<&str>,
+    marker: &str,
+) -> Result<CommandBuilder, String> {
+    let mut cmd = CommandBuilder::new(ssh_program());
+    cmd.args(ssh_arguments(host)?);
+    cmd.arg("-tt");
+    cmd.arg(&host.target);
+    let cd = match directory {
+        Some(dir) if !dir.is_empty() => {
+            if !dir.starts_with('/') || dir.contains(['\0', '\n', '\r']) {
+                return Err("远程工作目录必须是 Linux 绝对路径".into());
+            }
+            format!("cd -- {} || exit 72; ", shell_quote(dir))
+        }
+        _ => String::new(),
+    };
+    cmd.arg(format!(
+        "{cd}printf '\\033]777;{marker}\\007'; exec \"${{SHELL:-/bin/sh}}\" -i"
+    ));
+    Ok(cmd)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedHost {
+    pub hostname: String,
+    pub username: String,
+    pub port: String,
+    pub identity_files: Vec<String>,
+}
+
+pub fn resolve(host: &Host) -> Result<ResolvedHost, String> {
+    let mut command = Command::new(ssh_program());
+    command
+        .arg("-G")
+        .args(ssh_arguments(host)?)
+        .arg(&host.target);
+    let output = bounded_output(command)?;
+    let mut result = ResolvedHost {
+        hostname: host.target.clone(),
+        username: String::new(),
+        port: "22".into(),
+        identity_files: vec![],
+    };
+    for line in output.lines() {
+        if let Some((key, value)) = line.split_once(' ') {
+            match key {
+                "hostname" => result.hostname = value.into(),
+                "user" => result.username = value.into(),
+                "port" => result.port = value.into(),
+                "identityfile" => result.identity_files.push(value.into()),
+                _ => {}
+            }
+        }
+    }
+    Ok(result)
+}
+
+pub fn bounded_output(mut command: Command) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("无法启动 OpenSSH：{e}"))?;
+    // Drain both pipes concurrently so errors and large configs cannot deadlock wait().
+    use std::io::Read;
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut data = Vec::new();
+        let _ = stdout.read_to_end(&mut data);
+        data
+    });
+    let err = std::thread::spawn(move || {
+        let mut data = Vec::new();
+        let _ = stderr.read_to_end(&mut data);
+        data
+    });
+    let status = child
+        .wait_timeout(Duration::from_secs(15))
+        .map_err(|e| e.to_string())?;
+    if status.is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let output = out.join().unwrap_or_default();
+    let errors = err.join().unwrap_or_default();
+    let status = status.ok_or("OpenSSH 配置解析超时")?;
+    if !status.success() {
+        return Err(String::from_utf8_lossy(&errors).into_owned());
+    }
+    Ok(String::from_utf8_lossy(&output).into_owned())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicKey {
+    pub name: String,
+    pub public_key: String,
+    pub fingerprint: String,
+    pub private_path: String,
+}
+
+pub fn list_keys(store: &ConfigStore) -> Result<Vec<PublicKey>, String> {
+    let mut result = vec![];
+    for directory in [store.home.join(".ssh"), store.key_dir()] {
+        if !directory.exists() {
+            continue;
+        }
+        for entry in fs::read_dir(directory)
+            .map_err(|e| e.to_string())?
+            .flatten()
+        {
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("pub") {
+                continue;
+            }
+            let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            if validate_public_key(&text).is_err() {
+                continue;
+            }
+            let mut fingerprint = Command::new(keygen_program());
+            fingerprint.args(["-lf", &path.to_string_lossy()]);
+            result.push(PublicKey {
+                name: path.file_stem().unwrap().to_string_lossy().into_owned(),
+                public_key: text.trim().into(),
+                fingerprint: bounded_output(fingerprint)?.trim().into(),
+                private_path: path.with_extension("").display().to_string(),
+            });
+        }
+    }
+    Ok(result)
+}
+
+pub fn validate_public_key(key: &str) -> Result<(), String> {
+    let parts: Vec<_> = key.split_whitespace().collect();
+    if key.trim().contains(['\n', '\r'])
+        || parts.len() < 2
+        || ![
+            "ssh-ed25519",
+            "ssh-rsa",
+            "ecdsa-sha2-nistp256",
+            "ecdsa-sha2-nistp384",
+            "ecdsa-sha2-nistp521",
+            "sk-ssh-ed25519@openssh.com",
+            "sk-ecdsa-sha2-nistp256@openssh.com",
+        ]
+        .contains(&parts[0])
+        || !parts[1]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+/=".contains(c))
+    {
+        return Err("只接受单行 OpenSSH 公钥，不接受私钥或 authorized_keys 选项".into());
+    }
+    Ok(())
+}
+
+pub fn keygen_command(store: &ConfigStore, name: &str) -> Result<CommandBuilder, String> {
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+    {
+        return Err("密钥名仅支持字母、数字、下划线与连字符".into());
+    }
+    fs::create_dir_all(store.key_dir()).map_err(|e| e.to_string())?;
+    let path = store.key_dir().join(name);
+    if path.exists() || path.with_extension("pub").exists() {
+        return Err("同名密钥已存在，拒绝覆盖".into());
+    }
+    let mut cmd = CommandBuilder::new(keygen_program());
+    cmd.args(["-t", "ed25519", "-C", "rovide", "-f"]);
+    cmd.arg(path);
+    // Passphrases are entered directly in the PTY, never passed as process arguments.
+    Ok(cmd)
+}
+
+pub fn upload_command(host: &Host, public_key: &str) -> Result<CommandBuilder, String> {
+    validate_public_key(public_key)?;
+    let key = shell_quote(public_key.trim());
+    // Use exact-line deduplication; never replace existing authorized_keys.
+    let script = format!("set -eu; umask 077; mkdir -p \"$HOME/.ssh\"; touch \"$HOME/.ssh/authorized_keys\"; chmod 700 \"$HOME/.ssh\"; chmod 600 \"$HOME/.ssh/authorized_keys\"; if ! grep -qxF -- {key} \"$HOME/.ssh/authorized_keys\"; then printf '\\n%s\\n' {key} >> \"$HOME/.ssh/authorized_keys\"; fi; printf 'Rovide: public key installed\\n'");
+    let mut cmd = CommandBuilder::new(ssh_program());
+    cmd.args(ssh_arguments(host)?);
+    cmd.arg("-tt");
+    cmd.arg(&host.target);
+    cmd.arg(script);
+    Ok(cmd)
+}
+
+pub fn public_key_from_path(store: &ConfigStore, private_path: &Path) -> Result<String, String> {
+    list_keys(store)?
+        .into_iter()
+        .find(|k| Path::new(&k.private_path) == private_path)
+        .map(|k| k.public_key)
+        .ok_or_else(|| "未找到已列出的公钥，请刷新密钥列表".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shell_arguments_are_data() {
+        assert_eq!(
+            shell_quote("/home/a'b/$(touch x)"),
+            "'/home/a'\"'\"'b/$(touch x)'"
+        );
+        assert!(validate_public_key("-----BEGIN OPENSSH PRIVATE KEY-----").is_err());
+        assert!(validate_public_key("ssh-ed25519 AAAA\nssh-ed25519 BBBB").is_err());
+        assert!(validate_public_key("ssh-ed25519 AAAA comment").is_ok());
+    }
+}

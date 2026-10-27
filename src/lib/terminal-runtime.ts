@@ -1,0 +1,266 @@
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { create } from 'zustand';
+import { backend, type TerminalRequest } from './backend';
+
+export type TerminalStatus =
+  'idle' | 'connecting' | 'connected' | 'running' | 'closed' | 'error';
+export interface RuntimeStatus {
+  status: TerminalStatus;
+  message?: string;
+  code?: number | null;
+  operation?: TerminalRequest['type'];
+}
+export const useTerminalStatus = create<{
+  sessions: Record<string, RuntimeStatus>;
+}>()(() => ({ sessions: {} }));
+function update(id: string, status: RuntimeStatus) {
+  useTerminalStatus.setState((s) => ({
+    sessions: { ...s.sessions, [id]: status },
+  }));
+}
+interface Entry {
+  terminal: Terminal;
+  fit: FitAddon;
+  request?: TerminalRequest;
+  sessionId?: string;
+  starting: boolean;
+  closed: boolean;
+  pendingAck: number;
+  input: Promise<void>;
+  generation: number;
+  pendingInput: string[];
+}
+const entries = new Map<string, Entry>();
+const queued = new Map<string, TerminalRequest>();
+
+function entryFor(id: string): Entry {
+  let entry = entries.get(id);
+  if (entry) return entry;
+  const terminal = new Terminal({
+    fontFamily:
+      '"MesloLGS NF", "CaskaydiaCove Nerd Font", "JetBrainsMono Nerd Font", "Cascadia Mono", Consolas, monospace',
+    fontSize: 13,
+    lineHeight: 1.35,
+    cursorBlink: true,
+    scrollback: 5000,
+    allowProposedApi: false,
+    theme: {
+      background: '#17191c',
+      foreground: '#d2e2dc',
+      cursor: '#8dd4b4',
+      selectionBackground: '#3b675b',
+      black: '#17191c',
+      red: '#e6998d',
+      green: '#8fcea9',
+      yellow: '#ddcc93',
+      blue: '#8db4d2',
+      magenta: '#c0a7d4',
+      cyan: '#8ccfc9',
+      white: '#d2e2dc',
+    },
+  });
+  const fit = new FitAddon();
+  terminal.loadAddon(fit);
+  entry = {
+    terminal,
+    fit,
+    starting: false,
+    closed: false,
+    pendingAck: 0,
+    input: Promise.resolve(),
+    generation: 0,
+    pendingInput: [],
+  };
+  entries.set(id, entry);
+  terminal.onData((data) => {
+    const e = entries.get(id);
+    if (!e || e.closed) return;
+    if (!e.sessionId) {
+      if (e.starting) e.pendingInput.push(data);
+      return;
+    }
+    const sessionId = e.sessionId;
+    const generation = e.generation;
+    e.input = e.input
+      .then(() => {
+        if (!e.closed && e.generation === generation)
+          return backend.write(sessionId, data);
+      })
+      .catch((error) => {
+        update(id, {
+          status: 'error',
+          message: String(error),
+          operation: e.request?.type,
+        });
+      });
+  });
+  terminal.onResize(({ cols, rows }) => {
+    const e = entries.get(id);
+    if (e?.sessionId && !e.closed)
+      void backend.resize(e.sessionId, cols, rows).catch(() => {});
+  });
+  return entry;
+}
+
+export function queueTerminal(id: string, request: TerminalRequest) {
+  const existing = entries.get(id);
+  if (existing?.sessionId && !existing.closed) return;
+  queued.set(id, request);
+  update(id, {
+    status: request.type === 'ssh' ? 'connecting' : 'running',
+    operation: request.type,
+  });
+  const entry = entries.get(id);
+  if (entry?.terminal.element) void start(id, entry, request);
+}
+async function start(id: string, entry: Entry, request: TerminalRequest) {
+  if (entry.starting || (entry.sessionId && !entry.closed)) return;
+  queued.delete(id);
+  entry.request = request;
+  entry.starting = true;
+  entry.closed = false;
+  entry.sessionId = undefined;
+  entry.pendingAck = 0;
+  entry.pendingInput = [];
+  const generation = ++entry.generation;
+  entry.terminal.reset();
+  update(id, {
+    status: request.type === 'ssh' ? 'connecting' : 'running',
+    operation: request.type,
+  });
+  entry.terminal.options.disableStdin = false;
+  try {
+    const sessionId = await backend.start(
+      request,
+      (event) => {
+        if (entries.get(id) !== entry || entry.generation !== generation)
+          return;
+        if (event.type === 'data')
+          entry.terminal.write(new Uint8Array(event.data), () => {
+            if (entry.generation !== generation) return;
+            if (entry.sessionId)
+              void backend
+                .ack(entry.sessionId, event.data.length)
+                .catch(() => {});
+            else entry.pendingAck += event.data.length;
+          });
+        else if (event.type === 'connected')
+          update(id, { status: 'connected', operation: request.type });
+        else if (event.type === 'error')
+          update(id, {
+            status: 'error',
+            message: event.message,
+            operation: request.type,
+          });
+        else {
+          entry.closed = true;
+          entry.terminal.options.disableStdin = true;
+          const success = request.type !== 'ssh' && event.code === 0;
+          update(id, {
+            status: event.code === 0 ? 'closed' : 'error',
+            code: event.code,
+            operation: request.type,
+            message: success
+              ? request.type === 'keygen'
+                ? '密钥已创建，可回到终端页刷新密钥列表。'
+                : '公钥已上传。'
+              : `会话结束，退出码 ${event.code ?? '未知'}。`,
+          });
+          entry.terminal.writeln(
+            `\r\n\x1b[90m[会话结束 · ${event.code ?? 'unknown'}]\x1b[0m`,
+          );
+        }
+      },
+      Math.max(2, entry.terminal.cols),
+      Math.max(1, entry.terminal.rows),
+    );
+    if (
+      entry.closed ||
+      entries.get(id) !== entry ||
+      entry.generation !== generation
+    ) {
+      await backend.close(sessionId);
+      return;
+    }
+    entry.sessionId = sessionId;
+    for (const data of entry.pendingInput.splice(0))
+      entry.input = entry.input.then(() => backend.write(sessionId, data));
+    await entry.input;
+    if (entry.pendingAck) {
+      void backend.ack(sessionId, entry.pendingAck);
+      entry.pendingAck = 0;
+    }
+    await backend
+      .resize(sessionId, entry.terminal.cols, entry.terminal.rows)
+      .catch(() => {});
+    entry.terminal.focus();
+  } catch (error) {
+    if (entries.get(id) !== entry || entry.generation !== generation) return;
+    entry.closed = true;
+    entry.terminal.options.disableStdin = true;
+    update(id, {
+      status: 'error',
+      message: String(error),
+      operation: request.type,
+    });
+  } finally {
+    entry.starting = false;
+    const next = queued.get(id);
+    if (next && entries.get(id) === entry) void start(id, entry, next);
+  }
+}
+
+export function attachTerminal(id: string, container: HTMLElement) {
+  const entry = entryFor(id);
+  if (entry.terminal.element) container.appendChild(entry.terminal.element);
+  else entry.terminal.open(container);
+  const resize = () => {
+    if (container.clientWidth > 0 && container.clientHeight > 0) {
+      try {
+        entry.fit.fit();
+      } catch {
+        /* Ignore an intermediate split layout. */
+      }
+    }
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+  const request = queued.get(id);
+  if (request) void start(id, entry, request);
+  return () => observer.disconnect();
+}
+export function disconnectTerminal(id: string) {
+  const entry = entries.get(id);
+  if (!entry) return;
+  entry.closed = true;
+  entry.generation++;
+  entry.terminal.options.disableStdin = true;
+  update(id, {
+    status: 'closed',
+    message: '已断开连接。',
+    operation: entry.request?.type,
+  });
+  if (entry.sessionId)
+    void backend
+      .close(entry.sessionId)
+      .catch((error) =>
+        update(id, { status: 'error', message: String(error) }),
+      );
+}
+export function disposeTerminal(id: string) {
+  disconnectTerminal(id);
+  const entry = entries.get(id);
+  entry?.terminal.dispose();
+  entries.delete(id);
+  queued.delete(id);
+  useTerminalStatus.setState((s) => {
+    const sessions = { ...s.sessions };
+    delete sessions[id];
+    return { sessions };
+  });
+}
+export function hasTerminal(id: string) {
+  return entries.has(id) || queued.has(id);
+}

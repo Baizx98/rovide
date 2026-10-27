@@ -1,4 +1,4 @@
-export type View = 'welcome' | 'files' | 'hosts' | 'dashboard' | 'settings';
+export type View = 'workspace' | 'terminal' | 'files' | 'monitor' | 'agent';
 export interface Workspace {
   id: string;
   name: string;
@@ -9,8 +9,10 @@ export interface Workspace {
   openFiles: string[];
   terminalIds: string[];
   agentSessionIds: string[];
+  hostId?: string;
 }
 export interface WorkspaceInput {
+  hostId?: string;
   name: string;
   host: string;
   username: string;
@@ -46,6 +48,7 @@ export function createWorkspace(input: WorkspaceInput): Workspace {
     openFiles: [],
     terminalIds: [],
     agentSessionIds: [],
+    hostId: input.hostId,
   };
 }
 export function isWorkspace(value: unknown): value is Workspace {
