@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
 import { useAppStore } from '../lib/store';
 import type { Host } from '../lib/backend';
 import type { Workspace } from '../lib/workspace';
 import type { EnvironmentInventory } from './EnvironmentPanel';
+import { DirectoryPicker } from './DirectoryPicker';
+import { backend, desktop } from '../lib/backend';
 export interface ProjectDialogData {
   project?: Workspace;
   kind?: 'ssh' | 'local' | 'wsl';
@@ -29,7 +31,13 @@ export function ProjectDialog({
   const [distribution, setDistribution] = useState('');
   const [directory, setDirectory] = useState('');
   const [error, setError] = useState('');
+  const [browsing, setBrowsing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const generation = useRef(0);
   useEffect(() => {
+    generation.current++;
+    setBusy(false);
+    setBrowsing(false);
     if (data) {
       const kind = data.project?.kind ?? data.kind ?? 'ssh';
       setKind(kind);
@@ -48,8 +56,10 @@ export function ProjectDialog({
       setError('');
     }
   }, [data]);
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    const token = generation.current;
     const h = hosts.find((h) => h.id === hostId);
     if (kind === 'ssh' && !h) {
       setError('请选择 SSH 主机。');
@@ -71,6 +81,18 @@ export function ProjectDialog({
       distribution: kind === 'wsl' ? distribution : undefined,
     };
     try {
+      setBusy(true);
+      setError('');
+      if (desktop)
+        await backend.readProject(
+          input.hostId,
+          directory,
+          '',
+          'list',
+          kind,
+          input.distribution,
+        );
+      if (token !== generation.current) return;
       if (data?.project)
         useAppStore.getState().updateWorkspace(data.project.id, input);
       else useAppStore.getState().addWorkspace(input);
@@ -78,7 +100,9 @@ export function ProjectDialog({
       onClose();
       onDone(id);
     } catch (e) {
-      setError(String(e));
+      if (token === generation.current) setError(String(e));
+    } finally {
+      if (token === generation.current) setBusy(false);
     }
   };
   return (
@@ -88,7 +112,7 @@ export function ProjectDialog({
       open={!!data}
       onClose={onClose}
     >
-      <form onSubmit={submit}>
+      <form onSubmit={(e) => void submit(e)}>
         <div className="project-type-selector" role="tablist">
           {(['ssh', 'wsl', 'local'] as const).map((k) => (
             <button
@@ -163,6 +187,20 @@ export function ProjectDialog({
             }
           />
         </label>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={
+            !desktop ||
+            busy ||
+            (kind === 'ssh' && !hostId) ||
+            (kind === 'wsl' && !distribution)
+          }
+          onClick={() => setBrowsing(true)}
+        >
+          浏览目录…
+        </Button>
         {error && (
           <p className="inline-error" role="alert">
             {error}
@@ -172,9 +210,25 @@ export function ProjectDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>
-          <Button type="submit">保存</Button>
+          <Button type="submit" disabled={busy}>
+            {busy ? '验证目录…' : '保存'}
+          </Button>
         </div>
       </form>
+      <DirectoryPicker
+        open={browsing}
+        source={{
+          kind,
+          hostId: kind === 'ssh' ? hostId : undefined,
+          distribution: kind === 'wsl' ? distribution : undefined,
+        }}
+        initial={
+          directory ||
+          (kind === 'local' ? (environments?.localHome ?? 'C:\\') : '/')
+        }
+        onClose={() => setBrowsing(false)}
+        onSelect={setDirectory}
+      />
     </Modal>
   );
 }

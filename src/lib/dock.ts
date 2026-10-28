@@ -30,6 +30,41 @@ export function defaultDock(): DockNode {
     second: group(['files']),
   };
 }
+// Conversation selection belongs to the project, not to the docking tree.
+export function singleWorkspaceChat(tree: DockNode): DockNode {
+  const chats = groups(tree)
+    .flatMap((g) => g.tabs)
+    .filter((t) => t === 'chat' || t.startsWith('chat:'));
+  if (chats.length === 1 && chats[0] === 'chat') return tree;
+  let placed = false;
+  const walk = (node: DockNode): DockNode | null => {
+    if (node.type === 'group') {
+      const tabs: string[] = [];
+      for (const panel of node.tabs) {
+        if (panel === 'chat' || panel.startsWith('chat:')) {
+          if (!placed) {
+            tabs.push('chat');
+            placed = true;
+          }
+        } else tabs.push(panel);
+      }
+      return tabs.length
+        ? {
+            ...node,
+            tabs,
+            active: tabs.includes(node.active) ? node.active : tabs[0],
+          }
+        : null;
+    }
+    const first = walk(node.first),
+      second = walk(node.second);
+    return first && second ? { ...node, first, second } : (first ?? second);
+  };
+  const normalized = walk(tree) ?? group(['chat']);
+  return placed
+    ? normalized
+    : movePanel(normalized, 'chat', groups(normalized)[0].id, 'center');
+}
 export function groups(tree: DockNode): DockGroup[] {
   return tree.type === 'group'
     ? [tree]

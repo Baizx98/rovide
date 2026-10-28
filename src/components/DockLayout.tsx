@@ -7,6 +7,7 @@ export interface PanelDescriptor {
   icon: LucideIcon;
   content: (visible: boolean) => ReactNode;
   closable?: boolean;
+  tabless?: boolean;
 }
 export const PANEL_DRAG = 'application/x-rovide-panel';
 export function DockLayout({
@@ -136,64 +137,66 @@ export function DockLayout({
         }
       }}
     >
-      <div className="dock-tabbar" role="tablist">
-        {tree.tabs.map((panel) => {
-          const item = describe(panel);
-          return (
-            <div
-              className={`dock-tab ${tree.active === panel ? 'active' : ''}`}
-              key={panel}
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData(
-                  PANEL_DRAG,
-                  JSON.stringify({ scope, panel }),
-                );
-              }}
-            >
-              <button
-                role="tab"
-                aria-selected={tree.active === panel}
-                onClick={() => dock.activate(scope, tree.id, panel)}
+      {!(tree.tabs.length === 1 && describe(tree.tabs[0]).tabless) && (
+        <div className="dock-tabbar" role="tablist">
+          {tree.tabs.map((panel) => {
+            const item = describe(panel);
+            return (
+              <div
+                className={`dock-tab ${tree.active === panel ? 'active' : ''}`}
+                key={panel}
+                draggable={!item.tabless}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData(
+                    PANEL_DRAG,
+                    JSON.stringify({ scope, panel }),
+                  );
+                }}
               >
-                <item.icon size={14} />
-                <span>{item.title}</span>
-              </button>
-              {item.closable !== false && (
                 <button
-                  className="dock-close"
-                  aria-label={`关闭面板 ${item.title}`}
-                  onClick={() =>
-                    onClose ? onClose(panel) : dock.close(scope, panel)
-                  }
+                  role="tab"
+                  aria-selected={tree.active === panel}
+                  onClick={() => dock.activate(scope, tree.id, panel)}
                 >
-                  <X size={12} />
+                  <item.icon size={14} />
+                  <span>{item.title}</span>
                 </button>
-              )}
-            </div>
-          );
-        })}
-        <div className="dock-tab-spacer" />
-        <button
-          className="icon-button dock-split-button"
-          title="将当前面板向右分屏"
-          aria-label={`向右分屏 ${describe(tree.active).title}`}
-          disabled={tree.tabs.length < 2}
-          onClick={() => dock.move(scope, tree.active, tree.id, 'right')}
-        >
-          <Columns2 size={13} />
-        </button>
-        <button
-          className="icon-button dock-split-button"
-          title="将当前面板向下分屏"
-          aria-label={`向下分屏 ${describe(tree.active).title}`}
-          disabled={tree.tabs.length < 2}
-          onClick={() => dock.move(scope, tree.active, tree.id, 'bottom')}
-        >
-          <Rows2 size={13} />
-        </button>
-      </div>
+                {item.closable !== false && (
+                  <button
+                    className="dock-close"
+                    aria-label={`关闭面板 ${item.title}`}
+                    onClick={() =>
+                      onClose ? onClose(panel) : dock.close(scope, panel)
+                    }
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <div className="dock-tab-spacer" />
+          <button
+            className="icon-button dock-split-button"
+            title="将当前面板向右分屏"
+            aria-label={`向右分屏 ${describe(tree.active).title}`}
+            disabled={tree.tabs.length < 2}
+            onClick={() => dock.move(scope, tree.active, tree.id, 'right')}
+          >
+            <Columns2 size={13} />
+          </button>
+          <button
+            className="icon-button dock-split-button"
+            title="将当前面板向下分屏"
+            aria-label={`向下分屏 ${describe(tree.active).title}`}
+            disabled={tree.tabs.length < 2}
+            onClick={() => dock.move(scope, tree.active, tree.id, 'bottom')}
+          >
+            <Rows2 size={13} />
+          </button>
+        </div>
+      )}
       <div className="dock-body">
         {tree.tabs.map((panel) => (
           <div

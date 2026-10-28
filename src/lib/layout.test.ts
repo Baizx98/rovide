@@ -25,21 +25,22 @@ describe('project layout and conversation history', () => {
     expect(l.tabs).toEqual([]);
     expect(validLayout(l)).toBe(true);
   });
-  it('keeps history and draft after closing a conversation tab', () => {
+  it('selects saved history without creating a central conversation tab', () => {
     const s = useAppStore.getState();
-    const id = s.newConversation(GLOBAL);
+    const id = 'saved';
+    useAppStore.setState({
+      conversations: {
+        [GLOBAL]: [{ id, title: 'Draft', draft: '', createdAt: 1 }],
+      },
+    });
     s.saveDraft(GLOBAL, id, 'Review the terminal\nMore context');
-    const tab = useAppStore.getState().layouts[GLOBAL].tabs[0];
-    s.closeTab(GLOBAL, tab.id);
     expect(useAppStore.getState().conversations[GLOBAL][0].draft).toContain(
       'More context',
     );
     s.openConversation(GLOBAL, id);
     s.openConversation(GLOBAL, id);
-    expect(useAppStore.getState().layouts[GLOBAL].tabs).toHaveLength(1);
-    expect(useAppStore.getState().layouts[GLOBAL].tabs[0].title).toBe(
-      'Review the terminal',
-    );
+    expect(useAppStore.getState().layouts[GLOBAL]).toBeUndefined();
+    expect(useAppStore.getState().currentConversations[GLOBAL]).toBe(id);
   });
   it('splits and merges without duplicating a terminal identity', () => {
     const s = useAppStore.getState();
@@ -59,8 +60,14 @@ describe('project layout and conversation history', () => {
   });
   it('isolates drafts between projects and deletes only the requested history', () => {
     const s = useAppStore.getState();
-    const a = s.newConversation('a');
-    const b = s.newConversation('b');
+    const a = 'a',
+      b = 'b';
+    useAppStore.setState({
+      conversations: {
+        a: [{ id: a, title: 'A', draft: '', createdAt: 1 }],
+        b: [{ id: b, title: 'B', draft: '', createdAt: 2 }],
+      },
+    });
     s.saveDraft('a', a, 'Project A');
     expect(useAppStore.getState().conversations.b[0].draft).toBe('');
     s.removeConversation('a', a);

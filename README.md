@@ -7,7 +7,8 @@ Tauri 2 · Rust · React · TypeScript · xterm.js
 ## 当前实现
 
 - 顶部两个固定页面：Agent 工作台 / SSH Vault，支持 Ctrl+1 / Ctrl+2 切换并保留上下文。
-- 工作台左上会话、左中技能/指令/MCP 配置、左下环境；中央对话、右侧文件树、底部终端。
+- 工作台左上为项目 → 会话树，左中技能/指令/MCP 配置、左下环境；中央为唯一当前会话，文件树与终端沿用既有实现。
+- 项目选择、历史选择、展开状态、新会话草稿按项目持久化；新建会话与输入草稿不会提前创建历史或中央聊天标签。
 - 面板标签可拖到任意边缘拆分或合并为标签组，可多层分屏、调整尺寸、按项目保存布局。
 - SSH Vault 独立管理 Hosts、Keychain、分组和活动 SSH 会话。
 - SSH / WSL / 本地项目可切换；支持真实 PowerShell、WSL 终端和项目文件树。
@@ -66,4 +67,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --test ssh_acceptance -- --inclu
 
 项目预览要求远端有 Python 3，并支持无交互 SSH 密钥认证。它不是 SFTP 编辑器，不提供写入。
 
-实施范围、验证结果与限制见 [工作台重设计](docs/workbench-redesign.md) 和 [Phase 1 记录](docs/phase-1.md)。
+最新实施范围、验证结果与限制见 [项目导航阶段 1](docs/project-navigation-stage-1.md)。之前记录见 [工作台重设计](docs/workbench-redesign.md) 和 [Phase 1 记录](docs/phase-1.md)。

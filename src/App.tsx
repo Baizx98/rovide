@@ -256,8 +256,8 @@ export default function App() {
             <>
               <button
                 className={`icon-button ${sidebar ? 'enabled' : ''}`}
-                aria-label="切换会话侧栏"
-                title="会话侧栏"
+                aria-label="切换项目侧栏"
+                title="项目与会话"
                 onClick={() => setSidebar(!sidebar)}
               >
                 <PanelLeft size={16} />

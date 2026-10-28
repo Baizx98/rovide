@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   createWorkspace,
   isWorkspace,
+  migrateProject,
   type Workspace,
   type WorkspaceInput,
 } from './workspace';
@@ -99,6 +100,12 @@ interface State {
   activeId: string | null;
   layouts: Record<string, Layout>;
   conversations: Record<string, Conversation[]>;
+  currentConversations: Record<string, string | null>;
+  newSessionDrafts: Record<string, string>;
+  collapsedProjects: Record<string, boolean>;
+  showNewConversation: (scope: string) => void;
+  saveNewDraft: (scope: string, draft: string) => void;
+  toggleProject: (id: string) => void;
   addWorkspace: (input: WorkspaceInput) => void;
   updateWorkspace: (id: string, input: WorkspaceInput) => void;
   selectWorkspace: (id: string | null) => void;
@@ -120,7 +127,6 @@ interface State {
   moveTab: (scope: string, id: string, paneId: string) => void;
   mergePanes: (scope: string) => void;
   focusPane: (scope: string, id: string) => void;
-  newConversation: (scope: string) => string;
   openConversation: (scope: string, id: string) => void;
   saveDraft: (scope: string, id: string, draft: string) => void;
   removeConversation: (scope: string, id: string) => void;
@@ -157,11 +163,46 @@ export const useAppStore = create<State>()(
       activeId: null,
       layouts: {},
       conversations: {},
+      currentConversations: {},
+      newSessionDrafts: {},
+      collapsedProjects: {},
+      showNewConversation: (scope) =>
+        set((s) =>
+          scope === GLOBAL || s.workspaces.some((p) => p.id === scope)
+            ? {
+                activeId: scope === GLOBAL ? null : scope,
+                currentConversations: {
+                  ...s.currentConversations,
+                  [scope]: null,
+                },
+                collapsedProjects: { ...s.collapsedProjects, [scope]: false },
+              }
+            : {},
+        ),
+      saveNewDraft: (scope, draft) =>
+        set((s) => ({
+          newSessionDrafts: {
+            ...s.newSessionDrafts,
+            [scope]: draft.slice(0, 65536),
+          },
+        })),
+      toggleProject: (id) =>
+        set((s) => ({
+          collapsedProjects: {
+            ...s.collapsedProjects,
+            [id]: !s.collapsedProjects[id],
+          },
+        })),
       addWorkspace: (input) => {
         const workspace = createWorkspace(input);
         set((s) => ({
           workspaces: [...s.workspaces, workspace],
           activeId: workspace.id,
+          currentConversations: {
+            ...s.currentConversations,
+            [workspace.id]: null,
+          },
+          collapsedProjects: { ...s.collapsedProjects, [workspace.id]: false },
           layouts: { ...s.layouts, [workspace.id]: initialLayout() },
         }));
       },
@@ -183,13 +224,41 @@ export const useAppStore = create<State>()(
         set((s) => {
           const layouts = { ...s.layouts };
           const conversations = { ...s.conversations };
+          // Removing a project detaches its terminal records; it never closes PTYs.
+          const terminals =
+            layouts[id]?.tabs.filter((t) => t.kind === 'terminal') ?? [];
+          if (terminals.length) {
+            const global = layouts[GLOBAL] ?? initialLayout();
+            layouts[GLOBAL] = {
+              ...global,
+              tabs: [...global.tabs, ...terminals],
+              panes: global.panes.map((p, i) =>
+                i === 0
+                  ? {
+                      ...p,
+                      tabIds: [...p.tabIds, ...terminals.map((t) => t.id)],
+                      activeId: p.activeId ?? terminals[0].id,
+                    }
+                  : p,
+              ),
+            };
+          }
           delete layouts[id];
           delete conversations[id];
+          const currentConversations = { ...s.currentConversations };
+          delete currentConversations[id];
+          const newSessionDrafts = { ...s.newSessionDrafts };
+          delete newSessionDrafts[id];
+          const collapsedProjects = { ...s.collapsedProjects };
+          delete collapsedProjects[id];
           const workspaces = s.workspaces.filter((w) => w.id !== id);
           return {
             workspaces,
             layouts,
             conversations,
+            currentConversations,
+            newSessionDrafts,
+            collapsedProjects,
             activeId:
               s.activeId === id ? (workspaces[0]?.id ?? null) : s.activeId,
           };
@@ -393,26 +462,17 @@ export const useAppStore = create<State>()(
             ? { layouts: { ...s.layouts, [scope]: { ...l, focusedPane: id } } }
             : {};
         }),
-      newConversation: (scope) => {
-        const c = {
-          id: crypto.randomUUID(),
-          title: '新对话',
-          draft: '',
-          createdAt: Date.now(),
-        };
-        set((s) => ({
-          conversations: {
-            ...s.conversations,
-            [scope]: [c, ...(s.conversations[scope] ?? [])],
-          },
-        }));
-        get().openConversation(scope, c.id);
-        return c.id;
-      },
       openConversation: (scope, id) => {
         const c = get().conversations[scope]?.find((c) => c.id === id);
-        if (c)
-          get().openTab(scope, 'agent', { conversationId: id, title: c.title });
+        if (
+          c &&
+          (scope === GLOBAL || get().workspaces.some((p) => p.id === scope))
+        )
+          set((s) => ({
+            activeId: scope === GLOBAL ? null : scope,
+            currentConversations: { ...s.currentConversations, [scope]: id },
+            collapsedProjects: { ...s.collapsedProjects, [scope]: false },
+          }));
       },
       saveDraft: (scope, id, draft) => {
         const title = draft.trim().split('\n')[0].slice(0, 26) || '新对话';
@@ -441,6 +501,10 @@ export const useAppStore = create<State>()(
           .layouts[scope]?.tabs.filter((t) => t.conversationId === id)
           .forEach((t) => get().closeTab(scope, t.id));
         set((s) => ({
+          currentConversations:
+            s.currentConversations[scope] === id
+              ? { ...s.currentConversations, [scope]: null }
+              : s.currentConversations,
           conversations: {
             ...s.conversations,
             [scope]: (s.conversations[scope] ?? []).filter((c) => c.id !== id),
@@ -450,22 +514,20 @@ export const useAppStore = create<State>()(
     }),
     {
       name: 'rovide:config',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       migrate: (value) => {
         const data = (value ?? {}) as Partial<State>;
         const workspaces = (
           Array.isArray(data.workspaces) ? data.workspaces : []
-        ).filter((w) => isWorkspace(w) && !isOldDemo(w));
+        )
+          .filter((w) => isWorkspace(w) && !isOldDemo(w))
+          .map(migrateProject);
         const scopes = new Set([GLOBAL, ...workspaces.map((w) => w.id)]);
         const layouts: Record<string, Layout> = {};
         for (const [scope, l] of Object.entries(data.layouts ?? {})) {
           if (!scopes.has(scope) || !validLayout(l)) continue;
-          const kept = l.tabs.filter(
-            (t) =>
-              !(t.kind === 'agent' && !t.conversationId) &&
-              !(t.kind === 'terminal' && t.title === '终端' && !t.hostId),
-          );
+          const kept = l.tabs.filter((t) => t.kind !== 'agent');
           const ids = new Set(kept.map((t) => t.id));
           const panes = cleanPanes(
             l.panes.map((p) => {
@@ -486,12 +548,23 @@ export const useAppStore = create<State>()(
             focusedPane: panes[0].id,
           };
         }
-        return { ...data, workspaces, layouts };
+        const currentConversations = { ...data.currentConversations };
+        for (const [scope, l] of Object.entries(data.layouts ?? {})) {
+          if (!validLayout(l) || Object.hasOwn(currentConversations, scope))
+            continue;
+          const active = l.panes.find((p) => p.id === l.focusedPane)?.activeId;
+          const tab =
+            l.tabs.find((t) => t.id === active && t.kind === 'agent') ??
+            l.tabs.filter((t) => t.kind === 'agent').at(-1);
+          if (tab?.conversationId)
+            currentConversations[scope] = tab.conversationId;
+        }
+        return { ...data, workspaces, layouts, currentConversations };
       },
       merge: (persisted, current) => {
         const data = (persisted ?? {}) as Partial<State>;
         const workspaces = Array.isArray(data.workspaces)
-          ? data.workspaces.filter(isWorkspace)
+          ? data.workspaces.filter(isWorkspace).map(migrateProject)
           : [];
         const validScope = (s: string) =>
           s === GLOBAL || workspaces.some((w) => w.id === s);
@@ -510,6 +583,31 @@ export const useAppStore = create<State>()(
           workspaces,
           layouts,
           conversations,
+          currentConversations: Object.fromEntries(
+            [GLOBAL, ...workspaces.map((p) => p.id)].map((scope) => {
+              const value = data.currentConversations?.[scope];
+              return [
+                scope,
+                value === null
+                  ? null
+                  : conversations[scope]?.some((c) => c.id === value)
+                    ? value!
+                    : (conversations[scope]?.[0]?.id ?? null),
+              ];
+            }),
+          ),
+          newSessionDrafts: Object.fromEntries(
+            Object.entries(data.newSessionDrafts ?? {})
+              .filter(
+                ([scope, v]) => validScope(scope) && typeof v === 'string',
+              )
+              .map(([scope, v]) => [scope, v.slice(0, 65536)]),
+          ),
+          collapsedProjects: Object.fromEntries(
+            Object.entries(data.collapsedProjects ?? {}).filter(
+              ([scope, v]) => validScope(scope) && typeof v === 'boolean',
+            ),
+          ),
           activeId:
             data.activeId === null
               ? null
@@ -518,11 +616,22 @@ export const useAppStore = create<State>()(
                 : (workspaces[0]?.id ?? null),
         };
       },
-      partialize: ({ workspaces, activeId, layouts, conversations }) => ({
+      partialize: ({
         workspaces,
         activeId,
         layouts,
         conversations,
+        currentConversations,
+        newSessionDrafts,
+        collapsedProjects,
+      }) => ({
+        workspaces,
+        activeId,
+        layouts,
+        conversations,
+        currentConversations,
+        newSessionDrafts,
+        collapsedProjects,
       }),
     },
   ),

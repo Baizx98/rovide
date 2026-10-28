@@ -54,9 +54,9 @@ describe('workspace configuration', () => {
     const workspace = createWorkspace(input);
     expect(workspace.port).toBe(22);
     expect(isWorkspace(workspace)).toBe(true);
-    expect(workspace.openFiles).toEqual([]);
-    expect(workspace.terminalIds).toEqual([]);
-    expect(workspace.agentSessionIds).toEqual([]);
+    expect(workspace.environmentId).toBe('ssh:student@lab.tailnet.ts.net:22');
+    expect(workspace).not.toHaveProperty('terminalIds');
+    expect(workspace).not.toHaveProperty('agentSessionIds');
   });
   it.each([
     { host: 'user@host' },
@@ -75,7 +75,7 @@ describe('workspace configuration', () => {
   });
   it('rejects corrupted persisted contexts', () => {
     expect(isWorkspace({ ...createWorkspace(input), port: -1 })).toBe(false);
-    expect(isWorkspace({ ...createWorkspace(input), openFiles: [42] })).toBe(
+    expect(isWorkspace({ ...createWorkspace(input), environmentId: 42 })).toBe(
       false,
     );
     expect(isWorkspace(null)).toBe(false);

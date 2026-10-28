@@ -1,25 +1,20 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowUp,
-  ChevronDown,
   FileText,
   Folder,
   MessageSquare,
-  MoreHorizontal,
-  Plus,
-  Search,
   SquareTerminal,
-  X,
 } from 'lucide-react';
 import { useAppStore, GLOBAL, type WorkTab } from '../lib/store';
 import { useDockStore } from '../lib/dock-store';
-import { type DockNode, panelGroup } from '../lib/dock';
-import { DockLayout, PANEL_DRAG, type PanelDescriptor } from './DockLayout';
+import { DockLayout, type PanelDescriptor } from './DockLayout';
 import {
   EnvironmentPanel,
   type EnvironmentInventory,
 } from './EnvironmentPanel';
 import { ToolsPanel } from './ToolsPanel';
+import { ProjectTree } from './ProjectTree';
 import {
   ProjectExplorer,
   FileDocument,
@@ -27,7 +22,8 @@ import {
 } from './ProjectExplorer';
 import { TerminalView } from './TerminalView';
 import { desktop, type Host, type HostInventory } from '../lib/backend';
-import type { Workspace } from '../lib/workspace';
+import type { Project } from '../lib/workspace';
+
 export interface WorkbenchProps {
   visible: boolean;
   inventory?: HostInventory;
@@ -35,9 +31,9 @@ export interface WorkbenchProps {
   sidebarVisible: boolean;
   onSelectProject: (id: string) => void;
   onAddProject: (kind: 'ssh' | 'local' | 'wsl', distribution?: string) => void;
-  onEditProject: (project: Workspace) => void;
+  onEditProject: (project: Project) => void;
   onConnect: (host: Host) => void;
-  onTerminal: (project?: Workspace) => void;
+  onTerminal: (project?: Project) => void;
 }
 export function Workbench({
   visible,
@@ -50,50 +46,49 @@ export function Workbench({
   onConnect,
   onTerminal,
 }: WorkbenchProps) {
-  const store = useAppStore();
-  const dock = useDockStore();
+  const store = useAppStore(),
+    dock = useDockStore();
   const scope = store.activeId ?? GLOBAL;
   const project = store.workspaces.find((p) => p.id === scope);
-  const chats = store.conversations[scope] ?? [];
   const tree = dock.layouts[scope];
-  const [search, setSearch] = useState('');
-  const [searching, setSearching] = useState(false);
   const [documents, setDocuments] = useState<Record<string, PreviewDocument>>(
     {},
   );
   useEffect(() => {
-    dock.ensure(scope);
-  }, [scope, dock.ensure]);
-  const selectChat = (id: string) => {
-    store.openConversation(scope, id);
-    dock.focusChat(scope, `chat:${id}`);
+    dock.workspaceChat(scope);
+  }, [scope, dock.workspaceChat]);
+  const selectConversation = (owner: string, id: string) => {
+    store.openConversation(owner, id);
+    dock.workspaceChat(owner, true);
   };
-  const newChat = () => {
-    const id = store.newConversation(scope);
-    dock.focusChat(scope, `chat:${id}`);
+  const newConversation = (owner: string) => {
+    store.showNewConversation(owner);
+    dock.workspaceChat(owner, true);
   };
   const insertInstruction = (text: string) => {
-    let id = tree ? activeChat(tree) : undefined;
-    if (!id || !chats.some((c) => c.id === id))
-      id = store.newConversation(scope);
-    const current =
-      useAppStore.getState().conversations[scope]?.find((c) => c.id === id)
-        ?.draft ?? '';
-    store.saveDraft(scope, id, current ? `${current}\n\n${text}` : text);
-    dock.focusChat(scope, `chat:${id}`);
+    const id = store.currentConversations[scope];
+    const chat = store.conversations[scope]?.find((c) => c.id === id);
+    const draft = chat?.draft ?? store.newSessionDrafts[scope] ?? '';
+    const next = draft ? `${draft}\n\n${text}` : text;
+    if (chat) store.saveDraft(scope, chat.id, next);
+    else store.saveNewDraft(scope, next);
+    dock.workspaceChat(scope, true);
   };
   const describe = (panel: string): PanelDescriptor => {
-    if (panel === 'chat' || panel.startsWith('chat:')) {
-      const id = panel === 'chat' ? chats[0]?.id : panel.slice(5),
-        chat = chats.find((c) => c.id === id);
+    if (panel === 'chat' || panel.startsWith('chat:'))
       return {
-        title: chat?.title ?? '新会话',
+        title: 'Agent',
         icon: MessageSquare,
+        tabless: true,
+        closable: false,
         content: () => (
-          <ChatPanel scope={scope} conversationId={id} project={project} />
+          <ChatPanel
+            scope={scope}
+            project={project}
+            onSelect={onSelectProject}
+          />
         ),
       };
-    }
     if (panel === 'files')
       return {
         title: '文件',
@@ -115,7 +110,7 @@ export function Workbench({
       try {
         name = decodeURIComponent(panel.slice(5)).split('/').at(-1) ?? name;
       } catch {
-        /* Invalid restored paths are not executed. */
+        /* Restored invalid paths are ignored. */
       }
       return {
         title: name,
@@ -142,7 +137,7 @@ export function Workbench({
         content: (active) =>
           tab ? (
             <TerminalView
-              tab={tab!}
+              tab={tab}
               host={host}
               visible={active}
               onBind={(hostId) => store.updateTab(owner, id, { hostId })}
@@ -168,105 +163,13 @@ export function Workbench({
       style={{ display: visible ? 'flex' : 'none' }}
     >
       <aside className="agent-sidebar" hidden={!sidebarVisible}>
-        <section className="sessions-section">
-          <div className="sessions-heading">
-            <h2>会话</h2>
-            <button
-              className="icon-button"
-              title="搜索会话"
-              aria-label="搜索会话"
-              onClick={() => setSearching(!searching)}
-            >
-              <Search size={14} />
-            </button>
-            <button
-              className="icon-button"
-              title="新建会话"
-              aria-label="新建会话"
-              onClick={newChat}
-            >
-              <Plus size={16} />
-            </button>
-          </div>
-          <div className="session-project">
-            <Folder size={13} />
-            <select
-              aria-label="当前项目"
-              value={store.activeId ?? ''}
-              onChange={(e) =>
-                e.target.value
-                  ? onSelectProject(e.target.value)
-                  : store.selectWorkspace(null)
-              }
-            >
-              <option value="">临时工作区</option>
-              {store.workspaces.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            {project && (
-              <button
-                className="icon-button"
-                title="项目设置"
-                aria-label="项目设置"
-                onClick={() => onEditProject(project)}
-              >
-                <MoreHorizontal size={14} />
-              </button>
-            )}
-          </div>
-          {searching && (
-            <label className="session-search">
-              <Search size={12} />
-              <input
-                autoFocus
-                aria-label="会话关键字"
-                placeholder="搜索会话"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-          )}
-          <div className="session-history">
-            {chats
-              .filter((c) =>
-                c.title.toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((chat) => (
-                <div
-                  className={`session-history-row ${tree && panelGroup(tree, `chat:${chat.id}`)?.active === `chat:${chat.id}` ? 'selected' : ''}`}
-                  key={chat.id}
-                  draggable
-                  onDragStart={(e) =>
-                    e.dataTransfer.setData(
-                      PANEL_DRAG,
-                      JSON.stringify({ scope, panel: `chat:${chat.id}` }),
-                    )
-                  }
-                >
-                  <button onClick={() => selectChat(chat.id)}>
-                    <MessageSquare size={13} />
-                    <span>{chat.title}</span>
-                    <small>草稿</small>
-                  </button>
-                  <button
-                    className="history-close"
-                    title="移除会话"
-                    aria-label={`移除会话 ${chat.title}`}
-                    onClick={() => {
-                      store.removeConversation(scope, chat.id);
-                      dock.close(scope, `chat:${chat.id}`);
-                    }}
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              ))}
-            {!chats.length && <div className="empty-caption">暂无会话</div>}
-          </div>
-        </section>
+        <ProjectTree
+          onSelect={onSelectProject}
+          onConversation={selectConversation}
+          onNew={newConversation}
+          onAdd={() => onAddProject('local')}
+          onEdit={onEditProject}
+        />
         <ToolsPanel onInsert={insertInstruction} />
         <EnvironmentPanel
           inventory={inventory}
@@ -277,6 +180,7 @@ export function Workbench({
           onOpenProject={onTerminal}
           onConnect={onConnect}
           visible={visible}
+          projectNavigation={false}
         />
       </aside>
       <main className="agent-dock-area">
@@ -292,45 +196,47 @@ export function Workbench({
     </div>
   );
 }
-function activeChat(tree: DockNode): string | undefined {
-  if (tree.type === 'group')
-    return tree.active.startsWith('chat:') ? tree.active.slice(5) : undefined;
-  return activeChat(tree.first) ?? activeChat(tree.second);
-}
 function ChatPanel({
   scope,
-  conversationId,
   project,
+  onSelect,
 }: {
   scope: string;
-  conversationId?: string;
-  project?: Workspace;
+  project?: Project;
+  onSelect: (id: string) => void;
 }) {
   const store = useAppStore();
-  const chat = store.conversations[scope]?.find((c) => c.id === conversationId);
-  const [localDraft, setLocalDraft] = useState('');
-  useEffect(() => setLocalDraft(''), [scope, conversationId]);
+  const chat = store.conversations[scope]?.find(
+    (c) => c.id === store.currentConversations[scope],
+  );
   return (
-    <div className="agent-chat">
-      <header className="chat-context">
-        <div>
-          <span className="agent-avatar">
-            <span />
-          </span>
-          <span>Codex</span>
-          <ChevronDown size={11} />
-        </div>
-        {project && (
-          <span className="chat-context-project" title={project.directory}>
-            <Folder size={11} />
-            <span>{project.name}</span>
-          </span>
-        )}
-      </header>
+    <div className="agent-chat project-chat" aria-label="当前 Agent 会话">
+      {chat && (
+        <header className="current-session-heading">
+          <MessageSquare size={14} />
+          <span>{chat.title}</span>
+          <small>已保存草稿</small>
+        </header>
+      )}
       <div className="chat-transcript">
         <div className="new-session-label">
-          <MessageSquare size={22} strokeWidth={1.2} />
-          <h1>{chat?.title === '新对话' || !chat ? '新会话' : chat.title}</h1>
+          <span className="welcome-agent-mark">
+            <MessageSquare size={25} strokeWidth={1.3} />
+          </span>
+          <h1>
+            {chat
+              ? '继续整理这项任务'
+              : project
+                ? '在项目中开始新的任务'
+                : '从一个项目开始'}
+          </h1>
+          <p>
+            {chat
+              ? 'Provider 接入后可开始对话。'
+              : project
+                ? project.name
+                : '从左侧添加或选择项目'}
+          </p>
         </div>
       </div>
       <div className="agent-composer-area">
@@ -338,33 +244,55 @@ function ChatPanel({
           <textarea
             aria-label="Agent 对话草稿"
             placeholder="描述你想完成的任务…"
-            value={chat?.draft ?? localDraft}
+            value={chat?.draft ?? store.newSessionDrafts[scope] ?? ''}
             maxLength={65536}
-            onChange={(e) => {
-              if (chat) store.saveDraft(scope, chat.id, e.target.value);
-              else {
-                const id = store.newConversation(scope);
-                store.saveDraft(scope, id, e.target.value);
-                useDockStore.getState().focusChat(scope, `chat:${id}`);
-                setLocalDraft(e.target.value);
-              }
-            }}
+            onChange={(e) =>
+              chat
+                ? store.saveDraft(scope, chat.id, e.target.value)
+                : store.saveNewDraft(scope, e.target.value)
+            }
           />
           <div className="composer-actions">
-            <span className="composer-mode">
-              Agent
-              <ChevronDown size={10} />
-            </span>
-            <span className="provider-note">Provider 未连接</span>
+            <label
+              className="composer-workspace"
+              title={project?.directory ?? '选择项目'}
+            >
+              <Folder size={12} />
+              <select
+                aria-label="会话工作区"
+                value={project?.id ?? ''}
+                onChange={(e) => {
+                  if (e.target.value) onSelect(e.target.value);
+                }}
+              >
+                <option value="" disabled>
+                  选择项目
+                </option>
+                {store.workspaces.map((p) => (
+                  <option value={p.id} key={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <select
+              className="composer-provider"
+              aria-label="Agent Provider"
+              disabled
+              title="尚无已接入的 Provider；模型、运行模式与权限选项将在 Provider 提供能力后显示。"
+            >
+              <option>Provider 未连接</option>
+            </select>
             <button disabled aria-label="发送（Provider 未连接）">
               <ArrowUp size={15} />
             </button>
           </div>
         </div>
         <div className="composer-path">
-          <Folder size={10} />
           <span>{project?.directory ?? '未关联项目'}</span>
-          <span className="draft-indicator">本机草稿</span>
+          <span className="draft-indicator">
+            {chat ? '已保存草稿' : '新会话草稿'}
+          </span>
         </div>
       </div>
     </div>

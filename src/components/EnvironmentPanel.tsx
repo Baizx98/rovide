@@ -32,6 +32,7 @@ export function EnvironmentPanel({
   onSelect,
   selected,
   visible = true,
+  projectNavigation = true,
 }: {
   inventory?: HostInventory;
   environments?: EnvironmentInventory;
@@ -41,6 +42,7 @@ export function EnvironmentPanel({
   onSelect: (id: string) => void;
   selected: string;
   visible?: boolean;
+  projectNavigation?: boolean;
 }) {
   const [kind, setKind] = useState<'ssh' | 'wsl' | 'local'>('ssh');
   const [expanded, setExpanded] = useState(true);
@@ -121,20 +123,22 @@ export function EnvironmentPanel({
       <div className="environment-heading">
         <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          环境
+          设备与环境
           {connectedHosts.length > 0 && (
             <span className="connection-count">{connectedHosts.length}</span>
           )}
         </button>
-        <button
-          className="icon-button"
-          aria-label="添加环境项目"
-          title="添加项目"
-          disabled={kind === 'wsl' && !environments?.wslDistributions.length}
-          onClick={() => onAdd(kind, environments?.wslDistributions[0])}
-        >
-          <Plus size={14} />
-        </button>
+        {projectNavigation && (
+          <button
+            className="icon-button"
+            aria-label="添加环境项目"
+            title="添加项目"
+            disabled={kind === 'wsl' && !environments?.wslDistributions.length}
+            onClick={() => onAdd(kind, environments?.wslDistributions[0])}
+          >
+            <Plus size={14} />
+          </button>
+        )}
       </div>
       {expanded && (
         <>
@@ -223,14 +227,16 @@ export function EnvironmentPanel({
                   <div className="environment-host-row" key={name}>
                     <Terminal size={14} />
                     <span>{name}</span>
-                    <button
-                      className="icon-button"
-                      title="添加 WSL 项目"
-                      aria-label={`添加 ${name} 项目`}
-                      onClick={() => onAdd('wsl', name)}
-                    >
-                      <Plus size={13} />
-                    </button>
+                    {projectNavigation && (
+                      <button
+                        className="icon-button"
+                        title="添加 WSL 项目"
+                        aria-label={`添加 ${name} 项目`}
+                        onClick={() => onAdd('wsl', name)}
+                      >
+                        <Plus size={13} />
+                      </button>
+                    )}
                   </div>
                 ))}
                 {!environments?.wslDistributions.length && (
@@ -243,29 +249,30 @@ export function EnvironmentPanel({
                 <span>{environments?.localName ?? '本机'}</span>
               </div>
             )}
-            {projects.map((project) => (
-              <div
-                className={`environment-project ${selected === project.id ? 'selected' : ''}`}
-                key={project.id}
-              >
-                <button
-                  onClick={() => onSelect(project.id)}
-                  title={project.directory}
+            {projectNavigation &&
+              projects.map((project) => (
+                <div
+                  className={`environment-project ${selected === project.id ? 'selected' : ''}`}
+                  key={project.id}
                 >
-                  <Folder size={13} />
-                  <span>{project.name}</span>
-                </button>
-                <button
-                  className="icon-button"
-                  title="打开项目终端"
-                  aria-label={`打开 ${project.name} 终端`}
-                  disabled={!desktop}
-                  onClick={() => onOpenProject(project)}
-                >
-                  <Terminal size={13} />
-                </button>
-              </div>
-            ))}
+                  <button
+                    onClick={() => onSelect(project.id)}
+                    title={project.directory}
+                  >
+                    <Folder size={13} />
+                    <span>{project.name}</span>
+                  </button>
+                  <button
+                    className="icon-button"
+                    title="打开项目终端"
+                    aria-label={`打开 ${project.name} 终端`}
+                    disabled={!desktop}
+                    onClick={() => onOpenProject(project)}
+                  >
+                    <Terminal size={13} />
+                  </button>
+                </div>
+              ))}
             {kind === 'ssh' && !inventory?.hosts.length && (
               <div className="empty-caption">暂无 SSH 主机</div>
             )}

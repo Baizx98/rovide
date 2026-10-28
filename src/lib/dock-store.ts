@@ -11,6 +11,7 @@ import {
   removePanel,
   setRatio,
   validDock,
+  singleWorkspaceChat,
   type DockNode,
   type Edge,
 } from './dock';
@@ -27,12 +28,25 @@ interface DockState {
   move: (scope: string, panel: string, target: string, edge: Edge) => void;
   close: (scope: string, panel: string) => void;
   resize: (scope: string, id: string, ratio: number) => void;
-  focusChat: (scope: string, panel: string) => void;
+  workspaceChat: (scope: string, focus?: boolean) => void;
 }
 export const useDockStore = create<DockState>()(
   persist(
     (set, get) => ({
       layouts: {},
+      workspaceChat: (scope, focus = false) => {
+        get().ensure(scope);
+        set((s) => {
+          const tree = s.layouts[scope];
+          let next = singleWorkspaceChat(tree);
+          const chat = panelGroup(next, 'chat')!;
+          if (focus && chat.active !== 'chat')
+            next = mapGroup(next, chat.id, (g) => ({ ...g, active: 'chat' }));
+          return next === tree
+            ? {}
+            : { layouts: { ...s.layouts, [scope]: next } };
+        });
+      },
       ensure: (scope) => {
         if (!get().layouts[scope])
           set((s) => ({ layouts: { ...s.layouts, [scope]: defaultDock() } }));
@@ -101,46 +115,6 @@ export const useDockStore = create<DockState>()(
             tree = movePanel(tree, panel, target.id, 'center');
           }
           return { layouts: { ...s.layouts, [scope]: tree } };
-        });
-      },
-      focusChat: (scope, panel) => {
-        get().ensure(scope);
-        set((s) => {
-          const tree = s.layouts[scope];
-          const present = panelGroup(tree, panel);
-          if (present)
-            return {
-              layouts: {
-                ...s.layouts,
-                [scope]: mapGroup(tree, present.id, (g) => ({
-                  ...g,
-                  active: panel,
-                })),
-              },
-            };
-          const target = groups(tree).find((g) =>
-            g.tabs.some((t) => t === 'chat' || t.startsWith('chat:')),
-          );
-          if (!target)
-            return {
-              layouts: {
-                ...s.layouts,
-                [scope]: movePanel(tree, panel, groups(tree)[0].id, 'center'),
-              },
-            };
-          const old = target.tabs.find(
-            (t) => t === 'chat' || t.startsWith('chat:'),
-          )!;
-          return {
-            layouts: {
-              ...s.layouts,
-              [scope]: mapGroup(tree, target.id, (g) => ({
-                ...g,
-                tabs: g.tabs.map((t) => (t === old ? panel : t)),
-                active: panel,
-              })),
-            },
-          };
         });
       },
       move: (scope, panel, target, edge) =>

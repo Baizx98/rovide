@@ -1,5 +1,6 @@
 export type View = 'workspace' | 'terminal' | 'files' | 'monitor' | 'agent';
-export interface Workspace {
+export interface Project {
+  environmentId: string;
   kind?: 'ssh' | 'local' | 'wsl';
   distribution?: string;
   id: string;
@@ -8,10 +9,22 @@ export interface Workspace {
   username: string;
   port: number;
   directory: string;
-  openFiles: string[];
-  terminalIds: string[];
-  agentSessionIds: string[];
   hostId?: string;
+}
+// Existing file and terminal components consume the connection snapshot until
+// environment management is separated in stage 2. Project identity stays stable.
+export type Workspace = Project;
+export function environmentId(
+  input: Pick<
+    WorkspaceInput,
+    'kind' | 'hostId' | 'host' | 'distribution' | 'username' | 'port'
+  >,
+): string {
+  if (input.kind === 'local') return 'local:device';
+  if (input.kind === 'wsl') return `wsl:${input.distribution}`;
+  return input.hostId
+    ? `ssh:${input.hostId}`
+    : `ssh:${input.username}@${input.host}:${input.port}`;
 }
 export interface WorkspaceInput {
   kind?: 'ssh' | 'local' | 'wsl';
@@ -61,14 +74,12 @@ export function createWorkspace(input: WorkspaceInput): Workspace {
   if (error) throw new Error(error);
   return {
     id: crypto.randomUUID(),
+    environmentId: environmentId(input),
     name: input.name.trim(),
     host: input.host.trim(),
     username: input.username.trim(),
     port: Number(input.port),
     directory: input.directory.trim(),
-    openFiles: [],
-    terminalIds: [],
-    agentSessionIds: [],
     hostId: input.hostId,
     kind: input.kind ?? 'ssh',
     distribution: input.distribution,
@@ -87,12 +98,7 @@ export function isWorkspace(value: unknown): value is Workspace {
     (w.kind === undefined ||
       ['ssh', 'local', 'wsl'].includes(w.kind as string)) &&
     (w.distribution === undefined || typeof w.distribution === 'string') &&
-    Array.isArray(w.openFiles) &&
-    Array.isArray(w.terminalIds) &&
-    Array.isArray(w.agentSessionIds) &&
-    [w.openFiles, w.terminalIds, w.agentSessionIds].every((a) =>
-      a.every((i) => typeof i === 'string'),
-    ) &&
+    (w.environmentId === undefined || typeof w.environmentId === 'string') &&
     !validateWorkspace({
       name: w.name,
       host: w.host,
@@ -103,4 +109,18 @@ export function isWorkspace(value: unknown): value is Workspace {
       distribution: w.distribution as string | undefined,
     })
   );
+}
+export function migrateProject(project: Workspace): Project {
+  const {
+    openFiles: _files,
+    terminalIds: _terminals,
+    agentSessionIds: _agents,
+    ...rest
+  } = project as Workspace & Record<string, unknown>;
+  return {
+    ...rest,
+    environmentId:
+      project.environmentId ||
+      environmentId({ ...project, port: String(project.port) }),
+  } as Project;
 }
