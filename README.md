@@ -12,6 +12,7 @@ Tauri 2 · Rust · React · TypeScript · xterm.js
 - 面板标签可拖到任意边缘拆分或合并为标签组，可多层分屏、调整尺寸、按项目保存布局。
 - SSH Vault 独立管理 Hosts、Keychain / Identities、Snippets、Logs；主机支持标签、List/Grid 和 ProxyJump。
 - Vault 默认图标导航；终端入口独立，标签右键操作、+ 常用连接选择、拖放分屏，底部会话切换与上下文详情。Bash / Zsh 目录元数据驱动 SFTP 跟随，右侧命令工具按需打开。
+- 终端默认与浅色应用配色统一，支持深色或跟随主题；Vault 以圆角卡片呈现，标签行集中展示连接信息。见 [终端外观说明](docs/terminal-appearance.md)。
 - 融合式窗口顶栏、Logo 主菜单、设置和底部状态栏；侧栏与面板可调，工作台终端支持聊天宽度/全宽切换。
 - Vault 支持左右、上下、三列、四宫格终端；右侧真实 SFTP 支持目录导航、预览、上传下载，并可独立切换主机。
 - SSH / WSL / 本地项目可切换；支持真实 PowerShell、WSL 终端和项目文件树。

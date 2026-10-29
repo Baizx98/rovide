@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import type { TerminalThemeMode } from './terminal-appearance';
 interface Preferences {
   sidebarWidth: number;
   toolsHeight: number;
@@ -10,6 +11,7 @@ interface Preferences {
   terminalWide: boolean;
   hostView: 'grid' | 'list';
   fontSize: number;
+  terminalTheme: TerminalThemeMode;
   logsEnabled: boolean;
   set: (values: Partial<Omit<Preferences, 'set'>>) => void;
 }
@@ -25,6 +27,7 @@ export const usePreferences = create<Preferences>()(
       terminalWide: true,
       hostView: 'grid',
       fontSize: 13,
+      terminalTheme: 'auto',
       logsEnabled: true,
       set: (values) => set(values),
     }),

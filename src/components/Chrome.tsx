@@ -245,6 +245,22 @@ export function SettingsDialog({
       onClose={onClose}
     >
       <label className="form-field">
+        终端配色
+        <select
+          aria-label="终端配色"
+          value={prefs.terminalTheme}
+          onChange={(e) =>
+            prefs.set({
+              terminalTheme: e.target.value as 'auto' | 'light' | 'dark',
+            })
+          }
+        >
+          <option value="auto">跟随应用主题</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+      <label className="form-field">
         终端字号
         <select
           value={prefs.fontSize}

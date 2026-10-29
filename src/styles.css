@@ -3507,3 +3507,192 @@ select {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Terminal appearance: xterm and surrounding surfaces share one palette. */
+:root {
+  --terminal-bg: #fafafa;
+  --terminal-fg: #596579;
+  --terminal-border: #d8dcdf;
+  --terminal-header: #f5f6f7;
+  --terminal-hover: #e9edf2;
+  --terminal-muted: #7b8795;
+}
+:root[data-terminal-theme='dark'] {
+  --terminal-bg: #17191c;
+  --terminal-fg: #d2e2dc;
+  --terminal-border: #3b4349;
+  --terminal-header: #202429;
+  --terminal-hover: #30383e;
+  --terminal-muted: #a0afa9;
+}
+.terminal-view {
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+}
+.terminal-screen {
+  padding: 12px 14px 14px;
+  background: var(--terminal-bg);
+}
+.terminal-screen .xterm,
+.terminal-screen .xterm-viewport {
+  background-color: var(--terminal-bg) !important;
+}
+.terminal-tools {
+  background: var(--terminal-header);
+  border-color: var(--terminal-border);
+  color: var(--terminal-muted);
+}
+.terminal-tools .icon-button,
+.terminal-tools small {
+  color: var(--terminal-muted);
+}
+.terminal-tools .icon-button:hover {
+  background: var(--terminal-hover);
+  color: var(--terminal-fg);
+}
+.terminal-empty {
+  color: var(--terminal-muted);
+  background: var(--terminal-bg);
+}
+.terminal-empty .button-outline {
+  background: var(--terminal-header);
+  border-color: var(--terminal-border);
+  color: var(--terminal-fg);
+}
+.terminal-message {
+  background: var(--terminal-bg);
+  border-color: var(--terminal-border);
+  color: var(--terminal-muted);
+}
+.terminal-message.error {
+  background: color-mix(in srgb, var(--terminal-bg) 92%, #c75a60);
+  color: #b24d56;
+  border-color: var(--terminal-border);
+}
+.vault-terminal-dock {
+  padding: 12px;
+  background: #f1f3f6;
+}
+.vault-terminal-dock .dock-group {
+  border: 1px solid var(--terminal-border);
+  border-radius: 10px;
+  background: var(--terminal-bg);
+}
+.vault-terminal-dock .terminal-view,
+.vault-terminal-dock .terminal-screen {
+  border-radius: 0;
+}
+.vault-terminal-dock .dock-tabbar {
+  height: 40px;
+  background: var(--terminal-header);
+  border-color: var(--terminal-border);
+  color: var(--terminal-fg);
+}
+.vault-terminal-dock .dock-tab {
+  min-width: 75px;
+  max-width: 180px;
+  border-color: var(--terminal-border);
+}
+.vault-terminal-dock .dock-tab > button[role='tab'] {
+  color: var(--terminal-muted);
+  font-size: 12px;
+  gap: 8px;
+}
+.vault-terminal-dock .dock-tab.active,
+.vault-terminal-dock .dock-tab.active > button[role='tab'] {
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+}
+.vault-terminal-dock .dock-tab.active:before {
+  height: 2px;
+  background: #8b9bb4;
+}
+.vault-terminal-dock .dock-close,
+.vault-terminal-dock .dock-new-tab {
+  color: var(--terminal-muted);
+}
+.vault-terminal-dock .dock-new-tab {
+  background: var(--terminal-header);
+  width: 32px;
+  margin-right: 4px;
+}
+.vault-terminal-dock .dock-close:hover,
+.vault-terminal-dock .dock-new-tab:hover {
+  background: var(--terminal-hover);
+}
+.vault-terminal-dock .dock-separator {
+  width: 12px;
+  background: transparent;
+  flex-shrink: 0;
+}
+.vault-terminal-dock .dock-split.vertical > .dock-separator {
+  height: 12px;
+  width: auto;
+}
+.vault-terminal-dock .dock-separator:after {
+  inset: 4px;
+  border-radius: 2px;
+  background: transparent;
+}
+.vault-terminal-dock .dock-separator:hover:after,
+.vault-terminal-dock .dock-separator:focus-visible:after {
+  background: #b2bfd3;
+}
+.terminal-tab-info {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 5px 0 10px;
+  color: var(--terminal-muted);
+  font-size: 10px;
+}
+.terminal-tab-info .icon-button {
+  color: var(--terminal-muted);
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+.terminal-tab-info .icon-button:hover {
+  color: var(--terminal-fg);
+  background: var(--terminal-hover);
+}
+.terminal-user {
+  max-width: 90px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.terminal-connection-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.terminal-connection-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9aa4b0;
+}
+.terminal-connection-state.connected i,
+.terminal-connection-state.running i {
+  background: #54956c;
+}
+.terminal-connection-state.connecting i {
+  background: #c39a4f;
+}
+.terminal-connection-state.error i {
+  background: #c2676e;
+}
+.dock-tabbar {
+  overflow: hidden;
+}
+.dock-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dock-tabs::-webkit-scrollbar {
+  display: none;
+}

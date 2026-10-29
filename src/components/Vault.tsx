@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useOperations } from '../lib/operations';
 import { HostManager } from './HostManager';
-import { TerminalView } from './TerminalView';
+import { TerminalView, TerminalTabInfo } from './TerminalView';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
 import { DockLayout, type PanelDescriptor } from './DockLayout';
@@ -279,8 +279,19 @@ export function Vault({
       ? {
           title: found.tab.title,
           icon: SquareTerminal,
+          headerActions: (
+            <TerminalTabInfo
+              tab={found.tab}
+              host={inventory?.hosts.find((h) => h.id === found.tab.hostId)}
+              visible={visible && workspace}
+              onBind={(hostId) =>
+                store.updateTab(found.owner, found.tab.id, { hostId })
+              }
+            />
+          ),
           content: (shown) => (
             <TerminalView
+              embeddedHeader
               tab={found.tab}
               host={inventory?.hosts.find((h) => h.id === found.tab.hostId)}
               visible={shown}

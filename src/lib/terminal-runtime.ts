@@ -1,9 +1,15 @@
+/// <reference types="vite/client" />
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { create } from 'zustand';
 import { backend, type TerminalRequest } from './backend';
 import { usePreferences, useVaultData } from './ui-store';
 import { terminalDirectory } from './terminal-context';
+import {
+  currentAppAppearance,
+  resolveTerminalAppearance,
+  terminalPalettes,
+} from './terminal-appearance';
 
 export type TerminalStatus =
   'idle' | 'connecting' | 'connected' | 'running' | 'closed' | 'error';
@@ -59,23 +65,19 @@ function entryFor(id: string): Entry {
     fontFamily:
       '"MesloLGS NF", "CaskaydiaCove Nerd Font", "JetBrainsMono Nerd Font", "Cascadia Mono", Consolas, monospace',
     fontSize: usePreferences.getState().fontSize,
-    lineHeight: 1.35,
+    lineHeight: 1.4,
+    fontWeight: 400,
+    fontWeightBold: 600,
     cursorBlink: true,
     scrollback: 5000,
     allowProposedApi: false,
     theme: {
-      background: '#17191c',
-      foreground: '#d2e2dc',
-      cursor: '#8dd4b4',
-      selectionBackground: '#3b675b',
-      black: '#17191c',
-      red: '#e6998d',
-      green: '#8fcea9',
-      yellow: '#ddcc93',
-      blue: '#8db4d2',
-      magenta: '#c0a7d4',
-      cyan: '#8ccfc9',
-      white: '#d2e2dc',
+      ...terminalPalettes[
+        resolveTerminalAppearance(
+          usePreferences.getState().terminalTheme,
+          currentAppAppearance(),
+        )
+      ],
     },
   });
   const fit = new FitAddon();
@@ -302,6 +304,7 @@ export function pasteSnippet(id: string, text: string) {
   entry.terminal.focus();
 }
 usePreferences.subscribe((value, previous) => {
+  if (value.terminalTheme !== previous.terminalTheme) syncTerminalAppearance();
   if (value.fontSize !== previous.fontSize)
     for (const entry of entries.values()) {
       entry.terminal.options.fontSize = value.fontSize;
@@ -312,3 +315,28 @@ usePreferences.subscribe((value, previous) => {
       }
     }
 });
+function syncTerminalAppearance() {
+  const appearance = resolveTerminalAppearance(
+    usePreferences.getState().terminalTheme,
+    currentAppAppearance(),
+  );
+  if (typeof document !== 'undefined')
+    document.documentElement.dataset.terminalTheme = appearance;
+  for (const entry of entries.values())
+    entry.terminal.options.theme = { ...terminalPalettes[appearance] };
+}
+if (typeof document !== 'undefined') {
+  syncTerminalAppearance();
+  const observer = new MutationObserver(syncTerminalAppearance);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'data-theme'],
+  });
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  media.addEventListener('change', syncTerminalAppearance);
+  if (import.meta.hot)
+    import.meta.hot.dispose(() => {
+      observer.disconnect();
+      media.removeEventListener('change', syncTerminalAppearance);
+    });
+}

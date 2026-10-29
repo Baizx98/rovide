@@ -9,6 +9,7 @@ export interface PanelDescriptor {
   content: (visible: boolean) => ReactNode;
   closable?: boolean;
   tabless?: boolean;
+  headerActions?: ReactNode;
 }
 export const PANEL_DRAG = 'application/x-rovide-panel';
 export function DockLayout({
@@ -151,130 +152,135 @@ export function DockLayout({
     >
       {!(tree.tabs.length === 1 && describe(tree.tabs[0]).tabless) && (
         <div className="dock-tabbar" role="tablist">
-          {tree.tabs.map((panel) => {
-            const item = describe(panel);
-            return (
-              <div
-                className={`dock-tab ${tree.active === panel ? 'active' : ''}`}
-                key={panel}
-                onClickCapture={(e) => {
-                  if (moved.current) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    moved.current = false;
-                  }
-                }}
-                onPointerDown={(e) => {
-                  if (
-                    !onAdd ||
-                    item.tabless ||
-                    e.button !== 0 ||
-                    (e.target as HTMLElement).closest('.dock-close')
-                  )
-                    return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  const x = e.clientX,
-                    y = e.clientY;
-                  moved.current = false;
-                  const move = (event: PointerEvent) => {
+          <div className="dock-tabs">
+            {tree.tabs.map((panel) => {
+              const item = describe(panel);
+              return (
+                <div
+                  className={`dock-tab ${tree.active === panel ? 'active' : ''}`}
+                  key={panel}
+                  onClickCapture={(e) => {
+                    if (moved.current) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      moved.current = false;
+                    }
+                  }}
+                  onPointerDown={(e) => {
                     if (
-                      !moved.current &&
-                      Math.hypot(event.clientX - x, event.clientY - y) < 8
+                      !onAdd ||
+                      item.tabless ||
+                      e.button !== 0 ||
+                      (e.target as HTMLElement).closest('.dock-close')
                     )
                       return;
-                    moved.current = true;
-                    const target = document
-                      .elementFromPoint(event.clientX, event.clientY)
-                      ?.closest<HTMLElement>('[data-dock-group]');
-                    useDockDrag.setState({
-                      drag:
-                        target?.dataset.dockScope === scope
-                          ? {
-                              scope,
-                              panel,
-                              target: target.dataset.dockGroup!,
-                              edge: dockEdge(
-                                target.getBoundingClientRect(),
-                                event.clientX,
-                                event.clientY,
-                              ),
-                            }
-                          : undefined,
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    const x = e.clientX,
+                      y = e.clientY;
+                    moved.current = false;
+                    const move = (event: PointerEvent) => {
+                      if (
+                        !moved.current &&
+                        Math.hypot(event.clientX - x, event.clientY - y) < 8
+                      )
+                        return;
+                      moved.current = true;
+                      const target = document
+                        .elementFromPoint(event.clientX, event.clientY)
+                        ?.closest<HTMLElement>('[data-dock-group]');
+                      useDockDrag.setState({
+                        drag:
+                          target?.dataset.dockScope === scope
+                            ? {
+                                scope,
+                                panel,
+                                target: target.dataset.dockGroup!,
+                                edge: dockEdge(
+                                  target.getBoundingClientRect(),
+                                  event.clientX,
+                                  event.clientY,
+                                ),
+                              }
+                            : undefined,
+                      });
+                    };
+                    const finish = (event: Event) => {
+                      window.removeEventListener('pointermove', move);
+                      window.removeEventListener('pointerup', finish);
+                      window.removeEventListener('pointercancel', cancel);
+                      window.removeEventListener('blur', cancel);
+                      const destination = useDockDrag.getState().drag;
+                      if (
+                        event.type !== 'pointercancel' &&
+                        event.type !== 'blur'
+                      ) {
+                        if (moved.current && destination)
+                          dock.move(
+                            scope,
+                            panel,
+                            destination.target,
+                            destination.edge,
+                          );
+                        else if (!moved.current)
+                          dock.activate(scope, tree.id, panel);
+                        onPanelFocus?.(panel);
+                      }
+                      useDockDrag.setState({ drag: undefined });
+                    };
+                    const cancel = (event: Event) => finish(event);
+                    window.addEventListener('pointermove', move);
+                    window.addEventListener('pointerup', finish, {
+                      once: true,
                     });
-                  };
-                  const finish = (event: Event) => {
-                    window.removeEventListener('pointermove', move);
-                    window.removeEventListener('pointerup', finish);
-                    window.removeEventListener('pointercancel', cancel);
-                    window.removeEventListener('blur', cancel);
-                    const destination = useDockDrag.getState().drag;
-                    if (
-                      event.type !== 'pointercancel' &&
-                      event.type !== 'blur'
-                    ) {
-                      if (moved.current && destination)
-                        dock.move(
-                          scope,
-                          panel,
-                          destination.target,
-                          destination.edge,
-                        );
-                      else if (!moved.current)
-                        dock.activate(scope, tree.id, panel);
-                      onPanelFocus?.(panel);
-                    }
-                    useDockDrag.setState({ drag: undefined });
-                  };
-                  const cancel = (event: Event) => finish(event);
-                  window.addEventListener('pointermove', move);
-                  window.addEventListener('pointerup', finish, { once: true });
-                  window.addEventListener('pointercancel', cancel, {
-                    once: true,
-                  });
-                  window.addEventListener('blur', cancel, { once: true });
-                }}
-                onContextMenu={(e) => {
-                  if (!onTabMenu) return;
-                  e.preventDefault();
-                  onTabMenu(panel, e.clientX, e.clientY);
-                }}
-                draggable={!onAdd && !item.tabless}
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData(
-                    PANEL_DRAG,
-                    JSON.stringify({ scope, panel }),
-                  );
-                }}
-              >
-                <button
-                  role="tab"
-                  aria-selected={tree.active === panel}
-                  onClick={() => {
-                    dock.activate(scope, tree.id, panel);
-                    onPanelFocus?.(panel);
+                    window.addEventListener('pointercancel', cancel, {
+                      once: true,
+                    });
+                    window.addEventListener('blur', cancel, { once: true });
+                  }}
+                  onContextMenu={(e) => {
+                    if (!onTabMenu) return;
+                    e.preventDefault();
+                    onTabMenu(panel, e.clientX, e.clientY);
+                  }}
+                  draggable={!onAdd && !item.tabless}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData(
+                      PANEL_DRAG,
+                      JSON.stringify({ scope, panel }),
+                    );
                   }}
                 >
-                  <item.icon size={14} />
-                  <span>{item.title}</span>
-                </button>
-                {item.closable !== false && (
                   <button
-                    className="dock-close"
-                    aria-label={`关闭面板 ${item.title}`}
-                    onClick={() =>
-                      onClose ? onClose(panel) : dock.close(scope, panel)
-                    }
+                    role="tab"
+                    aria-selected={tree.active === panel}
+                    onClick={() => {
+                      dock.activate(scope, tree.id, panel);
+                      onPanelFocus?.(panel);
+                    }}
                   >
-                    <X size={12} />
+                    <item.icon size={14} />
+                    <span>{item.title}</span>
                   </button>
-                )}
-              </div>
-            );
-          })}
-          <div className="dock-tab-spacer" />
+                  {item.closable !== false && (
+                    <button
+                      className="dock-close"
+                      aria-label={`关闭面板 ${item.title}`}
+                      onClick={() =>
+                        onClose ? onClose(panel) : dock.close(scope, panel)
+                      }
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            <div className="dock-tab-spacer" />
+          </div>
+          {describe(tree.active).headerActions}
           {onAdd ? (
             <button
               className="icon-button dock-new-tab"
