@@ -29,7 +29,10 @@ export function WindowControls() {
       cancelled = false;
     const update = () =>
       void win.isMaximized().then((v) => {
-        if (!cancelled) setMaximized(v);
+        if (!cancelled) {
+          setMaximized(v);
+          document.documentElement.classList.toggle('window-maximized', v);
+        }
       });
     update();
     void win.onResized(update).then((unlisten) => {
@@ -328,40 +331,86 @@ export function StatusBar({
   const host = inventory?.hosts.find((h) => h.id === operations.vaultHostId);
   const errors = Object.values(statuses).filter((s) => s.status === 'error'),
     [details, setDetails] = useState(false);
+  const [panel, setPanel] = useState<
+    'sessions' | 'connection' | 'agent' | 'sftp' | null
+  >(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const terminals = Object.values(store.layouts)
+    .flatMap((l) => l.tabs)
+    .filter((t) => t.kind === 'terminal' && !!t.hostId);
+  const active = operations.vaultTerminalId
+    ? statuses[operations.vaultTerminalId]
+    : undefined;
+  const elapsed =
+    active?.startedAt &&
+    ['connected', 'connecting', 'running'].includes(active.status)
+      ? Math.max(0, Math.floor((now - active.startedAt) / 1000))
+      : undefined;
+  const stateNames: Record<string, string> = {
+    connected: '已连接',
+    connecting: '连接中',
+    running: '运行中',
+    closed: '已断开',
+    error: '异常',
+    idle: '未连接',
+  };
   return (
     <footer className="status-bar">
-      <span className="status-project" title={project?.directory}>
+      <button
+        className="status-project"
+        title="查看当前项目或连接详情"
+        onClick={() => setPanel('connection')}
+      >
         <Folder size={11} />
         {page === 'vault'
           ? operations.vaultActive
             ? (host?.name ?? '终端工作区')
             : 'SSH Vault'
           : (project?.name ?? '未选择项目')}
-      </span>
-      <span title="当前项目设备">
-        {page === 'vault'
-          ? operations.vaultActive
-            ? (host?.target ?? '—')
-            : '本机配置'
-          : project?.kind === 'local'
-            ? '本机'
-            : project?.kind === 'wsl'
-              ? project.distribution
-              : (project?.host ?? '—')}
-      </span>
+      </button>
+      {page === 'vault' && operations.vaultActive && active?.cwd && (
+        <button
+          className="status-cwd"
+          title={active.cwd}
+          onClick={() => setPanel('connection')}
+        >
+          {active.cwd}
+        </button>
+      )}
       <div className="status-spacer" />
-      <span title="已就绪的 SSH 终端主机">
+      <button title="查看连接与终端列表" onClick={() => setPanel('sessions')}>
         <Server size={11} />
-        {connected}
-      </span>
-      <span title="运行或连接中的终端">
+        {connected} 台
         <SquareTerminal size={11} />
-        {live.length}
-      </span>
-      <span className={operations.sftpPending ? 'status-busy' : ''}>
+        {live.length} 个终端
+      </button>
+      {page === 'vault' && elapsed !== undefined && (
+        <button
+          title="当前终端运行时长（含连接等待）；不是 Agent 任务耗时"
+          onClick={() => setPanel('connection')}
+        >
+          终端 {Math.floor(elapsed / 60)}:
+          {String(elapsed % 60).padStart(2, '0')}
+        </button>
+      )}
+      <button
+        title="查看 Agent 额度与任务状态"
+        onClick={() => setPanel('agent')}
+      >
+        Agent 未连接
+      </button>
+      <button
+        title="查看文件传输状态"
+        onClick={() => setPanel('sftp')}
+        className={operations.sftpPending ? 'status-busy' : ''}
+      >
         SFTP{' '}
         {operations.sftpPending ? `${operations.sftpPending} 处理中` : '空闲'}
-      </span>
+      </button>
       {page === 'workbench' && (
         <button
           title="切换工作台终端宽度"
@@ -381,6 +430,110 @@ export function StatusBar({
           {errors.length}
         </button>
       )}
+      <Modal
+        title={
+          panel === 'sessions'
+            ? '终端会话'
+            : panel === 'agent'
+              ? 'Agent 状态'
+              : panel === 'sftp'
+                ? 'SFTP 操作'
+                : '当前上下文'
+        }
+        description=""
+        open={!!panel}
+        onClose={() => setPanel(null)}
+      >
+        {panel === 'sessions' && (
+          <div className="status-session-list">
+            {terminals.map((t) => (
+              <button
+                className={
+                  t.id === operations.vaultTerminalId ? 'selected' : ''
+                }
+                key={t.id}
+                onClick={() => {
+                  location.hash = 'vault';
+                  window.dispatchEvent(
+                    new CustomEvent('rovide:terminal-select', { detail: t.id }),
+                  );
+                  setPanel(null);
+                }}
+              >
+                <SquareTerminal size={16} />
+                <span>
+                  <strong>{t.title}</strong>
+                  <small>
+                    {inventory?.hosts.find((h) => h.id === t.hostId)?.target ??
+                      t.hostId}
+                  </small>
+                </span>
+                <small>{stateNames[statuses[t.id]?.status] ?? '未连接'}</small>
+              </button>
+            ))}
+            {!terminals.length && <p className="muted">尚未创建 SSH 终端</p>}
+          </div>
+        )}
+        {panel === 'agent' && (
+          <div className="status-detail">
+            <p>Provider：尚未接入</p>
+            <p>使用额度：暂无可读取的 Provider 数据</p>
+            <p>任务：未运行</p>
+            <p className="muted">
+              接入原生 Agent
+              协议后显示真实额度及任务开始、完成时间。终端时长单独统计。
+            </p>
+          </div>
+        )}
+        {panel === 'sftp' && (
+          <div className="status-detail">
+            <p>
+              {operations.sftpPending
+                ? `${operations.sftpPending} 个文件操作进行中`
+                : '当前没有进行中的文件操作'}
+            </p>
+            <p className="muted">
+              文件操作按需使用独立的 SFTP
+              通道；空闲不代表终端已断开。操作结果可在 Logs 中查看。
+            </p>
+          </div>
+        )}
+        {panel === 'connection' && (
+          <div className="status-detail">
+            {page === 'vault' && !operations.vaultActive ? (
+              <>
+                <p>Vault：本机配置</p>
+                <p>SSH Config：{inventory?.systemConfigPath ?? '—'}</p>
+                <p>Rovide：{inventory?.appConfigPath ?? '—'}</p>
+              </>
+            ) : page === 'vault' ? (
+              <>
+                <p>连接：{host?.name ?? '未选择终端'}</p>
+                <p>
+                  目标：{host?.username ? `${host.username}@` : ''}
+                  {host?.target ?? '—'}
+                  {host?.port ? `:${host.port}` : ''}
+                </p>
+                <p>
+                  来源：
+                  {host?.source === 'system'
+                    ? '本机 SSH Config'
+                    : 'Rovide 配置'}
+                </p>
+                <p>跳板：{host?.proxyJump ?? '使用 SSH Config 或直连'}</p>
+                <p>状态：{stateNames[active?.status ?? 'idle']}</p>
+                <p>目录：{active?.cwd ?? 'Shell 尚未报告当前路径'}</p>
+              </>
+            ) : (
+              <>
+                <p>项目：{project?.name ?? '未选择'}</p>
+                <p>目录：{project?.directory ?? '—'}</p>
+                <p>环境：{project?.kind ?? '—'}</p>
+              </>
+            )}
+          </div>
+        )}
+      </Modal>
       <Modal
         title="终端错误"
         description=""

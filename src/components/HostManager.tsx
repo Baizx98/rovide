@@ -26,6 +26,7 @@ import {
   type Identity,
 } from '../lib/backend';
 import { Button } from './ui/button';
+import { Select } from './ui/Select';
 import { Modal } from './Modal';
 import { IdentityManager } from './IdentityManager';
 import { usePreferences } from '../lib/ui-store';
@@ -173,16 +174,17 @@ export function HostManager({
         )}
         {section === 'hosts' && (
           <>
-            <select
-              aria-label="按标签筛选"
+            <Select
+              label="按标签筛选"
               value={tag}
-              onChange={(e) => setTag(e.target.value)}
-            >
-              <option value="">全部标签</option>
-              {[...new Set(hosts.flatMap((h) => h.tags ?? []))].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
+              onChange={setTag}
+              options={[
+                { value: '', label: '全部标签' },
+                ...[...new Set(hosts.flatMap((h) => h.tags ?? []))].map(
+                  (t) => ({ value: t, label: t }),
+                ),
+              ]}
+            />
             <div className="view-switch">
               <button
                 aria-label="网格展示"
@@ -715,24 +717,25 @@ function HostEditor({
         </label>
         <label className="form-field">
           Identity
-          <select
+          <Select
+            label="主机 Identity"
             value={value.identityId ?? ''}
-            onChange={(e) =>
+            onChange={(id) =>
               setValue((v) => ({
                 ...v,
-                identityId: e.target.value || null,
+                identityId: id || null,
                 username: null,
                 identityFile: null,
               }))
             }
-          >
-            <option value="">独立配置 / SSH Config</option>
-            {identities.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name} · {i.username}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: '独立配置 / SSH Config' },
+              ...identities.map((i) => ({
+                value: i.id,
+                label: `${i.name} · ${i.username}`,
+              })),
+            ]}
+          />
         </label>
         {field(
           'proxyJump',

@@ -3,6 +3,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { create } from 'zustand';
 import { backend, type TerminalRequest } from './backend';
 import { usePreferences, useVaultData } from './ui-store';
+import { terminalDirectory } from './terminal-context';
 
 export type TerminalStatus =
   'idle' | 'connecting' | 'connected' | 'running' | 'closed' | 'error';
@@ -12,12 +13,16 @@ export interface RuntimeStatus {
   code?: number | null;
   operation?: TerminalRequest['type'];
   hostId?: string;
+  cwd?: string;
+  startedAt?: number;
 }
 export const useTerminalStatus = create<{
   sessions: Record<string, RuntimeStatus>;
 }>()(() => ({ sessions: {} }));
 function update(id: string, status: RuntimeStatus) {
   const previous = useTerminalStatus.getState().sessions[id];
+  status.cwd ??= previous?.cwd;
+  status.startedAt ??= previous?.startedAt;
   const request = queued.get(id) ?? entries.get(id)?.request;
   if (request?.type === 'ssh' || request?.type === 'upload')
     status.hostId = request.hostId;
@@ -86,6 +91,14 @@ function entryFor(id: string): Entry {
     pendingInput: [],
   };
   entries.set(id, entry);
+  terminal.parser.registerOscHandler(7, (uri) => {
+    const cwd = terminalDirectory(uri);
+    if (cwd && entry!.request?.type === 'ssh')
+      useTerminalStatus.setState((s) => ({
+        sessions: { ...s.sessions, [id]: { ...s.sessions[id], cwd } },
+      }));
+    return true;
+  });
   terminal.onData((data) => {
     const e = entries.get(id);
     if (!e || e.closed) return;
@@ -123,6 +136,8 @@ export function queueTerminal(id: string, request: TerminalRequest) {
   update(id, {
     status: request.type === 'ssh' ? 'connecting' : 'running',
     operation: request.type,
+    startedAt: Date.now(),
+    cwd: request.type === 'ssh' ? request.directory : undefined,
   });
   const entry = entries.get(id);
   if (entry?.terminal.element) void start(id, entry, request);

@@ -5,6 +5,7 @@ import { useTerminalStatus, pasteSnippet } from '../lib/terminal-runtime';
 import { useAppStore } from '../lib/store';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
+import { Select } from './ui/Select';
 export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
   const data = useVaultData(),
     store = useAppStore(),
@@ -34,18 +35,13 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
         </Button>
       </header>
       <div className="library-toolbar">
-        <select
-          aria-label="Snippet 目标终端"
+        <Select
+          label="Snippet 目标终端"
           value={target}
-          onChange={(e) => setTarget(e.target.value)}
-        >
-          <option value="">选择已连接终端</option>
-          {terminals.map((t) => (
-            <option value={t.id} key={t.id}>
-              {t.title}
-            </option>
-          ))}
-        </select>
+          onChange={setTarget}
+          options={terminals.map((t) => ({ value: t.id, label: t.title }))}
+          placeholder="选择已连接终端"
+        />
       </div>
       <div className="snippet-grid">
         {data.snippets.map((snippet) => (
@@ -143,16 +139,17 @@ export function VaultLogs() {
         <span className="muted">连接与 SFTP 事件 · 最近 1000 条</span>
       </header>
       <div className="library-toolbar">
-        <select
-          aria-label="日志类别"
+        <Select
+          label="日志类别"
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="">全部事件</option>
-          <option value="terminal">终端</option>
-          <option value="sftp">SFTP</option>
-          <option value="config">配置</option>
-        </select>
+          onChange={setFilter}
+          options={[
+            { value: '', label: '全部事件' },
+            { value: 'terminal', label: '终端' },
+            { value: 'sftp', label: 'SFTP' },
+            { value: 'config', label: '配置' },
+          ]}
+        />
       </div>
       <div className="event-log">
         {logs

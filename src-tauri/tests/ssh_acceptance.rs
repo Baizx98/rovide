@@ -40,6 +40,7 @@ fn real_ssh_pty_acceptance() {
     let deadline = Instant::now() + Duration::from_secs(35);
     let mut output = Vec::new();
     let mut connected = false;
+    let mut navigation = 0;
     let mut code = None;
     while Instant::now() < deadline {
         let event = match rx.recv_timeout(Duration::from_secs(2)) {
@@ -54,11 +55,18 @@ fn real_ssh_pty_acceptance() {
                 }
                 terminals.ack(&id, data.len());
                 output.extend(data);
+                let text = String::from_utf8_lossy(&output);
+                if connected && navigation == 0 && text.contains("\x1b]7;file://localhost/tmp") {
+                    terminals.write(&id, "cd /etc\r").unwrap();
+                    navigation = 1;
+                } else if navigation == 1 && text.contains("\x1b]7;file://localhost/etc") {
+                    terminals.write(&id,"printf '__ROVIDE_NATIVE__\\n'; pwd; tty; stty size; printf '中文\\n'; exit\r").unwrap();
+                    navigation = 2;
+                }
             }
             TerminalEvent::Connected => {
                 connected = true;
                 terminals.resize(&id, 100, 37).unwrap();
-                terminals.write(&id,"printf '__ROVIDE_NATIVE__\\n'; pwd; tty; stty size; printf '中文\\n'; exit\r").unwrap();
             }
             TerminalEvent::Exit { code: c } => {
                 code = c;
@@ -69,12 +77,29 @@ fn real_ssh_pty_acceptance() {
     }
     let _ = terminals.close(&id);
     let text = String::from_utf8_lossy(&output);
+    let cwd_reports: Vec<_> = text
+        .split("\x1b]7;")
+        .skip(1)
+        .map(|s| {
+            s.chars()
+                .take_while(|c| !c.is_control())
+                .take(180)
+                .collect::<String>()
+        })
+        .collect();
     assert!(
         connected,
         "SSH shell did not report ready; collected {} bytes",
         output.len()
     );
-    assert_eq!(code, Some(0));
+    assert_eq!(
+        code,
+        Some(0),
+        "cwd stage {navigation}, OSC7 present {}, bashrc error {}, reports {cwd_reports:?}",
+        text.contains("\x1b]7;"),
+        text.contains("syntax error")
+    );
+    assert_eq!(navigation, 2, "shell cwd did not follow cd");
     assert!(text.contains("__ROVIDE_NATIVE__"));
     assert!(text.contains("/tmp"));
     assert!(text.contains("/dev/pts/"));

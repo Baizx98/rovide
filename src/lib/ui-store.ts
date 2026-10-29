@@ -5,6 +5,7 @@ interface Preferences {
   toolsHeight: number;
   environmentHeight: number;
   vaultWidth: number;
+  vaultCollapsed: boolean;
   sftpWidth: number;
   terminalWide: boolean;
   hostView: 'grid' | 'list';
@@ -19,6 +20,7 @@ export const usePreferences = create<Preferences>()(
       toolsHeight: 146,
       environmentHeight: 180,
       vaultWidth: 220,
+      vaultCollapsed: true,
       sftpWidth: 300,
       terminalWide: true,
       hostView: 'grid',
@@ -49,6 +51,8 @@ export interface Snippet {
 export const useVaultData = create<{
   snippets: Snippet[];
   logs: EventLog[];
+  hostUsage: Record<string, { count: number; last: number }>;
+  visit: (id: string) => void;
   save: (snippet: Snippet) => void;
   log: (event: Omit<EventLog, 'id' | 'at'>) => void;
 }>()(
@@ -56,6 +60,17 @@ export const useVaultData = create<{
     (set) => ({
       snippets: [],
       logs: [],
+      hostUsage: {},
+      visit: (id) =>
+        set((s) => ({
+          hostUsage: {
+            ...s.hostUsage,
+            [id]: {
+              count: (s.hostUsage[id]?.count ?? 0) + 1,
+              last: Date.now(),
+            },
+          },
+        })),
       save: (snippet) =>
         set((s) => ({
           snippets: [...s.snippets.filter((v) => v.id !== snippet.id), snippet],

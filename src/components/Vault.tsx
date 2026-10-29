@@ -1,5 +1,4 @@
-import { useOperations } from '../lib/operations';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Braces,
   FileClock,
@@ -7,10 +6,12 @@ import {
   Layers3,
   Server,
   SquareTerminal,
-  Pencil,
-  Columns3,
-  Plus,
+  PanelLeftClose,
+  PanelLeftOpen,
+  History,
+  Search,
 } from 'lucide-react';
+import { useOperations } from '../lib/operations';
 import { HostManager } from './HostManager';
 import { TerminalView } from './TerminalView';
 import { Modal } from './Modal';
@@ -19,16 +20,20 @@ import { DockLayout, type PanelDescriptor } from './DockLayout';
 import { ResizeHandle } from './ResizeHandle';
 import { SftpExplorer } from './SftpExplorer';
 import { Snippets, VaultLogs } from './VaultTools';
-import { useAppStore, GLOBAL, type WorkTab } from '../lib/store';
+import { TerminalTools } from './TerminalTools';
+import { useAppStore, type WorkTab } from '../lib/store';
 import { useDockStore } from '../lib/dock-store';
-import { group, panelGroup, removePanel } from '../lib/dock';
 import {
-  terminalPreset,
-  presetCount,
-  type TerminalPreset,
-} from '../lib/vault-layout';
-import { usePreferences } from '../lib/ui-store';
+  group,
+  groups,
+  panelGroup,
+  removePanel,
+  movePanel,
+  type Edge,
+} from '../lib/dock';
+import { usePreferences, useVaultData } from '../lib/ui-store';
 import { disposeTerminal, useTerminalStatus } from '../lib/terminal-runtime';
+import { rankedHosts } from '../lib/terminal-context';
 import {
   desktop,
   type Host,
@@ -36,7 +41,7 @@ import {
   type TerminalRequest,
 } from '../lib/backend';
 const SCOPE = '__vault_terminals';
-type Section = 'hosts' | 'keys' | 'snippets' | 'logs';
+type Section = 'hosts' | 'terminal' | 'keys' | 'snippets' | 'logs';
 export function Vault({
   visible,
   inventory,
@@ -50,119 +55,222 @@ export function Vault({
   refresh: () => Promise<void>;
   onLaunch: (request: TerminalRequest, title: string, host?: Host) => string;
 }) {
-  const [section, setSection] = useState<Section>('hosts'),
-    [workspace, setWorkspace] = useState(false),
-    [active, setActive] = useState<string | null>(null),
-    [sftpHost, setSftpHost] = useState<string>(),
-    [follow, setFollow] = useState(true),
-    [closing, setClosing] = useState<{ owner: string; tab: WorkTab } | null>(
-      null,
-    );
-  const [renaming, setRenaming] = useState(false),
-    [terminalName, setTerminalName] = useState('');
+  const [section, setSection] = useState<Section>('hosts');
+  const [active, setActive] = useState<string | null>(null);
+  const [sftpHost, setSftpHost] = useState<string>();
+  const [follow, setFollow] = useState(true);
+  const [tools, setTools] = useState(false);
+  const [closing, setClosing] = useState<{
+    owner: string;
+    tab: WorkTab;
+  } | null>(null);
+  const [menu, setMenu] = useState<{
+    panel: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [renaming, setRenaming] = useState<string>();
+  const [terminalName, setTerminalName] = useState('');
+  const [query, setQuery] = useState('');
   const store = useAppStore(),
     dock = useDockStore(),
-    preferences = usePreferences(),
-    statuses = useTerminalStatus((s) => s.sessions);
+    preferences = usePreferences();
+  const statuses = useTerminalStatus((s) => s.sessions);
+  const usage = useVaultData((s) => s.hostUsage);
   const all = Object.entries(store.layouts).flatMap(([owner, l]) =>
     l.tabs.filter((t) => t.kind === 'terminal').map((tab) => ({ owner, tab })),
   );
-  const own = all.filter(
-    ({ owner, tab }) =>
-      owner === GLOBAL &&
-      tab.environmentKind !== 'local' &&
-      tab.environmentKind !== 'wsl',
-  );
-  const selected = all.find(({ tab }) => tab.id === active),
-    tabs =
-      selected && !own.some(({ tab }) => tab.id === selected.tab.id)
-        ? [...own, selected]
-        : own;
-  const connections = all.filter(
-    ({ tab }) =>
-      statuses[tab.id]?.operation === 'ssh' &&
-      ['connecting', 'connected'].includes(statuses[tab.id]?.status),
-  );
-  const setTree = (
-    tree: ReturnType<typeof group> | import('../lib/dock').DockNode,
-  ) =>
+  const selected = all.find(({ tab }) => tab.id === active);
+  const tree = dock.layouts[SCOPE];
+  const workspace = section === 'terminal';
+  const setTree = (next: import('../lib/dock').DockNode) =>
     useDockStore.setState((s) => ({
-      layouts: { ...s.layouts, [SCOPE]: tree },
+      layouts: { ...s.layouts, [SCOPE]: next },
     }));
   const focus = (id: string) => {
-    const item = all.find(({ tab }) => tab.id === id);
-    setActive(id);
+    const item = Object.entries(useAppStore.getState().layouts)
+      .flatMap(([owner, l]) => l.tabs.map((tab) => ({ owner, tab })))
+      .find(({ tab }) => tab.id === id);
+    setActive(id.startsWith('picker:') ? null : id);
     if (follow) setSftpHost(item?.tab.hostId);
-    useOperations.setState({ vaultHostId: item?.tab.hostId });
+    useOperations.setState({
+      vaultHostId: item?.tab.hostId,
+      vaultTerminalId: item?.tab.id,
+    });
+  };
+  const showWorkspace = () => {
+    setSection('terminal');
+    useOperations.setState({ vaultActive: true });
+    const current = useDockStore.getState().layouts[SCOPE];
+    if (!current || panelGroup(current, 'vault:empty'))
+      setTree(group(['picker:initial']));
   };
   const select = (id: string) => {
-    const tree = useDockStore.getState().layouts[SCOPE];
+    const current = useDockStore.getState().layouts[SCOPE];
     const panel = `terminal:${id}`,
-      present = tree && panelGroup(tree, panel);
+      present = current && panelGroup(current, panel);
     if (present) dock.activate(SCOPE, present.id, panel);
-    else if (tree && !panelGroup(tree, 'vault:empty'))
-      dock.open(SCOPE, panel, 'main');
+    else if (current) dock.open(SCOPE, panel, 'main');
     else setTree(group([panel]));
     focus(id);
-    setWorkspace(true);
-    useOperations.setState({ vaultActive: true });
+    showWorkspace();
   };
-  const launch = (request: TerminalRequest, title: string, host?: Host) => {
+  useEffect(() => {
+    const handler = (event: Event) =>
+      select((event as CustomEvent<string>).detail);
+    window.addEventListener('rovide:terminal-select', handler);
+    return () => window.removeEventListener('rovide:terminal-select', handler);
+  });
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, []);
+  const launch = (
+    request: TerminalRequest,
+    title: string,
+    host?: Host,
+    target?: string,
+  ) => {
     const id = onLaunch(request, title, host);
-    select(id);
+    if (host) useVaultData.getState().visit(host.id);
+    const current = useDockStore.getState().layouts[SCOPE];
+    const destination =
+      target && current ? panelGroup(current, target) : undefined;
+    if (destination && current && target) {
+      const next = movePanel(
+        current,
+        `terminal:${id}`,
+        destination.id,
+        'center',
+      );
+      setTree(removePanel(next, target) ?? next);
+    } else select(id);
+    focus(id);
+    showWorkspace();
     if (request.type === 'ssh') {
       setSftpHost(request.hostId);
-      useOperations.setState({ vaultHostId: request.hostId });
       setFollow(true);
     }
     return id;
   };
-  const arrange = (preset: TerminalPreset) => {
-    const host = inventory?.hosts.find((h) => h.id === selected?.tab.hostId);
-    const ids = [
-      ...(active ? [active] : []),
-      ...tabs.map(({ tab }) => tab.id).filter((id) => id !== active),
-    ];
-    while (ids.length < presetCount(preset) && host)
-      ids.push(onLaunch({ type: 'ssh', hostId: host.id }, host.name, host));
-    setTree(terminalPreset(ids, preset));
-    setWorkspace(true);
-    useOperations.setState({ vaultActive: true });
+  const addPicker = (groupId: string) => {
+    const id = `picker:${crypto.randomUUID()}`;
+    if (tree) setTree(movePanel(tree, id, groupId, 'center'));
+    focus(id);
   };
   const remove = (owner: string, tab: WorkTab) => {
     disposeTerminal(tab.id);
     store.closeTab(owner, tab.id);
     for (const scope of Object.keys(useDockStore.getState().layouts)) {
-      if (scope === SCOPE) {
-        const tree = useDockStore.getState().layouts[scope];
+      if (scope === SCOPE)
         setTree(
-          removePanel(tree, `terminal:${tab.id}`) ?? group(['vault:empty']),
+          removePanel(
+            useDockStore.getState().layouts[scope],
+            `terminal:${tab.id}`,
+          ) ?? group([`picker:${crypto.randomUUID()}`]),
         );
-      } else dock.close(scope, `terminal:${tab.id}`);
+      else dock.close(scope, `terminal:${tab.id}`);
     }
-    if (active === tab.id) {
-      const next = tabs.find(({ tab: t }) => t.id !== tab.id);
-      if (next) {
-        setActive(next.tab.id);
-        if (follow) setSftpHost(next.tab.hostId);
-        useOperations.setState({ vaultHostId: next.tab.hostId });
-      } else {
-        setActive(null);
-        setWorkspace(false);
-        useOperations.setState({ vaultActive: false, vaultHostId: undefined });
-      }
-    }
+    if (active === tab.id)
+      focus(
+        groups(useDockStore.getState().layouts[SCOPE])[0]?.active.replace(
+          /^terminal:/,
+          '',
+        ) ?? '',
+      );
   };
-  const close = (owner: string, tab: WorkTab) => {
-    if (
-      ['connecting', 'connected', 'running'].includes(statuses[tab.id]?.status)
-    ) {
-      setClosing({ owner, tab });
+  const closePanel = (panel: string) => {
+    if (panel.startsWith('picker:')) {
+      if (tree) {
+        const next = removePanel(tree, panel);
+        setTree(next ?? group([`picker:${crypto.randomUUID()}`]));
+        if (next) focus(groups(next)[0].active.replace(/^terminal:/, ''));
+      }
       return;
     }
-    remove(owner, tab);
+    const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
+    if (!found) return;
+    if (
+      ['connecting', 'connected', 'running'].includes(
+        statuses[found.tab.id]?.status,
+      )
+    )
+      setClosing(found);
+    else remove(found.owner, found.tab);
+  };
+  const duplicate = (panel: string, edge?: Edge) => {
+    const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
+    const host = inventory?.hosts.find((h) => h.id === found?.tab.hostId);
+    const current = useDockStore.getState().layouts[SCOPE],
+      destination = current && panelGroup(current, panel);
+    if (!host || !destination || !desktop) return;
+    const directory = statuses[found!.tab.id]?.cwd ?? found!.tab.directory;
+    const id = onLaunch(
+      { type: 'ssh', hostId: host.id, directory },
+      host.name,
+      host,
+    );
+    useVaultData.getState().visit(host.id);
+    setTree(
+      movePanel(current, `terminal:${id}`, destination.id, edge ?? 'center'),
+    );
+    focus(id);
   };
   const describe = (panel: string): PanelDescriptor => {
+    if (panel.startsWith('picker:'))
+      return {
+        title: '新建连接',
+        icon: Server,
+        content: () => (
+          <div className="terminal-host-picker">
+            <h2>连接到主机</h2>
+            <div className="picker-search">
+              <Search size={16} />
+              <input
+                aria-label="搜索 SSH 连接"
+                placeholder="搜索名称、地址或标签"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <div className="picker-hosts">
+              {rankedHosts(inventory?.hosts ?? [], usage)
+                .filter((h) =>
+                  `${h.name} ${h.target} ${(h.tags ?? []).join(' ')}`
+                    .toLowerCase()
+                    .includes(query.toLowerCase()),
+                )
+                .map((h) => (
+                  <button
+                    disabled={!desktop}
+                    key={h.id}
+                    onClick={() =>
+                      launch({ type: 'ssh', hostId: h.id }, h.name, h, panel)
+                    }
+                  >
+                    <Server size={20} />
+                    <span>
+                      <strong>{h.name}</strong>
+                      <small>
+                        {h.username ? `${h.username}@` : ''}
+                        {h.target}
+                      </small>
+                    </span>
+                    {!!usage[h.id]?.count && (
+                      <small>常用 · {usage[h.id].count}</small>
+                    )}
+                  </button>
+                ))}
+            </div>
+            {!inventory?.hosts.length && (
+              <p className="muted">请先在 Hosts 添加连接</p>
+            )}
+          </div>
+        ),
+      };
     const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
     return found
       ? {
@@ -180,101 +288,100 @@ export function Vault({
           ),
         }
       : {
-          title: '终端',
-          icon: SquareTerminal,
-          closable: false,
-          content: () => <div className="quiet-empty">从 Hosts 选择连接</div>,
-        };
-  };
-  const sftpHosts = (inventory?.hosts ?? []).filter(
-    (h) =>
-      h.id === sftpHost ||
-      tabs.some(
-        ({ tab }) =>
-          tab.hostId === h.id &&
-          (tab.environmentKind === 'ssh' ||
-            statuses[tab.id]?.operation === 'ssh'),
-      ),
-  );
-  const tree = dock.layouts[SCOPE];
-  return (
-    <div className="vault-page" style={{ display: visible ? 'flex' : 'none' }}>
-      <aside
-        className="vault-sidebar"
-        style={{ width: preferences.vaultWidth }}
-      >
-        <div className="vault-identity">
-          <span>
-            <Layers3 size={20} />
-          </span>
-          <div>
-            <strong>本地 Vault</strong>
-            <small>此设备</small>
-          </div>
-        </div>
-        <nav className="vault-navigation" aria-label="Vault 导航">
-          {(
-            [
-              { id: 'hosts', label: 'Hosts', icon: Server },
-              { id: 'keys', label: 'Keychain', icon: KeyRound },
-              { id: 'snippets', label: 'Snippets', icon: Braces },
-              { id: 'logs', label: 'Logs', icon: FileClock },
-            ] as const
-          ).map((item) => (
+          title: '新建连接',
+          icon: Server,
+          content: () => (
             <button
-              className={!workspace && section === item.id ? 'selected' : ''}
-              key={item.id}
               onClick={() => {
-                setSection(item.id);
-                setWorkspace(false);
+                setSection('hosts');
                 useOperations.setState({ vaultActive: false });
               }}
             >
-              <item.icon size={16} />
-              {item.label}
-              {item.id === 'hosts' && (
-                <span>{inventory?.hosts.length ?? 0}</span>
-              )}
+              打开 Hosts 选择连接
+            </button>
+          ),
+        };
+  };
+  const activeStatus = active ? statuses[active] : undefined;
+  const sftpHosts = (inventory?.hosts ?? []).filter(
+    (h) => h.id === sftpHost || all.some(({ tab }) => tab.hostId === h.id),
+  );
+  return (
+    <div
+      className={`vault-page ${preferences.vaultCollapsed ? 'vault-collapsed' : ''}`}
+      style={{ display: visible ? 'flex' : 'none' }}
+    >
+      <aside
+        className="vault-sidebar"
+        style={{
+          width: preferences.vaultCollapsed ? 54 : preferences.vaultWidth,
+        }}
+      >
+        <button
+          className="vault-collapse"
+          aria-label={
+            preferences.vaultCollapsed ? '展开 Vault 侧栏' : '收起 Vault 侧栏'
+          }
+          title={preferences.vaultCollapsed ? '展开侧栏' : '收起侧栏'}
+          onClick={() =>
+            preferences.set({ vaultCollapsed: !preferences.vaultCollapsed })
+          }
+        >
+          <Layers3 size={20} />
+          {!preferences.vaultCollapsed && <strong>本地 Vault</strong>}
+          {preferences.vaultCollapsed ? (
+            <PanelLeftOpen size={13} />
+          ) : (
+            <PanelLeftClose size={15} />
+          )}
+        </button>
+        <nav className="vault-navigation" aria-label="Vault 导航">
+          {[
+            { id: 'terminal', label: '终端', icon: SquareTerminal },
+            { id: 'hosts', label: 'Hosts', icon: Server },
+            { id: 'keys', label: 'Keychain', icon: KeyRound },
+            { id: 'snippets', label: 'Snippets', icon: Braces },
+            { id: 'logs', label: 'Logs', icon: FileClock },
+          ].map((item) => (
+            <button
+              key={item.id}
+              aria-label={item.label}
+              title={item.label}
+              className={section === item.id ? 'selected' : ''}
+              onClick={() => {
+                if (item.id === 'terminal') {
+                  showWorkspace();
+                  if (!active && tree)
+                    focus(groups(tree)[0].active.replace(/^terminal:/, ''));
+                } else {
+                  setSection(item.id as Section);
+                  useOperations.setState({ vaultActive: false });
+                }
+              }}
+            >
+              <item.icon size={18} />
+              {!preferences.vaultCollapsed && item.label}
             </button>
           ))}
         </nav>
         <div className="vault-sidebar-space" />
-        <div className="vault-section-label vault-connections-label">
-          终端会话<span>{connections.length} 在线</span>
-        </div>
-        <div className="vault-connections">
-          {[
-            ...own,
-            ...connections.filter(
-              ({ tab }) => !own.some((item) => item.tab.id === tab.id),
-            ),
-          ].map(({ tab }) => (
-            <button
-              key={tab.id}
-              className={workspace && active === tab.id ? 'selected' : ''}
-              onClick={() => select(tab.id)}
-            >
-              <SquareTerminal size={14} />
-              <span>{tab.title}</span>
-              <i
-                className={`state-dot ${statuses[tab.id]?.status === 'connected' ? 'online' : statuses[tab.id]?.status === 'connecting' ? 'connecting' : ''}`}
-              />
-            </button>
-          ))}
-          {!own.length && !connections.length && (
-            <div className="empty-caption">没有活动连接</div>
-          )}
-        </div>
-        <div className="vault-device-location" title={inventory?.appConfigPath}>
-          <Layers3 size={12} />
-          本机配置
-        </div>
+        {!preferences.vaultCollapsed && (
+          <div
+            className="vault-device-location"
+            title={inventory?.appConfigPath}
+          >
+            <Layers3 size={12} />
+            本机配置
+          </div>
+        )}
       </aside>
-      <ResizeHandle
-        value={preferences.vaultWidth}
-        onChange={(vaultWidth) => preferences.set({ vaultWidth })}
-        label="调整 Vault 侧栏宽度"
-      />
+      {!preferences.vaultCollapsed && (
+        <ResizeHandle
+          value={preferences.vaultWidth}
+          onChange={(vaultWidth) => preferences.set({ vaultWidth })}
+          label="调整 Vault 侧栏宽度"
+        />
+      )}
       <main className="vault-main">
         <div className="vault-library-content" hidden={workspace}>
           {section === 'hosts' || section === 'keys' ? (
@@ -293,56 +400,6 @@ export function Vault({
           )}
         </div>
         <div className="vault-session-workspace" hidden={!workspace}>
-          <div className="vault-session-toolbar">
-            <span>
-              <SquareTerminal size={13} />
-              终端工作区
-            </span>
-            <button
-              className="icon-button"
-              aria-label="重命名当前终端"
-              disabled={!selected}
-              onClick={() => {
-                setTerminalName(selected?.tab.title ?? '');
-                setRenaming(true);
-              }}
-            >
-              <Pencil size={13} />
-            </button>
-            <button
-              className="icon-button"
-              aria-label="新建当前主机终端"
-              disabled={!desktop || !selected?.tab.hostId}
-              onClick={() => {
-                const host = inventory?.hosts.find(
-                  (h) => h.id === selected?.tab.hostId,
-                );
-                if (host)
-                  launch({ type: 'ssh', hostId: host.id }, host.name, host);
-              }}
-            >
-              <Plus size={14} />
-            </button>
-            <Columns3 size={14} />
-            <select
-              aria-label="终端分屏布局"
-              defaultValue=""
-              onChange={(e) => {
-                arrange(e.target.value as TerminalPreset);
-                e.target.value = '';
-              }}
-              disabled={!active}
-            >
-              <option value="" disabled>
-                分屏布局
-              </option>
-              <option value="single">单窗口</option>
-              <option value="horizontal">左右</option>
-              <option value="vertical">上下</option>
-              <option value="columns">左中右</option>
-              <option value="grid">上下左右 · 四宫格</option>
-            </select>
-          </div>
           <div className="vault-session-body">
             <div className="vault-terminal-dock">
               {tree && (
@@ -351,13 +408,18 @@ export function Vault({
                   tree={tree}
                   describe={describe}
                   visible={visible && workspace}
-                  onPanelFocus={(panel) => focus(panel.slice(9))}
-                  onClose={(panel) => {
-                    const found = all.find(
-                      ({ tab }) => `terminal:${tab.id}` === panel,
-                    );
-                    if (found) close(found.owner, found.tab);
+                  onPanelFocus={(panel) =>
+                    focus(panel.replace(/^terminal:/, ''))
+                  }
+                  onAdd={addPicker}
+                  onTabMenu={(panel, x, y) => {
+                    setMenu({
+                      panel,
+                      x: Math.max(0, Math.min(x, window.innerWidth - 240)),
+                      y: Math.max(0, Math.min(y, window.innerHeight - 260)),
+                    });
                   }}
+                  onClose={closePanel}
                 />
               )}
             </div>
@@ -378,6 +440,8 @@ export function Vault({
                 hostId={sftpHost}
                 visible={visible && workspace}
                 follow={follow}
+                cwd={follow ? activeStatus?.cwd : undefined}
+                terminalId={follow ? (active ?? undefined) : undefined}
                 onFollow={() => {
                   setFollow(!follow);
                   if (!follow) setSftpHost(selected?.tab.hostId);
@@ -388,23 +452,95 @@ export function Vault({
                 }}
               />
             </div>
+            {tools && (
+              <TerminalTools
+                hostId={selected?.tab.hostId}
+                terminalId={active ?? undefined}
+                onClose={() => setTools(false)}
+              />
+            )}
+            <div className="vault-tools-rail">
+              <button
+                aria-label="历史命令与 Snippets"
+                title="历史命令与 Snippets"
+                aria-pressed={tools}
+                onClick={() => setTools(!tools)}
+              >
+                <History size={17} />
+              </button>
+            </div>
           </div>
         </div>
       </main>
+      {menu && (
+        <>
+          <button
+            className="menu-dismiss"
+            aria-label="关闭终端菜单"
+            onClick={() => setMenu(null)}
+          />
+          <div
+            className="terminal-context-menu"
+            role="menu"
+            style={{ left: menu.x, top: menu.y }}
+          >
+            {[
+              { label: '重复终端', run: () => duplicate(menu.panel) },
+              {
+                label: '水平拆分终端（上下）',
+                run: () => duplicate(menu.panel, 'bottom'),
+              },
+              {
+                label: '垂直拆分终端（左右）',
+                run: () => duplicate(menu.panel, 'right'),
+              },
+              {
+                label: '重命名',
+                run: () => {
+                  const item = all.find(
+                    ({ tab }) => `terminal:${tab.id}` === menu.panel,
+                  );
+                  if (item) {
+                    setRenaming(item.tab.id);
+                    setTerminalName(item.tab.title);
+                  }
+                },
+              },
+              { label: '关闭标签页', run: () => closePanel(menu.panel) },
+            ].map((item) => (
+              <button
+                key={item.label}
+                role="menuitem"
+                disabled={
+                  !menu.panel.startsWith('terminal:') &&
+                  item.label !== '关闭标签页'
+                }
+                onClick={() => {
+                  item.run();
+                  setMenu(null);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <Modal
         title="重命名终端"
         description=""
-        open={renaming}
-        onClose={() => setRenaming(false)}
+        open={!!renaming}
+        onClose={() => setRenaming(undefined)}
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (selected)
-              store.updateTab(selected.owner, selected.tab.id, {
+            const item = all.find(({ tab }) => tab.id === renaming);
+            if (item)
+              store.updateTab(item.owner, item.tab.id, {
                 title: terminalName.trim(),
               });
-            setRenaming(false);
+            setRenaming(undefined);
           }}
         >
           <label className="form-field">

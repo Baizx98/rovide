@@ -80,8 +80,39 @@ pub fn terminal_command(
         }
         _ => String::new(),
     };
+    // Bash integration lives in a process-substitution fd, never in remote files.
+    // Preserve the user's prompt hooks and report cwd as OSC 7 metadata per prompt.
+    let rc = r#"[ ! -r /etc/bash.bashrc ] || . /etc/bash.bashrc
+[ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc"
+__rovide_cwd() { local p="$PWD"; p="${p//\%/%25}"; p="${p//\#/%23}"; p="${p//\?/%3F}"; printf '\033]7;file://localhost%s\007' "$p"; }
+if declare -p PROMPT_COMMAND 2>/dev/null | grep -q 'declare -a'; then
+  PROMPT_COMMAND+=(__rovide_cwd)
+else
+  PROMPT_COMMAND=("${PROMPT_COMMAND-}" __rovide_cwd)
+fi"#;
+    let bash = format!(
+        "exec bash --rcfile <(printf '%s\\n' {}) -i",
+        shell_quote(rc)
+    );
+    let zsh_env = r#"ZDOTDIR="$ROVIDE_ZDOTDIR"
+[[ ! -r "$ZDOTDIR/.zshenv" ]] || source "$ZDOTDIR/.zshenv"
+ROVIDE_ZDOTDIR="${ZDOTDIR:-$HOME}"
+ZDOTDIR="$ROVIDE_BOOTSTRAP""#;
+    let zsh_rc = r#"ZDOTDIR="$ROVIDE_ZDOTDIR"
+[[ ! -r "$ZDOTDIR/.zshrc" ]] || source "$ZDOTDIR/.zshrc"
+function __rovide_cwd() { local p="$PWD"; p="${p//\%/%25}"; p="${p//\#/%23}"; p="${p//\?/%3F}"; printf '\033]7;file://localhost%s\007' "$p"; }
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd __rovide_cwd
+command rm -f -- "$ROVIDE_BOOTSTRAP/.zshrc" "$ROVIDE_BOOTSTRAP/.zshenv"
+command rmdir -- "$ROVIDE_BOOTSTRAP"
+unset ROVIDE_BOOTSTRAP ROVIDE_ZDOTDIR"#;
+    let zsh = format!(
+        "rovide_boot=$(mktemp -d /tmp/rovide-shell.XXXXXXXX) || exec \"$SHELL\" -i; printf '%s\\n' {} > \"$rovide_boot/.zshenv\"; printf '%s\\n' {} > \"$rovide_boot/.zshrc\"; ROVIDE_ZDOTDIR=\"${{ZDOTDIR:-$HOME}}\" ROVIDE_BOOTSTRAP=\"$rovide_boot\" ZDOTDIR=\"$rovide_boot\" exec \"$SHELL\" -i",
+        shell_quote(zsh_env), shell_quote(zsh_rc)
+    );
     cmd.arg(format!(
-        "{cd}printf '\\033]777;{marker}\\007'; exec \"${{SHELL:-/bin/sh}}\" -i"
+        "{cd}printf '\\033]777;{marker}\\007'; case \"${{SHELL##*/}}\" in bash) exec bash -c {};; zsh) {zsh};; *) exec \"${{SHELL:-/bin/sh}}\" -i;; esac",
+        shell_quote(&bash),
     ));
     Ok(cmd)
 }

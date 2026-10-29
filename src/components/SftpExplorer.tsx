@@ -13,6 +13,7 @@ import { backend, desktop, type Host, type SftpResult } from '../lib/backend';
 import { useVaultData } from '../lib/ui-store';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
+import { Select } from './ui/Select';
 export function SftpExplorer({
   hosts,
   hostId,
@@ -20,6 +21,8 @@ export function SftpExplorer({
   follow,
   onFollow,
   visible,
+  cwd,
+  terminalId,
 }: {
   hosts: Host[];
   hostId?: string;
@@ -27,6 +30,8 @@ export function SftpExplorer({
   follow: boolean;
   onFollow: () => void;
   visible: boolean;
+  cwd?: string;
+  terminalId?: string;
 }) {
   const [cache, setCache] = useState<Record<string, SftpResult>>({}),
     [input, setInput] = useState(''),
@@ -79,13 +84,14 @@ export function SftpExplorer({
     setPreview(null);
     setTransfer(null);
     if (visible && hostId) {
-      setInput(cache[hostId]?.path ?? '.');
-      if (!cache[hostId]) void load('.');
+      setInput((follow && cwd) || cache[hostId]?.path || '.');
+      if (follow && cwd) void load(cwd);
+      else if (!cache[hostId]) void load('.');
     }
     return () => {
       generation.current++;
     };
-  }, [hostId, visible]);
+  }, [hostId, visible, follow, cwd, terminalId]);
   const open = async (path: string) => {
     if (!hostId) return;
     const token = ++generation.current;
@@ -174,21 +180,13 @@ export function SftpExplorer({
           <RefreshCw size={13} />
         </button>
       </header>
-      <select
-        className="sftp-host-selector"
-        aria-label="SFTP 连接"
+      <Select
+        label="SFTP 连接"
         value={hostId ?? ''}
-        onChange={(e) => onHost(e.target.value)}
-      >
-        <option value="" disabled>
-          选择连接
-        </option>
-        {hosts.map((h) => (
-          <option key={h.id} value={h.id}>
-            {h.name}
-          </option>
-        ))}
-      </select>
+        onChange={onHost}
+        options={hosts.map((h) => ({ value: h.id, label: h.name }))}
+        placeholder="选择连接"
+      />
       <div className="sftp-path">
         <button
           className="icon-button"

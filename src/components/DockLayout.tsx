@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Columns2, Rows2, X, type LucideIcon } from 'lucide-react';
+import { Columns2, Rows2, X, Plus, type LucideIcon } from 'lucide-react';
 import { useDockStore } from '../lib/dock-store';
 import { type DockNode, type Edge } from '../lib/dock';
 export interface PanelDescriptor {
@@ -17,6 +17,8 @@ export function DockLayout({
   onClose,
   visible = true,
   onPanelFocus,
+  onAdd,
+  onTabMenu,
 }: {
   scope: string;
   tree: DockNode;
@@ -24,6 +26,8 @@ export function DockLayout({
   onClose?: (id: string) => void;
   visible?: boolean;
   onPanelFocus?: (panel: string) => void;
+  onAdd?: (groupId: string) => void;
+  onTabMenu?: (panel: string, x: number, y: number) => void;
 }) {
   const dock = useDockStore();
   const container = useRef<HTMLDivElement>(null);
@@ -42,6 +46,8 @@ export function DockLayout({
             onClose={onClose}
             visible={visible}
             onPanelFocus={onPanelFocus}
+            onAdd={onAdd}
+            onTabMenu={onTabMenu}
           />
         </div>
         <div
@@ -94,6 +100,8 @@ export function DockLayout({
             onClose={onClose}
             visible={visible}
             onPanelFocus={onPanelFocus}
+            onAdd={onAdd}
+            onTabMenu={onTabMenu}
           />
         </div>
       </div>
@@ -116,6 +124,7 @@ export function DockLayout({
     <section
       className={`dock-group ${drop ? 'drag-target' : ''}`}
       onPointerDown={() => onPanelFocus?.(tree.active)}
+      onFocusCapture={() => onPanelFocus?.(tree.active)}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(PANEL_DRAG)) return;
         e.preventDefault();
@@ -130,13 +139,15 @@ export function DockLayout({
         setDrop(null);
         try {
           const payload = JSON.parse(e.dataTransfer.getData(PANEL_DRAG));
-          if (payload.scope === scope && typeof payload.panel === 'string')
+          if (payload.scope === scope && typeof payload.panel === 'string') {
             dock.move(
               scope,
               payload.panel,
               tree.id,
               getEdge(e.currentTarget, e.clientX, e.clientY),
             );
+            onPanelFocus?.(payload.panel);
+          }
         } catch {
           /* An unrelated drag is ignored. */
         }
@@ -150,6 +161,11 @@ export function DockLayout({
               <div
                 className={`dock-tab ${tree.active === panel ? 'active' : ''}`}
                 key={panel}
+                onContextMenu={(e) => {
+                  if (!onTabMenu) return;
+                  e.preventDefault();
+                  onTabMenu(panel, e.clientX, e.clientY);
+                }}
                 draggable={!item.tabless}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = 'move';
@@ -185,24 +201,37 @@ export function DockLayout({
             );
           })}
           <div className="dock-tab-spacer" />
-          <button
-            className="icon-button dock-split-button"
-            title="将当前面板向右分屏"
-            aria-label={`向右分屏 ${describe(tree.active).title}`}
-            disabled={tree.tabs.length < 2}
-            onClick={() => dock.move(scope, tree.active, tree.id, 'right')}
-          >
-            <Columns2 size={13} />
-          </button>
-          <button
-            className="icon-button dock-split-button"
-            title="将当前面板向下分屏"
-            aria-label={`向下分屏 ${describe(tree.active).title}`}
-            disabled={tree.tabs.length < 2}
-            onClick={() => dock.move(scope, tree.active, tree.id, 'bottom')}
-          >
-            <Rows2 size={13} />
-          </button>
+          {onAdd ? (
+            <button
+              className="icon-button dock-new-tab"
+              aria-label="新建 SSH 标签页"
+              title="新建标签页"
+              onClick={() => onAdd(tree.id)}
+            >
+              <Plus size={15} />
+            </button>
+          ) : (
+            <>
+              <button
+                className="icon-button dock-split-button"
+                title="将当前面板向右分屏"
+                aria-label={`向右分屏 ${describe(tree.active).title}`}
+                disabled={tree.tabs.length < 2}
+                onClick={() => dock.move(scope, tree.active, tree.id, 'right')}
+              >
+                <Columns2 size={13} />
+              </button>
+              <button
+                className="icon-button dock-split-button"
+                title="将当前面板向下分屏"
+                aria-label={`向下分屏 ${describe(tree.active).title}`}
+                disabled={tree.tabs.length < 2}
+                onClick={() => dock.move(scope, tree.active, tree.id, 'bottom')}
+              >
+                <Rows2 size={13} />
+              </button>
+            </>
+          )}
         </div>
       )}
       <div className="dock-body">
