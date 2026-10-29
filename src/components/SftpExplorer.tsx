@@ -23,6 +23,7 @@ export function SftpExplorer({
   visible,
   cwd,
   terminalId,
+  focusRevision = 0,
 }: {
   hosts: Host[];
   hostId?: string;
@@ -32,6 +33,7 @@ export function SftpExplorer({
   visible: boolean;
   cwd?: string;
   terminalId?: string;
+  focusRevision?: number;
 }) {
   const [cache, setCache] = useState<Record<string, SftpResult>>({}),
     [input, setInput] = useState(''),
@@ -85,13 +87,13 @@ export function SftpExplorer({
     setTransfer(null);
     if (visible && hostId) {
       setInput((follow && cwd) || cache[hostId]?.path || '.');
-      if (follow && cwd) void load(cwd);
+      if (follow && cwd && cache[hostId]?.path !== cwd) void load(cwd);
       else if (!cache[hostId]) void load('.');
     }
     return () => {
       generation.current++;
     };
-  }, [hostId, visible, follow, cwd, terminalId]);
+  }, [hostId, visible, follow, cwd, terminalId, focusRevision]);
   const open = async (path: string) => {
     if (!hostId) return;
     const token = ++generation.current;

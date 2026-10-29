@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rankedHosts, terminalDirectory } from './terminal-context';
+import { dockEdge } from './dock-drag';
 import {
   group,
   groups,
@@ -9,6 +10,21 @@ import {
   validDock,
 } from './dock';
 describe('Vault terminal navigation', () => {
+  it('maps pointer positions to four split regions and the merge center', () => {
+    const rect = { left: 100, top: 50, width: 800, height: 600 };
+    expect(dockEdge(rect, 110, 350)).toBe('left');
+    expect(dockEdge(rect, 890, 350)).toBe('right');
+    expect(dockEdge(rect, 500, 60)).toBe('top');
+    expect(dockEdge(rect, 500, 640)).toBe('bottom');
+    expect(dockEdge(rect, 500, 350)).toBe('center');
+  });
+  it('removes a legacy empty placeholder while preserving a newly opened SSH tab', () => {
+    const tree = group(['vault:empty', 'terminal:new'], 'terminal:new');
+    const migrated = removePanel(tree, 'vault:empty')!;
+    expect(validDock(migrated)).toBe(true);
+    expect(groups(migrated)[0].tabs).toEqual(['terminal:new']);
+    expect(groups(migrated)[0].active).toBe('terminal:new');
+  });
   it('decodes shell cwd metadata without accepting commands or control characters', () => {
     expect(terminalDirectory('file://localhost/home/a%20b/%23code%3F')).toBe(
       '/home/a b/#code?',

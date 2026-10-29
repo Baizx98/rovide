@@ -103,8 +103,8 @@ ZDOTDIR="$ROVIDE_BOOTSTRAP""#;
 function __rovide_cwd() { local p="$PWD"; p="${p//\%/%25}"; p="${p//\#/%23}"; p="${p//\?/%3F}"; printf '\033]7;file://localhost%s\007' "$p"; }
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd __rovide_cwd
-command rm -f -- "$ROVIDE_BOOTSTRAP/.zshrc" "$ROVIDE_BOOTSTRAP/.zshenv"
-command rmdir -- "$ROVIDE_BOOTSTRAP"
+command rm -f -- "$ROVIDE_BOOTSTRAP/.zshrc" "$ROVIDE_BOOTSTRAP/.zshenv" "$ROVIDE_BOOTSTRAP/.zcompdump" "$ROVIDE_BOOTSTRAP/.zcompdump.zwc"
+command rmdir -- "$ROVIDE_BOOTSTRAP" 2>/dev/null
 unset ROVIDE_BOOTSTRAP ROVIDE_ZDOTDIR"#;
     let zsh = format!(
         "rovide_boot=$(mktemp -d /tmp/rovide-shell.XXXXXXXX) || exec \"$SHELL\" -i; printf '%s\\n' {} > \"$rovide_boot/.zshenv\"; printf '%s\\n' {} > \"$rovide_boot/.zshrc\"; ROVIDE_ZDOTDIR=\"${{ZDOTDIR:-$HOME}}\" ROVIDE_BOOTSTRAP=\"$rovide_boot\" ZDOTDIR=\"$rovide_boot\" exec \"$SHELL\" -i",

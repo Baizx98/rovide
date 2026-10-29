@@ -105,6 +105,10 @@ fn real_ssh_pty_acceptance() {
     assert!(text.contains("/dev/pts/"));
     assert!(text.contains("37 100"));
     assert!(text.contains("中文"));
+    assert!(
+        !text.contains("Directory not empty"),
+        "temporary shell startup files were not cleaned up"
+    );
 }
 
 #[test]

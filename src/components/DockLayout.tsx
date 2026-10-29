@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Columns2, Rows2, X, Plus, type LucideIcon } from 'lucide-react';
 import { useDockStore } from '../lib/dock-store';
 import { type DockNode, type Edge } from '../lib/dock';
+import { dockEdge, useDockDrag } from '../lib/dock-drag';
 export interface PanelDescriptor {
   title: string;
   icon: LucideIcon;
@@ -32,6 +33,8 @@ export function DockLayout({
   const dock = useDockStore();
   const container = useRef<HTMLDivElement>(null);
   const [drop, setDrop] = useState<Edge | null>(null);
+  const drag = useDockDrag((s) => s.drag);
+  const moved = useRef(false);
   if (tree.type === 'split')
     return (
       <div className={`dock-split ${tree.axis}`} ref={container}>
@@ -107,22 +110,15 @@ export function DockLayout({
       </div>
     );
   const getEdge = (element: HTMLElement, x: number, y: number): Edge => {
-    const r = element.getBoundingClientRect(),
-      dx = (x - r.left) / r.width,
-      dy = (y - r.top) / r.height;
-    return dx < 0.19
-      ? 'left'
-      : dx > 0.81
-        ? 'right'
-        : dy < 0.22
-          ? 'top'
-          : dy > 0.78
-            ? 'bottom'
-            : 'center';
+    return dockEdge(element.getBoundingClientRect(), x, y);
   };
+  const preview =
+    drag?.scope === scope && drag.target === tree.id ? drag.edge : drop;
   return (
     <section
-      className={`dock-group ${drop ? 'drag-target' : ''}`}
+      className={`dock-group ${preview ? 'drag-target' : ''}`}
+      data-dock-group={tree.id}
+      data-dock-scope={scope}
       onPointerDown={() => onPanelFocus?.(tree.active)}
       onFocusCapture={() => onPanelFocus?.(tree.active)}
       onDragOver={(e) => {
@@ -161,12 +157,90 @@ export function DockLayout({
               <div
                 className={`dock-tab ${tree.active === panel ? 'active' : ''}`}
                 key={panel}
+                onClickCapture={(e) => {
+                  if (moved.current) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    moved.current = false;
+                  }
+                }}
+                onPointerDown={(e) => {
+                  if (
+                    !onAdd ||
+                    item.tabless ||
+                    e.button !== 0 ||
+                    (e.target as HTMLElement).closest('.dock-close')
+                  )
+                    return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const x = e.clientX,
+                    y = e.clientY;
+                  moved.current = false;
+                  const move = (event: PointerEvent) => {
+                    if (
+                      !moved.current &&
+                      Math.hypot(event.clientX - x, event.clientY - y) < 8
+                    )
+                      return;
+                    moved.current = true;
+                    const target = document
+                      .elementFromPoint(event.clientX, event.clientY)
+                      ?.closest<HTMLElement>('[data-dock-group]');
+                    useDockDrag.setState({
+                      drag:
+                        target?.dataset.dockScope === scope
+                          ? {
+                              scope,
+                              panel,
+                              target: target.dataset.dockGroup!,
+                              edge: dockEdge(
+                                target.getBoundingClientRect(),
+                                event.clientX,
+                                event.clientY,
+                              ),
+                            }
+                          : undefined,
+                    });
+                  };
+                  const finish = (event: Event) => {
+                    window.removeEventListener('pointermove', move);
+                    window.removeEventListener('pointerup', finish);
+                    window.removeEventListener('pointercancel', cancel);
+                    window.removeEventListener('blur', cancel);
+                    const destination = useDockDrag.getState().drag;
+                    if (
+                      event.type !== 'pointercancel' &&
+                      event.type !== 'blur'
+                    ) {
+                      if (moved.current && destination)
+                        dock.move(
+                          scope,
+                          panel,
+                          destination.target,
+                          destination.edge,
+                        );
+                      else if (!moved.current)
+                        dock.activate(scope, tree.id, panel);
+                      onPanelFocus?.(panel);
+                    }
+                    useDockDrag.setState({ drag: undefined });
+                  };
+                  const cancel = (event: Event) => finish(event);
+                  window.addEventListener('pointermove', move);
+                  window.addEventListener('pointerup', finish, { once: true });
+                  window.addEventListener('pointercancel', cancel, {
+                    once: true,
+                  });
+                  window.addEventListener('blur', cancel, { once: true });
+                }}
                 onContextMenu={(e) => {
                   if (!onTabMenu) return;
                   e.preventDefault();
                   onTabMenu(panel, e.clientX, e.clientY);
                 }}
-                draggable={!item.tabless}
+                draggable={!onAdd && !item.tabless}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = 'move';
                   e.dataTransfer.setData(
@@ -245,9 +319,9 @@ export function DockLayout({
           </div>
         ))}
       </div>
-      {drop && (
-        <div className={`dock-drop-preview ${drop}`} aria-hidden="true">
-          <span>{drop === 'center' ? '合并标签' : '拆分面板'}</span>
+      {preview && (
+        <div className={`dock-drop-preview ${preview}`} aria-hidden="true">
+          <span>{preview === 'center' ? '合并标签' : '拆分面板'}</span>
         </div>
       )}
     </section>

@@ -59,6 +59,7 @@ export function Vault({
   const [active, setActive] = useState<string | null>(null);
   const [sftpHost, setSftpHost] = useState<string>();
   const [follow, setFollow] = useState(true);
+  const [focusRevision, setFocusRevision] = useState(0);
   const [tools, setTools] = useState(false);
   const [closing, setClosing] = useState<{
     owner: string;
@@ -88,6 +89,7 @@ export function Vault({
       layouts: { ...s.layouts, [SCOPE]: next },
     }));
   const focus = (id: string) => {
+    setFocusRevision((v) => v + 1);
     const item = Object.entries(useAppStore.getState().layouts)
       .flatMap(([owner, l]) => l.tabs.map((tab) => ({ owner, tab })))
       .find(({ tab }) => tab.id === id);
@@ -102,8 +104,9 @@ export function Vault({
     setSection('terminal');
     useOperations.setState({ vaultActive: true });
     const current = useDockStore.getState().layouts[SCOPE];
-    if (!current || panelGroup(current, 'vault:empty'))
-      setTree(group(['picker:initial']));
+    if (!current) setTree(group(['picker:initial']));
+    else if (panelGroup(current, 'vault:empty'))
+      setTree(removePanel(current, 'vault:empty') ?? group(['picker:initial']));
   };
   const select = (id: string) => {
     const current = useDockStore.getState().layouts[SCOPE];
@@ -440,6 +443,7 @@ export function Vault({
                 hostId={sftpHost}
                 visible={visible && workspace}
                 follow={follow}
+                focusRevision={focusRevision}
                 cwd={follow ? activeStatus?.cwd : undefined}
                 terminalId={follow ? (active ?? undefined) : undefined}
                 onFollow={() => {
