@@ -1,3 +1,5 @@
+import { usePreferences } from '../lib/ui-store';
+import { ResizeHandle } from './ResizeHandle';
 import { useEffect, useState } from 'react';
 import {
   ArrowUp,
@@ -46,6 +48,7 @@ export function Workbench({
   onConnect,
   onTerminal,
 }: WorkbenchProps) {
+  const preferences = usePreferences();
   const store = useAppStore(),
     dock = useDockStore();
   const scope = store.activeId ?? GLOBAL;
@@ -162,7 +165,11 @@ export function Workbench({
       className="workbench-page"
       style={{ display: visible ? 'flex' : 'none' }}
     >
-      <aside className="agent-sidebar" hidden={!sidebarVisible}>
+      <aside
+        className="agent-sidebar"
+        hidden={!sidebarVisible}
+        style={{ width: preferences.sidebarWidth }}
+      >
         <ProjectTree
           onSelect={onSelectProject}
           onConversation={selectConversation}
@@ -170,7 +177,32 @@ export function Workbench({
           onAdd={() => onAddProject('local')}
           onEdit={onEditProject}
         />
-        <ToolsPanel onInsert={insertInstruction} />
+        <ResizeHandle
+          axis="horizontal"
+          value={preferences.toolsHeight}
+          onChange={(toolsHeight) => preferences.set({ toolsHeight })}
+          min={90}
+          max={240}
+          label="调整工具面板高度"
+          reverse
+        />
+        <div
+          className="sidebar-tools-wrap"
+          style={{ height: preferences.toolsHeight }}
+        >
+          <ToolsPanel onInsert={insertInstruction} />
+        </div>
+        <ResizeHandle
+          axis="horizontal"
+          value={preferences.environmentHeight}
+          onChange={(environmentHeight) =>
+            preferences.set({ environmentHeight })
+          }
+          min={90}
+          max={340}
+          label="调整设备面板高度"
+          reverse
+        />
         <EnvironmentPanel
           inventory={inventory}
           environments={environments}
@@ -183,6 +215,13 @@ export function Workbench({
           projectNavigation={false}
         />
       </aside>
+      {sidebarVisible && (
+        <ResizeHandle
+          value={preferences.sidebarWidth}
+          onChange={(sidebarWidth) => preferences.set({ sidebarWidth })}
+          label="调整项目侧栏宽度"
+        />
+      )}
       <main className="agent-dock-area">
         {tree && (
           <DockLayout

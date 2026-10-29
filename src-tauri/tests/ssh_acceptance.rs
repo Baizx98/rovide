@@ -19,6 +19,9 @@ fn real_ssh_pty_acceptance() {
         username: None,
         port: None,
         identity_file: None,
+        identity_id: None,
+        proxy_jump: None,
+        tags: vec![],
         group: String::new(),
         source: "system".into(),
     };
@@ -90,6 +93,9 @@ fn real_project_preview() {
         username: None,
         port: None,
         identity_file: None,
+        identity_id: None,
+        proxy_jump: None,
+        tags: vec![],
         group: String::new(),
         source: "system".into(),
     };

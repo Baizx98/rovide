@@ -70,6 +70,42 @@ export function groups(tree: DockNode): DockGroup[] {
     ? [tree]
     : [...groups(tree.first), ...groups(tree.second)];
 }
+export function terminalSpan(tree: DockNode, wide: boolean): DockNode {
+  const pick = (node: DockNode, terminal: boolean): DockNode | null => {
+    if (node.type === 'group') {
+      const tabs = node.tabs.filter(
+        (t) => (t === 'terminal' || t.startsWith('terminal:')) === terminal,
+      );
+      return tabs.length
+        ? {
+            ...node,
+            id: terminal ? crypto.randomUUID() : node.id,
+            tabs,
+            active: tabs.includes(node.active) ? node.active : tabs[0],
+          }
+        : null;
+    }
+    const first = pick(node.first, terminal),
+      second = pick(node.second, terminal);
+    return first && second
+      ? { ...node, id: crypto.randomUUID(), first, second }
+      : (first ?? second);
+  };
+  const content = pick(tree, false),
+    terminals = pick(tree, true);
+  if (!content || !terminals) return tree;
+  const split = (first: DockNode, second: DockNode): DockNode => ({
+    type: 'split',
+    id: crypto.randomUUID(),
+    axis: 'vertical',
+    ratio: 0.7,
+    first,
+    second,
+  });
+  if (wide) return split(content, terminals);
+  const target = panelGroup(content, 'chat') ?? groups(content)[0];
+  return mapGroup(content, target.id, (g) => split(g, terminals));
+}
 export function findGroup(tree: DockNode, id: string): DockGroup | undefined {
   return groups(tree).find((g) => g.id === id);
 }

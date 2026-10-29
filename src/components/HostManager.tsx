@@ -11,6 +11,9 @@ import {
   Server,
   Trash2,
   Upload,
+  Grid2X2,
+  List,
+  Tag,
 } from 'lucide-react';
 import {
   backend,
@@ -20,9 +23,12 @@ import {
   type PublicKey,
   type ResolvedHost,
   type TerminalRequest,
+  type Identity,
 } from '../lib/backend';
 import { Button } from './ui/button';
 import { Modal } from './Modal';
+import { IdentityManager } from './IdentityManager';
+import { usePreferences } from '../lib/ui-store';
 
 const blank: Host = {
   id: '',
@@ -50,6 +56,10 @@ export function HostManager({
   groupFilter?: string;
 }) {
   const [search, setSearch] = useState('');
+  const preferences = usePreferences();
+  const [tag, setTag] = useState('');
+  const [tagging, setTagging] = useState<Host | null>(null);
+  const [tagText, setTagText] = useState('');
   const [group, setGroup] = useState('');
   const [editing, setEditing] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
@@ -72,7 +82,8 @@ export function HostManager({
   const filtered = hosts.filter(
     (h) =>
       (!group || (h.group || '未分组') === group) &&
-      `${h.name} ${h.target} ${h.group}`
+      (!tag || (h.tags ?? []).includes(tag)) &&
+      `${h.name} ${h.target} ${h.group} ${(h.tags ?? []).join(' ')}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
@@ -160,6 +171,36 @@ export function HostManager({
             ))}
           </select>
         )}
+        {section === 'hosts' && (
+          <>
+            <select
+              aria-label="按标签筛选"
+              value={tag}
+              onChange={(e) => setTag(e.target.value)}
+            >
+              <option value="">全部标签</option>
+              {[...new Set(hosts.flatMap((h) => h.tags ?? []))].map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            <div className="view-switch">
+              <button
+                aria-label="网格展示"
+                aria-pressed={preferences.hostView === 'grid'}
+                onClick={() => preferences.set({ hostView: 'grid' })}
+              >
+                <Grid2X2 size={15} />
+              </button>
+              <button
+                aria-label="列表展示"
+                aria-pressed={preferences.hostView === 'list'}
+                onClick={() => preferences.set({ hostView: 'list' })}
+              >
+                <List size={15} />
+              </button>
+            </div>
+          </>
+        )}
       </div>
       {!desktop && (
         <div className="library-notice">连接与本机配置需要桌面应用。</div>
@@ -185,7 +226,9 @@ export function HostManager({
                   : '桌面应用将读取本机 SSH Config。'}
             </div>
           ) : (
-            <div className="host-grid">
+            <div
+              className={`host-grid ${preferences.hostView === 'list' ? 'host-list' : ''}`}
+            >
               {filtered.map((host) => (
                 <article
                   className="host-card"
@@ -230,6 +273,15 @@ export function HostManager({
                       连接
                     </button>
                   </div>
+                  {!!host.tags?.length && (
+                    <div className="host-tags">
+                      {host.tags.map((t) => (
+                        <button key={t} onClick={() => setTag(t)}>
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {menu === host.id && (
                     <>
                       <button
@@ -239,6 +291,31 @@ export function HostManager({
                       />
                       <div className="host-menu">
                         <button onClick={() => void resolve(host)}>详情</button>
+                        <button
+                          onClick={() => {
+                            setTagging(host);
+                            setTagText((host.tags ?? []).join(', '));
+                            setMenu(null);
+                          }}
+                        >
+                          <Tag size={13} />
+                          编辑标签
+                        </button>
+                        {host.source === 'system' && (
+                          <button
+                            onClick={() => {
+                              setEditing({
+                                ...host,
+                                id: '',
+                                source: 'app',
+                                name: `${host.name} · Rovide`,
+                              });
+                              setMenu(null);
+                            }}
+                          >
+                            复制到 Rovide 配置
+                          </button>
+                        )}
                         {host.source === 'app' && (
                           <>
                             <button
@@ -277,6 +354,7 @@ export function HostManager({
         </>
       ) : (
         <>
+          <IdentityManager />
           {!keys.length ? (
             <div className="quiet-empty">暂无公钥</div>
           ) : (
@@ -332,6 +410,42 @@ export function HostManager({
         onClose={() => setEditing(null)}
         onSaved={refresh}
       />
+      <Modal
+        title="主机标签"
+        description={tagging?.name ?? ''}
+        open={!!tagging}
+        onClose={() => setTagging(null)}
+      >
+        <label className="form-field">
+          以逗号分隔
+          <input value={tagText} onChange={(e) => setTagText(e.target.value)} />
+        </label>
+        <div className="dialog-actions">
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (!tagging) return;
+              setBusy(true);
+              void backend
+                .tags(tagging.id, [
+                  ...new Set(
+                    tagText
+                      .split(/[,，]/)
+                      .map((t) => t.trim())
+                      .filter(Boolean),
+                  ),
+                ])
+                .then(refresh)
+                .then(() => setTagging(null))
+                .catch((e) => setActionError(String(e)))
+                .finally(() => setBusy(false));
+            }}
+          >
+            保存
+          </Button>
+        </div>
+        {actionError && <div className="inline-error">{actionError}</div>}
+      </Modal>
       <Modal
         title="删除主机？"
         description={removing?.name ?? ''}
@@ -500,8 +614,13 @@ function HostEditor({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [keys, setKeys] = useState<PublicKey[]>([]);
+  const [identities, setIdentities] = useState<Identity[]>([]);
   useEffect(() => {
     if (host) {
+      void backend
+        .identities()
+        .then(setIdentities)
+        .catch(() => {});
       setValue({ ...host });
       setPort(host.port?.toString() ?? '');
       setError('');
@@ -512,7 +631,8 @@ function HostEditor({
     }
   }, [host]);
   const field = (
-    key: 'name' | 'target' | 'username' | 'identityFile' | 'group',
+    key:
+      'name' | 'target' | 'username' | 'identityFile' | 'group' | 'proxyJump',
     label: string,
     placeholder = '',
     required = false,
@@ -546,6 +666,9 @@ function HostEditor({
         name: value.name?.trim() ?? '',
         target: value.target?.trim() ?? '',
         group: value.group ?? '',
+        tags: [
+          ...new Set((value.tags ?? []).map((t) => t.trim()).filter(Boolean)),
+        ],
         port: port ? Number(port) : null,
       });
       await onSaved();
@@ -578,7 +701,44 @@ function HostEditor({
             />
           </label>
         </div>
-        {field('group', '分组')}
+        <label className="form-field">
+          标签
+          <input
+            value={(value.tags ?? []).join(', ')}
+            onChange={(e) =>
+              setValue((v) => ({
+                ...v,
+                tags: e.target.value.split(/[,，]/).map((t) => t.trim()),
+              }))
+            }
+          />
+        </label>
+        <label className="form-field">
+          Identity
+          <select
+            value={value.identityId ?? ''}
+            onChange={(e) =>
+              setValue((v) => ({
+                ...v,
+                identityId: e.target.value || null,
+                username: null,
+                identityFile: null,
+              }))
+            }
+          >
+            <option value="">独立配置 / SSH Config</option>
+            {identities.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name} · {i.username}
+              </option>
+            ))}
+          </select>
+        </label>
+        {field(
+          'proxyJump',
+          '跳板 / ProxyJump',
+          'user@jump-host:22 或 SSH Config 别名',
+        )}
         <label className="form-field">
           密钥
           <select

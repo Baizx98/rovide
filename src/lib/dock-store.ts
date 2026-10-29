@@ -12,9 +12,11 @@ import {
   setRatio,
   validDock,
   singleWorkspaceChat,
+  terminalSpan,
   type DockNode,
   type Edge,
 } from './dock';
+import { usePreferences } from './ui-store';
 interface DockState {
   layouts: Record<string, DockNode>;
   ensure: (scope: string) => void;
@@ -29,11 +31,23 @@ interface DockState {
   close: (scope: string, panel: string) => void;
   resize: (scope: string, id: string, ratio: number) => void;
   workspaceChat: (scope: string, focus?: boolean) => void;
+  terminalSpan: (scope: string, wide: boolean) => void;
 }
 export const useDockStore = create<DockState>()(
   persist(
     (set, get) => ({
       layouts: {},
+      terminalSpan: (scope, wide) =>
+        set((s) =>
+          s.layouts[scope]
+            ? {
+                layouts: {
+                  ...s.layouts,
+                  [scope]: terminalSpan(s.layouts[scope], wide),
+                },
+              }
+            : {},
+        ),
       workspaceChat: (scope, focus = false) => {
         get().ensure(scope);
         set((s) => {
@@ -96,6 +110,7 @@ export const useDockStore = create<DockState>()(
                   first: tree,
                   second: group([panel]),
                 };
+            tree = terminalSpan(tree, usePreferences.getState().terminalWide);
           } else if (location === 'right' && !panelGroup(tree, 'files')) {
             tree = {
               type: 'split',

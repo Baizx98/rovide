@@ -15,6 +15,12 @@ pub struct Host {
     pub username: Option<String>,
     pub port: Option<u16>,
     pub identity_file: Option<String>,
+    #[serde(default)]
+    pub identity_id: Option<String>,
+    #[serde(default)]
+    pub proxy_jump: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub group: String,
     pub source: String,
 }
@@ -29,6 +35,14 @@ pub struct ConfigStore {
     pub root: PathBuf,
     pub home: PathBuf,
     lock: Mutex<()>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    pub id: String,
+    pub name: String,
+    pub username: String,
+    pub identity_file: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -57,6 +71,24 @@ pub fn validate_host(host: &Host) -> Result<(), String> {
     if host.port == Some(0) {
         return Err("端口不能为 0".into());
     }
+    if host.tags.len() > 32
+        || host
+            .tags
+            .iter()
+            .any(|t| t.len() > 64 || t.chars().any(char::is_control))
+    {
+        return Err("标签最多 32 个，每个不超过 64 字符".into());
+    }
+    if host.proxy_jump.as_ref().is_some_and(|v| {
+        v.is_empty()
+            || v.starts_with('-')
+            || v.len() > 1024
+            || !v
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || ".-_@:,[]".contains(c))
+    }) {
+        return Err("跳板格式为 user@host:port，可用逗号连接多个 SSH 别名；不允许命令".into());
+    }
     if host.username.as_ref().is_some_and(|s| {
         s.is_empty()
             || s.chars()
@@ -75,6 +107,76 @@ pub fn validate_host(host: &Host) -> Result<(), String> {
 }
 
 impl ConfigStore {
+    fn read_json<T: serde::de::DeserializeOwned + Default>(&self, name: &str) -> Result<T, String> {
+        let p = self.root.join(name);
+        if !p.exists() {
+            return Ok(T::default());
+        }
+        serde_json::from_slice(&fs::read(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+    fn write_json<T: Serialize>(&self, name: &str, value: &T) -> Result<(), String> {
+        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        let path = self.root.join(format!("{}.tmp", uuid::Uuid::new_v4()));
+        let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
+        use std::io::Write;
+        let mut f = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        f.write_all(&bytes)
+            .and_then(|_| f.sync_all())
+            .map_err(|e| e.to_string())?;
+        drop(f);
+        fs::rename(&path, self.root.join(name)).map_err(|e| e.to_string())
+    }
+    pub fn identities(&self) -> Result<Vec<Identity>, String> {
+        self.read_json("identities.json")
+    }
+    pub fn save_identity(&self, mut value: Identity) -> Result<Identity, String> {
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
+        if value.name.trim().is_empty()
+            || value.name.len() > 120
+            || value.username.is_empty()
+            || value.username.starts_with('-')
+            || value
+                .username
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || "/@\\".contains(c))
+            || value
+                .identity_file
+                .as_ref()
+                .is_some_and(|p| p.is_empty() || p.contains(['\0', '\n', '\r']))
+        {
+            return Err("Identity 名称、用户名或密钥路径无效".into());
+        }
+        let mut values = self.identities()?;
+        if value.id.is_empty() {
+            value.id = uuid::Uuid::new_v4().to_string();
+        }
+        values.retain(|v| v.id != value.id);
+        values.push(value.clone());
+        self.write_json("identities.json", &values)?;
+        Ok(value)
+    }
+    pub fn set_tags(&self, id: &str, tags: Vec<String>) -> Result<(), String> {
+        let host = self.host(id)?;
+        validate_host(&Host {
+            tags: tags.clone(),
+            ..host
+        })?;
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
+        if !id.starts_with("system:") {
+            let mut hosts = self.read()?;
+            let host = hosts.iter_mut().find(|h| h.id == id).ok_or("主机不存在")?;
+            host.tags = tags;
+            return self.write(hosts);
+        }
+        let mut values: std::collections::BTreeMap<String, Vec<String>> =
+            self.read_json("host-tags.json")?;
+        values.insert(id.into(), tags);
+        self.write_json("host-tags.json", &values)
+    }
     pub fn new(root: PathBuf, home: PathBuf) -> Self {
         Self {
             root,
@@ -162,9 +264,19 @@ impl ConfigStore {
             username: None,
             port: None,
             identity_file: None,
+            identity_id: None,
+            proxy_jump: None,
+            tags: vec![],
             group: "本机 SSH Config".into(),
             source: "system".into(),
         }));
+        let tags: std::collections::BTreeMap<String, Vec<String>> =
+            self.read_json("host-tags.json")?;
+        for host in &mut hosts {
+            if let Some(value) = tags.get(&host.id) {
+                host.tags = value.clone();
+            }
+        }
         Ok(HostInventory {
             hosts,
             warnings,
@@ -175,11 +287,26 @@ impl ConfigStore {
     }
 
     pub fn host(&self, id: &str) -> Result<Host, String> {
-        self.inventory()?
+        let mut host = self
+            .inventory()?
             .hosts
             .into_iter()
             .find(|h| h.id == id)
-            .ok_or_else(|| "主机不存在，请刷新列表".into())
+            .ok_or_else(|| "主机不存在，请刷新列表".to_string())?;
+        if let Some(id) = &host.identity_id {
+            let identity = self
+                .identities()?
+                .into_iter()
+                .find(|v| &v.id == id)
+                .ok_or("关联的 Identity 不存在")?;
+            if host.username.is_none() {
+                host.username = Some(identity.username);
+            }
+            if host.identity_file.is_none() {
+                host.identity_file = identity.identity_file;
+            }
+        }
+        Ok(host)
     }
 
     pub fn save(&self, mut host: Host) -> Result<Host, String> {
@@ -321,11 +448,41 @@ mod tests {
                 username: None,
                 port: Some(2222),
                 identity_file: None,
+                identity_id: None,
+                proxy_jump: None,
+                tags: vec![],
                 group: "Research".into(),
                 source: "app".into(),
             })
             .unwrap();
         assert_eq!(store.inventory().unwrap().hosts.len(), 4);
+        let identity = store
+            .save_identity(Identity {
+                id: String::new(),
+                name: "Test identity".into(),
+                username: "developer".into(),
+                identity_file: Some("C:/keys/test".into()),
+            })
+            .unwrap();
+        let mut configured = host.clone();
+        configured.identity_id = Some(identity.id);
+        configured.proxy_jump = Some("jump-alias".into());
+        store.save(configured).unwrap();
+        let resolved = store.host(&host.id).unwrap();
+        assert_eq!(resolved.username.as_deref(), Some("developer"));
+        assert!(crate::ssh::ssh_arguments(&resolved)
+            .unwrap()
+            .windows(2)
+            .any(|v| v == ["-J", "jump-alias"]));
+        store.set_tags(&host.id, vec!["lab".into()]).unwrap();
+        assert_eq!(store.host(&host.id).unwrap().tags, vec!["lab"]);
+        store
+            .set_tags("system:lab", vec!["imported".into()])
+            .unwrap();
+        assert_eq!(store.host("system:lab").unwrap().tags, vec!["imported"]);
+        let mut unsafe_host = host.clone();
+        unsafe_host.proxy_jump = Some("jump;echo bad".into());
+        assert!(validate_host(&unsafe_host).is_err());
         let mut edited = host.clone();
         edited.port = Some(2200);
         store.save(edited).unwrap();

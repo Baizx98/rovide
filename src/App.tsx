@@ -1,3 +1,10 @@
+import {
+  AppMenu,
+  WindowControls,
+  SettingsDialog,
+  StatusBar,
+} from './components/Chrome';
+import { usePreferences } from './lib/ui-store';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Columns2,
@@ -8,6 +15,7 @@ import {
   PanelRight,
   RotateCcw,
   Server,
+  Settings2,
 } from 'lucide-react';
 import { Workbench } from './components/Workbench';
 import { Vault } from './components/Vault';
@@ -26,7 +34,7 @@ import {
 import { GLOBAL, useAppStore } from './lib/store';
 import { useDockStore } from './lib/dock-store';
 import { groups, panelGroup } from './lib/dock';
-import { queueTerminal, useTerminalStatus } from './lib/terminal-runtime';
+import { queueTerminal } from './lib/terminal-runtime';
 import type { Workspace } from './lib/workspace';
 import '@xterm/xterm/css/xterm.css';
 
@@ -37,9 +45,10 @@ function currentPage(): RootPage {
     : 'workbench';
 }
 export default function App() {
+  const preferences = usePreferences();
+  const [settings, setSettings] = useState(false);
   const store = useAppStore();
   const dock = useDockStore();
-  const statuses = useTerminalStatus((s) => s.sessions);
   const scope = store.activeId ?? GLOBAL;
   const project = store.workspaces.find((p) => p.id === scope);
   const tree = dock.layouts[scope];
@@ -195,30 +204,38 @@ export default function App() {
     if (last) dock.open(scope, `terminal:${last.id}`, 'bottom');
     else openTerminal();
   };
-  const online = new Set(
-    Object.values(statuses)
-      .filter(
-        (s) => s.operation === 'ssh' && s.status === 'connected' && s.hostId,
-      )
-      .map((s) => s.hostId),
-  ).size;
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      if (event.key === ',') {
+        event.preventDefault();
+        setSettings(true);
+      }
+      if (event.key === '`') {
+        event.preventDefault();
+        navigate('workbench');
+        toggleTerminal();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
   return (
     <div className={`rovide-app ${page}`}>
-      <header className="application-bar">
-        <div className="application-brand">
-          <span className="product-mark">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path
-                d="M6 18V6h7a4 4 0 0 1 0 8h-3l7 4"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <span>rovide</span>
-        </div>
+      <header className="application-bar" data-tauri-drag-region>
+        <AppMenu
+          onProject={() => addProject('local')}
+          onTerminal={() => {
+            if (desktop) {
+              navigate('workbench');
+              openTerminal();
+            }
+          }}
+          onNavigate={navigate}
+          onSettings={() => setSettings(true)}
+          onReset={() => dock.reset(scope)}
+          onToggleTerminal={toggleTerminal}
+        />
         <div
           className="page-switcher"
           role="tablist"
@@ -246,12 +263,14 @@ export default function App() {
           </button>
         </div>
         <div className="application-actions">
-          {online > 0 && (
-            <span className="global-connection-count" title="已连接 SSH 主机">
-              <i className="state-dot online" />
-              {online}
-            </span>
-          )}
+          <button
+            className="settings-button"
+            aria-label="打开设置"
+            onClick={() => setSettings(true)}
+          >
+            <Settings2 size={15} />
+            <span>设置</span>
+          </button>
           {page === 'workbench' && (
             <>
               <button
@@ -306,7 +325,20 @@ export default function App() {
                         <RotateCcw size={13} />
                         恢复默认布局
                       </button>
-                      <span>拖动面板标签到任意边缘即可拆分</span>
+                      <button
+                        onClick={() => {
+                          const wide = !preferences.terminalWide;
+                          preferences.set({ terminalWide: wide });
+                          dock.terminalSpan(scope, wide);
+                          setLayoutMenu(false);
+                        }}
+                      >
+                        <PanelBottom size={13} />
+                        {preferences.terminalWide
+                          ? '终端收窄至聊天区'
+                          : '终端扩展至聊天 + 文件区'}
+                      </button>
+                      <span>拖动分隔线调整尺寸</span>
                     </div>
                   </>
                 )}
@@ -314,6 +346,7 @@ export default function App() {
             </>
           )}
         </div>
+        <WindowControls />
       </header>
       <div className="application-pages">
         <Workbench
@@ -335,6 +368,23 @@ export default function App() {
           onLaunch={launchVault}
         />
       </div>
+      <StatusBar
+        page={page}
+        inventory={inventory}
+        onTerminalSpan={(wide) => {
+          preferences.set({ terminalWide: wide });
+          dock.terminalSpan(scope, wide);
+        }}
+      />
+      <SettingsDialog
+        open={settings}
+        onClose={() => setSettings(false)}
+        inventory={inventory}
+        onTerminalSpan={(wide) => {
+          preferences.set({ terminalWide: wide });
+          dock.terminalSpan(scope, wide);
+        }}
+      />
       <ProjectDialog
         data={projectDialog}
         hosts={inventory?.hosts ?? []}

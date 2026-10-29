@@ -56,6 +56,9 @@ pub fn ssh_arguments(host: &Host) -> Result<Vec<String>, String> {
             "IdentitiesOnly=yes".into(),
         ]);
     }
+    if let Some(jump) = &host.proxy_jump {
+        args.extend(["-J".into(), jump.clone()]);
+    }
     Ok(args)
 }
 

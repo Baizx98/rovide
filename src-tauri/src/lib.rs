@@ -3,6 +3,7 @@ pub mod config;
 mod desktop;
 pub mod environment;
 pub mod files;
+pub mod sftp;
 pub mod ssh;
 pub mod terminal;
 

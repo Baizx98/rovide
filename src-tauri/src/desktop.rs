@@ -5,6 +5,40 @@ use tauri::{ipc::Channel, Manager};
 
 use config::{ConfigStore, Host, HostInventory};
 use terminal::{TerminalEvent, Terminals};
+#[tauri::command]
+async fn sftp_operation(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+    action: String,
+    path: String,
+    local_path: Option<String>,
+) -> Result<crate::sftp::SftpResult, String> {
+    let host = config.host(&host_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::sftp::operation(&host, &action, &path, local_path.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn list_identities(config: tauri::State<'_, ConfigStore>) -> Result<Vec<config::Identity>, String> {
+    config.identities()
+}
+#[tauri::command]
+fn save_identity(
+    config: tauri::State<'_, ConfigStore>,
+    identity: config::Identity,
+) -> Result<config::Identity, String> {
+    config.save_identity(identity)
+}
+#[tauri::command]
+fn set_host_tags(
+    config: tauri::State<'_, ConfigStore>,
+    id: String,
+    tags: Vec<String>,
+) -> Result<(), String> {
+    config.set_tags(&id, tags)
+}
 
 #[tauri::command]
 async fn read_project(
@@ -243,7 +277,11 @@ pub fn run() {
             read_project,
             list_environments,
             sample_host,
-            open_environment
+            open_environment,
+            sftp_operation,
+            list_identities,
+            save_identity,
+            set_host_tags
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Rovide")

@@ -10,7 +10,9 @@ Tauri 2 · Rust · React · TypeScript · xterm.js
 - 工作台左上为项目 → 会话树，左中技能/指令/MCP 配置、左下环境；中央为唯一当前会话，文件树与终端沿用既有实现。
 - 项目选择、历史选择、展开状态、新会话草稿按项目持久化；新建会话与输入草稿不会提前创建历史或中央聊天标签。
 - 面板标签可拖到任意边缘拆分或合并为标签组，可多层分屏、调整尺寸、按项目保存布局。
-- SSH Vault 独立管理 Hosts、Keychain、分组和活动 SSH 会话。
+- SSH Vault 独立管理 Hosts、Keychain / Identities、Snippets、Logs；主机支持标签、List/Grid 和 ProxyJump。
+- 融合式窗口顶栏、Logo 主菜单、设置和底部状态栏；侧栏与面板可调，工作台终端支持聊天宽度/全宽切换。
+- Vault 支持左右、上下、三列、四宫格终端；右侧真实 SFTP 支持目录导航、预览、上传下载，并可独立切换主机。
 - SSH / WSL / 本地项目可切换；支持真实 PowerShell、WSL 终端和项目文件树。
 - 已连接 SSH 主机显示真实 CPU / 内存采样，支持连接和断开。
 - SSH 主机卡片、搜索、分组、配置详情；读取本机 SSH Config 及 Include。
@@ -67,4 +69,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --test ssh_acceptance -- --inclu
 
 项目预览要求远端有 Python 3，并支持无交互 SSH 密钥认证。它不是 SFTP 编辑器，不提供写入。
 
-最新实施范围、验证结果与限制见 [项目导航阶段 1](docs/project-navigation-stage-1.md)。之前记录见 [工作台重设计](docs/workbench-redesign.md) 和 [Phase 1 记录](docs/phase-1.md)。
+最新实施范围、验证结果与限制见 [Vault 与窗口布局](docs/vault-and-window-layout.md)。之前记录见 [项目导航阶段 1](docs/project-navigation-stage-1.md)、[工作台重设计](docs/workbench-redesign.md) 和 [Phase 1 记录](docs/phase-1.md)。

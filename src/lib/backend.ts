@@ -1,4 +1,5 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
+import { useOperations } from './operations';
 export const desktop = isTauri();
 export interface Host {
   id: string;
@@ -9,6 +10,27 @@ export interface Host {
   identityFile: string | null;
   group: string;
   source: 'system' | 'app';
+  tags?: string[];
+  proxyJump?: string | null;
+  identityId?: string | null;
+}
+export interface Identity {
+  id: string;
+  name: string;
+  username: string;
+  identityFile: string | null;
+}
+export interface SftpResult {
+  path: string;
+  entries: {
+    name: string;
+    path: string;
+    directory: boolean;
+    size: number;
+    permissions: number;
+  }[];
+  content: string | null;
+  bytes: number;
 }
 export interface HostInventory {
   hosts: Host[];
@@ -49,6 +71,31 @@ export async function call<T>(
   return invoke<T>(command, args);
 }
 export const backend = {
+  identities: () => call<Identity[]>('list_identities'),
+  saveIdentity: (identity: Identity) =>
+    call<Identity>('save_identity', { identity }),
+  tags: (id: string, tags: string[]) =>
+    call<void>('set_host_tags', { id, tags }),
+  sftp: async (
+    hostId: string,
+    action: string,
+    path: string,
+    localPath?: string,
+  ) => {
+    useOperations.setState((s) => ({ sftpPending: s.sftpPending + 1 }));
+    try {
+      return await call<SftpResult>('sftp_operation', {
+        hostId,
+        action,
+        path,
+        localPath: localPath ?? null,
+      });
+    } finally {
+      useOperations.setState((s) => ({
+        sftpPending: Math.max(0, s.sftpPending - 1),
+      }));
+    }
+  },
   environments: () =>
     call<{ localName: string; localHome: string; wslDistributions: string[] }>(
       'list_environments',

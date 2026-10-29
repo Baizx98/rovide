@@ -16,12 +16,14 @@ export function DockLayout({
   describe,
   onClose,
   visible = true,
+  onPanelFocus,
 }: {
   scope: string;
   tree: DockNode;
   describe: (id: string) => PanelDescriptor;
   onClose?: (id: string) => void;
   visible?: boolean;
+  onPanelFocus?: (panel: string) => void;
 }) {
   const dock = useDockStore();
   const container = useRef<HTMLDivElement>(null);
@@ -39,6 +41,7 @@ export function DockLayout({
             describe={describe}
             onClose={onClose}
             visible={visible}
+            onPanelFocus={onPanelFocus}
           />
         </div>
         <div
@@ -90,6 +93,7 @@ export function DockLayout({
             describe={describe}
             onClose={onClose}
             visible={visible}
+            onPanelFocus={onPanelFocus}
           />
         </div>
       </div>
@@ -111,6 +115,7 @@ export function DockLayout({
   return (
     <section
       className={`dock-group ${drop ? 'drag-target' : ''}`}
+      onPointerDown={() => onPanelFocus?.(tree.active)}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(PANEL_DRAG)) return;
         e.preventDefault();
@@ -157,7 +162,10 @@ export function DockLayout({
                 <button
                   role="tab"
                   aria-selected={tree.active === panel}
-                  onClick={() => dock.activate(scope, tree.id, panel)}
+                  onClick={() => {
+                    dock.activate(scope, tree.id, panel);
+                    onPanelFocus?.(panel);
+                  }}
                 >
                   <item.icon size={14} />
                   <span>{item.title}</span>

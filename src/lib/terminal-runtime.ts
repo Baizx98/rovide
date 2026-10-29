@@ -2,6 +2,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { create } from 'zustand';
 import { backend, type TerminalRequest } from './backend';
+import { usePreferences, useVaultData } from './ui-store';
 
 export type TerminalStatus =
   'idle' | 'connecting' | 'connected' | 'running' | 'closed' | 'error';
@@ -16,9 +17,17 @@ export const useTerminalStatus = create<{
   sessions: Record<string, RuntimeStatus>;
 }>()(() => ({ sessions: {} }));
 function update(id: string, status: RuntimeStatus) {
+  const previous = useTerminalStatus.getState().sessions[id];
   const request = queued.get(id) ?? entries.get(id)?.request;
   if (request?.type === 'ssh' || request?.type === 'upload')
     status.hostId = request.hostId;
+  if (previous?.status !== status.status)
+    useVaultData.getState().log({
+      category: 'terminal',
+      target: status.hostId ?? id,
+      event: status.status,
+      detail: status.code != null ? `exit ${status.code}` : undefined,
+    });
   useTerminalStatus.setState((s) => ({
     sessions: { ...s.sessions, [id]: status },
   }));
@@ -44,7 +53,7 @@ function entryFor(id: string): Entry {
   const terminal = new Terminal({
     fontFamily:
       '"MesloLGS NF", "CaskaydiaCove Nerd Font", "JetBrainsMono Nerd Font", "Cascadia Mono", Consolas, monospace',
-    fontSize: 13,
+    fontSize: usePreferences.getState().fontSize,
     lineHeight: 1.35,
     cursorBlink: true,
     scrollback: 5000,
@@ -270,3 +279,21 @@ export function disposeTerminal(id: string) {
 export function hasTerminal(id: string) {
   return entries.has(id) || queued.has(id);
 }
+export function pasteSnippet(id: string, text: string) {
+  const entry = entries.get(id);
+  if (!entry || entry.closed || !entry.sessionId)
+    throw Error('请先选择已连接的终端');
+  entry.terminal.paste(text.replace(/[\r\n]+$/, ''));
+  entry.terminal.focus();
+}
+usePreferences.subscribe((value, previous) => {
+  if (value.fontSize !== previous.fontSize)
+    for (const entry of entries.values()) {
+      entry.terminal.options.fontSize = value.fontSize;
+      try {
+        entry.fit.fit();
+      } catch {
+        /* A hidden terminal fits when shown. */
+      }
+    }
+});

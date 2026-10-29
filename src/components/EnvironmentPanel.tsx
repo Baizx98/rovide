@@ -18,6 +18,7 @@ import {
 import { useTerminalStatus, disconnectTerminal } from '../lib/terminal-runtime';
 import { useAppStore } from '../lib/store';
 import type { Workspace } from '../lib/workspace';
+import { usePreferences } from '../lib/ui-store';
 export interface EnvironmentInventory {
   localName: string;
   localHome: string;
@@ -45,6 +46,7 @@ export function EnvironmentPanel({
   projectNavigation?: boolean;
 }) {
   const [kind, setKind] = useState<'ssh' | 'wsl' | 'local'>('ssh');
+  const preferences = usePreferences();
   const [expanded, setExpanded] = useState(true);
   const [metrics, setMetrics] = useState<
     Record<
@@ -119,7 +121,14 @@ export function EnvironmentPanel({
     );
   const projects = workspaces.filter((p) => (p.kind ?? 'ssh') === kind);
   return (
-    <section className={`environment-section ${expanded ? 'expanded' : ''}`}>
+    <section
+      className={`environment-section ${expanded ? 'expanded' : ''}`}
+      style={
+        expanded
+          ? { height: preferences.environmentHeight, maxHeight: '45vh' }
+          : undefined
+      }
+    >
       <div className="environment-heading">
         <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
