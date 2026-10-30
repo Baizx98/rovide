@@ -3696,3 +3696,184 @@ select {
 .dock-tabs::-webkit-scrollbar {
   display: none;
 }
+/* Unified quiet Vault surface. */
+:root {
+  --vault-bg: #fafafa;
+  --vault-line: #e7e9ec;
+  --vault-soft: #f3f4f6;
+  --vault-text: #657080;
+}
+.vault-page,
+.vault-main,
+.vault-session-workspace,
+.vault-session-body,
+.vault-terminal-dock {
+  background: var(--vault-bg);
+}
+.vault-main {
+  border: 0;
+}
+.vault-tools-rail {
+  display: none;
+}
+.vault-library-content > .vault-navigation,
+.vault-terminal-dock .vault-navigation {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 3px 6px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--vault-line);
+}
+.vault-navigation button {
+  width: auto;
+  padding: 7px 8px;
+  gap: 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--vault-text);
+}
+.vault-navigation button.selected {
+  background: var(--vault-soft);
+  color: #4f5b6c;
+}
+.vault-navigation button:hover {
+  background: #f0f1f3;
+}
+.vault-library-content > .vault-navigation {
+  height: 39px;
+  border-bottom: 1px solid var(--vault-line);
+  border-right: 0;
+}
+.vault-terminal-dock {
+  padding: 0 8px 8px;
+}
+.vault-terminal-dock .dock-group {
+  border-color: var(--vault-line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.vault-terminal-dock .dock-tabbar {
+  background: var(--terminal-bg);
+  border-bottom: 1px solid var(--vault-line);
+}
+.vault-terminal-dock .dock-tab {
+  border-right-color: transparent;
+}
+.vault-terminal-dock .dock-tab.active {
+  background: var(--terminal-bg);
+}
+.vault-terminal-dock .dock-tab.active:before {
+  display: none;
+}
+.vault-terminal-dock .dock-tab.active > button[role='tab'] {
+  background: var(--vault-soft);
+  border-radius: 4px;
+  margin: 4px 0;
+}
+.vault-terminal-dock .dock-new-tab {
+  background: var(--terminal-bg);
+}
+.vault-sftp-wrap,
+.sftp-explorer,
+.sftp-explorer > header,
+.status-bar {
+  background: var(--vault-bg);
+  border-color: var(--vault-line);
+}
+.sftp-explorer .styled-select > button {
+  background: var(--vault-bg);
+  border-color: var(--vault-line);
+}
+.status-popover-overlay {
+  background: transparent;
+  backdrop-filter: none;
+}
+.dialog-content.status-popover {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: 12px;
+  bottom: 36px;
+  transform: none;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(540px, 75vh);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--vault-line);
+  border-radius: 8px;
+  box-shadow: 0 5px 24px #24304412;
+  animation: none;
+}
+.monitor-summary {
+  display: grid;
+  gap: 22px;
+  padding-top: 14px;
+}
+.monitor-meter > div {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.monitor-meter meter {
+  width: 100%;
+  height: 9px;
+  appearance: none;
+}
+.monitor-meter meter::-webkit-meter-bar {
+  background: #eef0f3;
+  border: 0;
+  border-radius: 5px;
+}
+.monitor-meter meter::-webkit-meter-optimum-value {
+  background: #95a8b5;
+  border-radius: 5px;
+}
+.monitor-meter small {
+  display: block;
+  color: #929aa5;
+  margin-top: 7px;
+}
+.terminal-end-notice {
+  margin: 12px 16px 20px;
+  padding: 16px;
+  border-top: 1px solid var(--terminal-border);
+  color: var(--terminal-fg);
+  font:
+    12px/1.7 Consolas,
+    monospace;
+}
+.terminal-end-notice p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0 14px;
+  max-height: 150px;
+  overflow: auto;
+}
+.terminal-end-notice > div {
+  display: flex;
+  gap: 8px;
+}
+.terminal-tab-info button[aria-label='重新连接终端'] {
+  display: none;
+}
+:root[data-terminal-theme='dark'] .vault-terminal-dock .dock-tabbar {
+  border-color: var(--terminal-border);
+}
+.vault-terminal-dock .vault-navigation button {
+  font-size: 0;
+  gap: 0;
+  padding: 7px 6px;
+}
+.vault-terminal-dock .vault-navigation {
+  background: transparent;
+}
+:root[data-terminal-theme='dark'] .vault-terminal-dock .dock-group {
+  border-color: var(--terminal-border);
+}
+.vault-library-content {
+  display: flex;
+  flex-direction: column;
+}

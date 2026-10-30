@@ -7,12 +7,14 @@ export function Modal({
   open,
   onClose,
   children,
+  placement = 'center',
 }: {
   title: string;
   description: string;
   open: boolean;
   onClose: () => void;
   children: ReactNode;
+  placement?: 'center' | 'bottom';
 }) {
   return (
     <Dialog.Root
@@ -22,8 +24,12 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content">
+        <Dialog.Overlay
+          className={`dialog-overlay ${placement === 'bottom' ? 'status-popover-overlay' : ''}`}
+        />
+        <Dialog.Content
+          className={`dialog-content ${placement === 'bottom' ? 'status-popover' : ''}`}
+        >
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description>{description}</Dialog.Description>
           <Dialog.Close asChild>

@@ -3,11 +3,8 @@ import {
   Braces,
   FileClock,
   KeyRound,
-  Layers3,
   Server,
   SquareTerminal,
-  PanelLeftClose,
-  PanelLeftOpen,
   History,
   Search,
 } from 'lucide-react';
@@ -292,6 +289,7 @@ export function Vault({
           content: (shown) => (
             <TerminalView
               embeddedHeader
+              onClose={() => closePanel(panel)}
               tab={found.tab}
               host={inventory?.hosts.find((h) => h.id === found.tab.hostId)}
               visible={shown}
@@ -320,84 +318,45 @@ export function Vault({
   const sftpHosts = (inventory?.hosts ?? []).filter(
     (h) => h.id === sftpHost || all.some(({ tab }) => tab.hostId === h.id),
   );
+  const navigation = (
+    <nav className="vault-navigation" aria-label="Vault 导航">
+      {[
+        { id: 'terminal', label: '终端', icon: SquareTerminal },
+        { id: 'hosts', label: 'Hosts', icon: Server },
+        { id: 'keys', label: 'Keychain', icon: KeyRound },
+        { id: 'snippets', label: 'Snippets', icon: Braces },
+        { id: 'logs', label: 'Logs', icon: FileClock },
+      ].map((item) => (
+        <button
+          key={item.id}
+          aria-label={item.label}
+          title={item.label}
+          className={section === item.id ? 'selected' : ''}
+          onClick={() => {
+            if (item.id === 'terminal') {
+              showWorkspace();
+              if (!active && tree)
+                focus(groups(tree)[0].active.replace(/^terminal:/, ''));
+            } else {
+              setSection(item.id as Section);
+              useOperations.setState({ vaultActive: false });
+            }
+          }}
+        >
+          <item.icon size={14} />
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  );
   return (
     <div
       className={`vault-page ${preferences.vaultCollapsed ? 'vault-collapsed' : ''}`}
       style={{ display: visible ? 'flex' : 'none' }}
     >
-      <aside
-        className="vault-sidebar"
-        style={{
-          width: preferences.vaultCollapsed ? 54 : preferences.vaultWidth,
-        }}
-      >
-        <button
-          className="vault-collapse"
-          aria-label={
-            preferences.vaultCollapsed ? '展开 Vault 侧栏' : '收起 Vault 侧栏'
-          }
-          title={preferences.vaultCollapsed ? '展开侧栏' : '收起侧栏'}
-          onClick={() =>
-            preferences.set({ vaultCollapsed: !preferences.vaultCollapsed })
-          }
-        >
-          <Layers3 size={20} />
-          {!preferences.vaultCollapsed && <strong>本地 Vault</strong>}
-          {preferences.vaultCollapsed ? (
-            <PanelLeftOpen size={13} />
-          ) : (
-            <PanelLeftClose size={15} />
-          )}
-        </button>
-        <nav className="vault-navigation" aria-label="Vault 导航">
-          {[
-            { id: 'terminal', label: '终端', icon: SquareTerminal },
-            { id: 'hosts', label: 'Hosts', icon: Server },
-            { id: 'keys', label: 'Keychain', icon: KeyRound },
-            { id: 'snippets', label: 'Snippets', icon: Braces },
-            { id: 'logs', label: 'Logs', icon: FileClock },
-          ].map((item) => (
-            <button
-              key={item.id}
-              aria-label={item.label}
-              title={item.label}
-              className={section === item.id ? 'selected' : ''}
-              onClick={() => {
-                if (item.id === 'terminal') {
-                  showWorkspace();
-                  if (!active && tree)
-                    focus(groups(tree)[0].active.replace(/^terminal:/, ''));
-                } else {
-                  setSection(item.id as Section);
-                  useOperations.setState({ vaultActive: false });
-                }
-              }}
-            >
-              <item.icon size={18} />
-              {!preferences.vaultCollapsed && item.label}
-            </button>
-          ))}
-        </nav>
-        <div className="vault-sidebar-space" />
-        {!preferences.vaultCollapsed && (
-          <div
-            className="vault-device-location"
-            title={inventory?.appConfigPath}
-          >
-            <Layers3 size={12} />
-            本机配置
-          </div>
-        )}
-      </aside>
-      {!preferences.vaultCollapsed && (
-        <ResizeHandle
-          value={preferences.vaultWidth}
-          onChange={(vaultWidth) => preferences.set({ vaultWidth })}
-          label="调整 Vault 侧栏宽度"
-        />
-      )}
       <main className="vault-main">
         <div className="vault-library-content" hidden={workspace}>
+          {navigation}
           {section === 'hosts' || section === 'keys' ? (
             <HostManager
               section={section}
@@ -419,6 +378,7 @@ export function Vault({
               {tree && (
                 <DockLayout
                   scope={SCOPE}
+                  leading={navigation}
                   tree={tree}
                   describe={describe}
                   visible={visible && workspace}

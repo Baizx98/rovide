@@ -21,6 +21,7 @@ export function DockLayout({
   onPanelFocus,
   onAdd,
   onTabMenu,
+  leading,
 }: {
   scope: string;
   tree: DockNode;
@@ -30,6 +31,7 @@ export function DockLayout({
   onPanelFocus?: (panel: string) => void;
   onAdd?: (groupId: string) => void;
   onTabMenu?: (panel: string, x: number, y: number) => void;
+  leading?: ReactNode;
 }) {
   const dock = useDockStore();
   const container = useRef<HTMLDivElement>(null);
@@ -46,6 +48,7 @@ export function DockLayout({
           <DockLayout
             scope={scope}
             tree={tree.first}
+            leading={leading}
             describe={describe}
             onClose={onClose}
             visible={visible}
@@ -152,6 +155,7 @@ export function DockLayout({
     >
       {!(tree.tabs.length === 1 && describe(tree.tabs[0]).tabless) && (
         <div className="dock-tabbar" role="tablist">
+          {leading}
           <div className="dock-tabs">
             {tree.tabs.map((panel) => {
               const item = describe(panel);

@@ -114,7 +114,7 @@ export function TerminalTabInfo(props: TerminalProps) {
   );
 }
 export function TerminalView(
-  props: TerminalProps & { embeddedHeader?: boolean },
+  props: TerminalProps & { embeddedHeader?: boolean; onClose?: () => void },
 ) {
   const { tab, host, visible, embeddedHeader } = props;
   const { status, initialized, running, connect } = useTerminalControls(props);
@@ -182,13 +182,35 @@ export function TerminalView(
           )}
         </div>
       )}
-      {status?.message && (
-        <div
-          className={`terminal-message ${status.status === 'error' ? 'error' : ''}`}
-          role={status.status === 'error' ? 'alert' : 'status'}
-        >
-          {status.message}
+      {embeddedHeader &&
+      (status?.status === 'closed' || status?.status === 'error') ? (
+        <div className="terminal-end-notice" role="status">
+          <strong>
+            {status.status === 'error' ? '连接失败' : '连接已断开'}
+          </strong>
+          <p>{status.message ?? 'SSH 会话已经结束。'}</p>
+          <div>
+            <Button
+              variant="outline"
+              disabled={!desktop || !visible}
+              onClick={connect}
+            >
+              重新连接
+            </Button>
+            <Button variant="outline" onClick={props.onClose}>
+              关闭终端
+            </Button>
+          </div>
         </div>
+      ) : (
+        status?.message && (
+          <div
+            className={`terminal-message ${status.status === 'error' ? 'error' : ''}`}
+            role={status.status === 'error' ? 'alert' : 'status'}
+          >
+            {status.message}
+          </div>
+        )
       )}
     </div>
   );

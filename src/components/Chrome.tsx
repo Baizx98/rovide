@@ -18,6 +18,7 @@ import { usePreferences } from '../lib/ui-store';
 import { useOperations } from '../lib/operations';
 import { useTerminalStatus } from '../lib/terminal-runtime';
 import { Modal } from './Modal';
+import { MonitorPopover } from './MonitorPopover';
 import { Button } from './ui/button';
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false),
@@ -348,7 +349,7 @@ export function StatusBar({
   const errors = Object.values(statuses).filter((s) => s.status === 'error'),
     [details, setDetails] = useState(false);
   const [panel, setPanel] = useState<
-    'sessions' | 'connection' | 'agent' | 'sftp' | null
+    'sessions' | 'connection' | 'agent' | 'sftp' | 'monitor' | null
   >(null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -398,6 +399,10 @@ export function StatusBar({
         </button>
       )}
       <div className="status-spacer" />
+      <button title="查看主机资源监视器" onClick={() => setPanel('monitor')}>
+        <Server size={12} />
+        监视器{host ? ' · ' + host.name : ''}
+      </button>
       <button title="查看连接与终端列表" onClick={() => setPanel('sessions')}>
         <Server size={11} />
         {connected} 台
@@ -448,18 +453,24 @@ export function StatusBar({
       )}
       <Modal
         title={
-          panel === 'sessions'
-            ? '终端会话'
-            : panel === 'agent'
-              ? 'Agent 状态'
-              : panel === 'sftp'
-                ? 'SFTP 操作'
-                : '当前上下文'
+          panel === 'monitor'
+            ? '主机监视器'
+            : panel === 'sessions'
+              ? '终端会话'
+              : panel === 'agent'
+                ? 'Agent 状态'
+                : panel === 'sftp'
+                  ? 'SFTP 操作'
+                  : '当前上下文'
         }
         description=""
         open={!!panel}
+        placement="bottom"
         onClose={() => setPanel(null)}
       >
+        {panel === 'monitor' && (
+          <MonitorPopover hostId={operations.vaultHostId} />
+        )}
         {panel === 'sessions' && (
           <div className="status-session-list">
             {terminals.map((t) => (
@@ -552,6 +563,7 @@ export function StatusBar({
       </Modal>
       <Modal
         title="终端错误"
+        placement="bottom"
         description=""
         open={details}
         onClose={() => setDetails(false)}
