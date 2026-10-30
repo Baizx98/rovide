@@ -1,0 +1,125 @@
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import {
+  group,
+  groups,
+  removePanel,
+  movePanel,
+  type DockNode,
+  type Edge,
+} from './dock';
+import { useDockStore } from './dock-store';
+export const panels = (tree?: DockNode) =>
+  tree
+    ? groups(tree)
+        .flatMap((g) => g.tabs)
+        .filter((p) => p.startsWith('terminal:') || p.startsWith('picker:'))
+    : [];
+export function migrateVaultTree(tree: DockNode): DockNode[] {
+  if (tree.type === 'group') return panels(tree).map((p) => group([p]));
+  let split: DockNode | null = tree;
+  const extras: string[] = [];
+  for (const g of groups(tree))
+    for (const p of g.tabs)
+      if (p !== g.active) {
+        extras.push(p);
+        split = split && removePanel(split, p);
+      }
+  return [...(split ? [split] : []), ...extras.map((p) => group([p]))];
+}
+export const useVaultTabs = create<{
+  scopes: string[];
+  active?: string;
+  initialized: boolean;
+  open: (panel: string) => string;
+  activate: (scope: string) => void;
+  prune: () => void;
+  restore: (scope: string, panel: string) => void;
+  merge: (
+    source: string,
+    panel: string,
+    target: string,
+    groupId: string,
+    edge: Edge,
+  ) => void;
+  initialize: (legacy?: DockNode) => void;
+}>()(
+  persist(
+    (set, get) => ({
+      scopes: [],
+      initialized: false,
+      open: (panel) => {
+        const scope = `vault-tab:${crypto.randomUUID()}`;
+        useDockStore.setState((s) => ({
+          layouts: { ...s.layouts, [scope]: group([panel]) },
+        }));
+        set((s) => ({ scopes: [...s.scopes, scope], active: scope }));
+        return scope;
+      },
+      activate: (active) => set({ active }),
+      prune: () =>
+        set((s) => {
+          const scopes = s.scopes.filter(
+            (id) => panels(useDockStore.getState().layouts[id]).length,
+          );
+          return {
+            scopes,
+            active: scopes.includes(s.active ?? '') ? s.active : scopes.at(-1),
+          };
+        }),
+      restore: (scope, panel) => {
+        const tree = useDockStore.getState().layouts[scope];
+        if (!tree || panels(tree).length < 2) return;
+        const next = removePanel(tree, panel);
+        useDockStore.setState((s) => ({
+          layouts: { ...s.layouts, ...(next ? { [scope]: next } : {}) },
+        }));
+        get().open(panel);
+        get().prune();
+      },
+      merge: (source, panel, target, groupId, edge) => {
+        if (source === target) {
+          useDockStore.getState().move(target, panel, groupId, edge);
+          return;
+        }
+        const layouts = { ...useDockStore.getState().layouts };
+        const src = layouts[source],
+          dst = layouts[target];
+        if (!src || !dst || !panels(src).includes(panel)) return;
+        const next = removePanel(src, panel);
+        if (next) layouts[source] = next;
+        else delete layouts[source];
+        layouts[target] = movePanel(
+          dst,
+          panel,
+          groupId,
+          edge === 'center' ? 'right' : edge,
+        );
+        useDockStore.setState({ layouts });
+        set({ active: target });
+        get().prune();
+      },
+      initialize: (legacy) => {
+        if (get().initialized) return;
+        const trees = legacy ? migrateVaultTree(legacy) : [];
+        const scopes = trees.map(() => `vault-tab:${crypto.randomUUID()}`);
+        useDockStore.setState((s) => ({
+          layouts: {
+            ...s.layouts,
+            ...Object.fromEntries(scopes.map((id, i) => [id, trees[i]])),
+          },
+        }));
+        set({ scopes, active: scopes[0], initialized: true });
+      },
+    }),
+    {
+      name: 'rovide:vault-tabs',
+      storage: createJSONStorage(() => localStorage),
+      partialize: ({ scopes, active, initialized }) => ({
+        scopes,
+        active,
+        initialized,
+      }),
+    },
+  ),
+);

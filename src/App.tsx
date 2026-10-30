@@ -221,7 +221,12 @@ export default function App() {
     return () => window.removeEventListener('keydown', key);
   });
   return (
-    <div className={`rovide-app ${page}`}>
+    <div
+      className={`rovide-app ${page}`}
+      onContextMenu={(e) => {
+        if (page === 'vault') e.preventDefault();
+      }}
+    >
       <header className="application-bar" data-tauri-drag-region>
         <AppMenu
           onProject={() => addProject('local')}

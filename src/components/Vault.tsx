@@ -7,7 +7,11 @@ import {
   SquareTerminal,
   History,
   Search,
+  Plus,
+  X,
 } from 'lucide-react';
+import { useVaultTabs, panels } from '../lib/vault-tabs';
+import { dockEdge, useDockDrag } from '../lib/dock-drag';
 import { useOperations } from '../lib/operations';
 import { HostManager } from './HostManager';
 import { TerminalView, TerminalTabInfo } from './TerminalView';
@@ -21,7 +25,6 @@ import { TerminalTools } from './TerminalTools';
 import { useAppStore, type WorkTab } from '../lib/store';
 import { useDockStore } from '../lib/dock-store';
 import {
-  group,
   groups,
   panelGroup,
   removePanel,
@@ -37,7 +40,7 @@ import {
   type HostInventory,
   type TerminalRequest,
 } from '../lib/backend';
-const SCOPE = '__vault_terminals';
+const LEGACY_SCOPE = '__vault_terminals';
 type Section = 'hosts' | 'terminal' | 'keys' | 'snippets' | 'logs';
 export function Vault({
   visible,
@@ -58,10 +61,6 @@ export function Vault({
   const [follow, setFollow] = useState(true);
   const [focusRevision, setFocusRevision] = useState(0);
   const [tools, setTools] = useState(false);
-  const [closing, setClosing] = useState<{
-    owner: string;
-    tab: WorkTab;
-  } | null>(null);
   const [menu, setMenu] = useState<{
     panel: string;
     x: number;
@@ -70,6 +69,8 @@ export function Vault({
   const [renaming, setRenaming] = useState<string>();
   const [terminalName, setTerminalName] = useState('');
   const [query, setQuery] = useState('');
+  const tabs = useVaultTabs();
+  const SCOPE = tabs.active ?? '__vault_empty';
   const store = useAppStore(),
     dock = useDockStore(),
     preferences = usePreferences();
@@ -78,6 +79,16 @@ export function Vault({
   const all = Object.entries(store.layouts).flatMap(([owner, l]) =>
     l.tabs.filter((t) => t.kind === 'terminal').map((tab) => ({ owner, tab })),
   );
+  useEffect(() => {
+    tabs.initialize(useDockStore.getState().layouts[LEGACY_SCOPE]);
+    tabs.prune();
+  }, []);
+  useEffect(() => {
+    if (visible) {
+      setSection('hosts');
+      useOperations.setState({ vaultActive: false });
+    }
+  }, [visible]);
   const selected = all.find(({ tab }) => tab.id === active);
   const tree = dock.layouts[SCOPE];
   const workspace = section === 'terminal';
@@ -100,18 +111,19 @@ export function Vault({
   const showWorkspace = () => {
     setSection('terminal');
     useOperations.setState({ vaultActive: true });
-    const current = useDockStore.getState().layouts[SCOPE];
-    if (!current) setTree(group(['picker:initial']));
-    else if (panelGroup(current, 'vault:empty'))
-      setTree(removePanel(current, 'vault:empty') ?? group(['picker:initial']));
   };
   const select = (id: string) => {
-    const current = useDockStore.getState().layouts[SCOPE];
-    const panel = `terminal:${id}`,
-      present = current && panelGroup(current, panel);
-    if (present) dock.activate(SCOPE, present.id, panel);
-    else if (current) dock.open(SCOPE, panel, 'main');
-    else setTree(group([panel]));
+    const panel = 'terminal:' + id;
+    const scope = useVaultTabs
+      .getState()
+      .scopes.find((scope) =>
+        panels(useDockStore.getState().layouts[scope]).includes(panel),
+      );
+    if (scope) {
+      tabs.activate(scope);
+      const found = panelGroup(useDockStore.getState().layouts[scope], panel);
+      if (found) dock.activate(scope, found.id, panel);
+    } else tabs.open(panel);
     focus(id);
     showWorkspace();
   };
@@ -156,50 +168,73 @@ export function Vault({
     }
     return id;
   };
-  const addPicker = (groupId: string) => {
+  const addPicker = () => {
     const id = `picker:${crypto.randomUUID()}`;
-    if (tree) setTree(movePanel(tree, id, groupId, 'center'));
+    tabs.open(id);
+    showWorkspace();
     focus(id);
   };
   const remove = (owner: string, tab: WorkTab) => {
     disposeTerminal(tab.id);
     store.closeTab(owner, tab.id);
-    for (const scope of Object.keys(useDockStore.getState().layouts)) {
-      if (scope === SCOPE)
-        setTree(
-          removePanel(
-            useDockStore.getState().layouts[scope],
-            `terminal:${tab.id}`,
-          ) ?? group([`picker:${crypto.randomUUID()}`]),
-        );
-      else dock.close(scope, `terminal:${tab.id}`);
+    useDockStore.setState((s) => {
+      const layouts = { ...s.layouts };
+      for (const scope of Object.keys(layouts)) {
+        const next = removePanel(layouts[scope], 'terminal:' + tab.id);
+        if (next) layouts[scope] = next;
+        else delete layouts[scope];
+      }
+      return { layouts };
+    });
+    tabs.prune();
+    const nextScope = useVaultTabs.getState().active;
+    const next = panels(
+      nextScope ? useDockStore.getState().layouts[nextScope] : undefined,
+    )[0];
+    if (next) focus(next.replace(/^terminal:/, ''));
+    else {
+      setSection('hosts');
+      useOperations.setState({
+        vaultActive: false,
+        vaultHostId: undefined,
+        vaultTerminalId: undefined,
+      });
     }
-    if (active === tab.id)
-      focus(
-        groups(useDockStore.getState().layouts[SCOPE])[0]?.active.replace(
-          /^terminal:/,
-          '',
-        ) ?? '',
-      );
   };
   const closePanel = (panel: string) => {
     if (panel.startsWith('picker:')) {
-      if (tree) {
-        const next = removePanel(tree, panel);
-        setTree(next ?? group([`picker:${crypto.randomUUID()}`]));
-        if (next) focus(groups(next)[0].active.replace(/^terminal:/, ''));
+      const scope = tabs.scopes.find((id) =>
+        panels(useDockStore.getState().layouts[id]).includes(panel),
+      );
+      if (scope) {
+        useDockStore.setState((s) => {
+          const layouts = { ...s.layouts };
+          const next = removePanel(layouts[scope], panel);
+          if (next) layouts[scope] = next;
+          else delete layouts[scope];
+          return { layouts };
+        });
+        tabs.prune();
+        if (scope === SCOPE) {
+          const nextScope = useVaultTabs.getState().active;
+          const next = panels(
+            nextScope ? useDockStore.getState().layouts[nextScope] : undefined,
+          )[0];
+          if (next) focus(next.replace(/^terminal:/, ''));
+          else {
+            setSection('hosts');
+            useOperations.setState({
+              vaultActive: false,
+              vaultHostId: undefined,
+            });
+          }
+        }
       }
       return;
     }
     const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
     if (!found) return;
-    if (
-      ['connecting', 'connected', 'running'].includes(
-        statuses[found.tab.id]?.status,
-      )
-    )
-      setClosing(found);
-    else remove(found.owner, found.tab);
+    remove(found.owner, found.tab);
   };
   const duplicate = (panel: string, edge?: Edge) => {
     const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
@@ -214,9 +249,9 @@ export function Vault({
       host,
     );
     useVaultData.getState().visit(host.id);
-    setTree(
-      movePanel(current, `terminal:${id}`, destination.id, edge ?? 'center'),
-    );
+    if (edge)
+      setTree(movePanel(current, `terminal:${id}`, destination.id, edge));
+    else tabs.open(`terminal:${id}`);
     focus(id);
   };
   const describe = (panel: string): PanelDescriptor => {
@@ -321,7 +356,6 @@ export function Vault({
   const navigation = (
     <nav className="vault-navigation" aria-label="Vault 导航">
       {[
-        { id: 'terminal', label: '终端', icon: SquareTerminal },
         { id: 'hosts', label: 'Hosts', icon: Server },
         { id: 'keys', label: 'Keychain', icon: KeyRound },
         { id: 'snippets', label: 'Snippets', icon: Braces },
@@ -351,12 +385,134 @@ export function Vault({
   );
   return (
     <div
+      onContextMenu={(e) => e.preventDefault()}
       className={`vault-page ${preferences.vaultCollapsed ? 'vault-collapsed' : ''}`}
       style={{ display: visible ? 'flex' : 'none' }}
     >
       <main className="vault-main">
-        <div className="vault-library-content" hidden={workspace}>
+        <div className="vault-global-tabs">
           {navigation}
+          {tabs.scopes.map((scope) => {
+            const ps = panels(dock.layouts[scope]);
+            const title = ps[0]?.startsWith('picker:')
+              ? 'New'
+              : describe(ps[0] ?? '').title +
+                (ps.length > 1 ? ` +${ps.length - 1}` : '');
+            return (
+              <div
+                className={`vault-global-tab ${workspace && SCOPE === scope ? 'active' : ''}`}
+                key={scope}
+                role="tab"
+                tabIndex={0}
+                aria-selected={workspace && SCOPE === scope}
+                onKeyDown={(e) => {
+                  if (
+                    e.target === e.currentTarget &&
+                    (e.key === 'Enter' || e.key === ' ')
+                  ) {
+                    e.preventDefault();
+                    tabs.activate(scope);
+                    showWorkspace();
+                    focus(ps[0]?.replace(/^terminal:/, '') ?? '');
+                  }
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  tabs.activate(scope);
+                  setMenu({ panel: ps[0], x: e.clientX, y: e.clientY });
+                }}
+                onPointerDown={(e) => {
+                  if (
+                    e.button !== 0 ||
+                    (e.target as HTMLElement).closest('.global-tab-close')
+                  )
+                    return;
+                  const x = e.clientX,
+                    y = e.clientY;
+                  let moved = false;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const move = (ev: PointerEvent) => {
+                    if (
+                      Math.hypot(ev.clientX - x, ev.clientY - y) < 8 &&
+                      !moved
+                    )
+                      return;
+                    moved = true;
+                    const el = document
+                      .elementFromPoint(ev.clientX, ev.clientY)
+                      ?.closest<HTMLElement>('[data-dock-group]');
+                    useDockDrag.setState({
+                      drag: el
+                        ? {
+                            scope: el.dataset.dockScope!,
+                            target: el.dataset.dockGroup!,
+                            panel: ps[0],
+                            edge: dockEdge(
+                              el.getBoundingClientRect(),
+                              ev.clientX,
+                              ev.clientY,
+                            ),
+                          }
+                        : undefined,
+                    });
+                  };
+                  const up = () => {
+                    window.removeEventListener('pointermove', move);
+                    window.removeEventListener('pointerup', up);
+                    window.removeEventListener('pointercancel', cancel);
+                    window.removeEventListener('blur', cancel);
+                    const dest = useDockDrag.getState().drag;
+                    if (moved && dest && ps.length === 1) {
+                      tabs.merge(
+                        scope,
+                        ps[0],
+                        dest.scope,
+                        dest.target,
+                        dest.edge,
+                      );
+                      focus(ps[0].replace(/^terminal:/, ''));
+                    } else {
+                      tabs.activate(scope);
+                      showWorkspace();
+                      focus(ps[0]?.replace(/^terminal:/, '') ?? '');
+                    }
+                    useDockDrag.setState({ drag: undefined });
+                  };
+                  const cancel = () => {
+                    window.removeEventListener('pointermove', move);
+                    window.removeEventListener('pointerup', up);
+                    window.removeEventListener('pointercancel', cancel);
+                    window.removeEventListener('blur', cancel);
+                    useDockDrag.setState({ drag: undefined });
+                  };
+                  window.addEventListener('pointermove', move);
+                  window.addEventListener('pointerup', up, { once: true });
+                  window.addEventListener('pointercancel', cancel, {
+                    once: true,
+                  });
+                  window.addEventListener('blur', cancel, { once: true });
+                }}
+              >
+                <span>{title}</span>
+                <button
+                  className="global-tab-close"
+                  aria-label={`关闭 ${title}`}
+                  onClick={() => ps.forEach(closePanel)}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            );
+          })}
+          <button
+            className="vault-global-add"
+            aria-label="新建 New 标签"
+            onClick={addPicker}
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+        <div className="vault-library-content" hidden={workspace}>
           {section === 'hosts' || section === 'keys' ? (
             <HostManager
               section={section}
@@ -378,14 +534,20 @@ export function Vault({
               {tree && (
                 <DockLayout
                   scope={SCOPE}
-                  leading={navigation}
+                  focusedPanel={active ? `terminal:${active}` : undefined}
+                  paneMode
+                  splitPane={!!tree && groups(tree).length > 1}
+                  onRestore={(panel) => {
+                    tabs.restore(SCOPE, panel);
+                    focus(panel.replace(/^terminal:/, ''));
+                  }}
                   tree={tree}
                   describe={describe}
                   visible={visible && workspace}
                   onPanelFocus={(panel) =>
                     focus(panel.replace(/^terminal:/, ''))
                   }
-                  onAdd={addPicker}
+
                   onTabMenu={(panel, x, y) => {
                     setMenu({
                       panel,
@@ -531,26 +693,6 @@ export function Vault({
             <Button type="submit">保存</Button>
           </div>
         </form>
-      </Modal>
-      <Modal
-        title="关闭终端？"
-        description="普通 PTY 将结束；远端 tmux 进程遵循其自身生命周期。"
-        open={!!closing}
-        onClose={() => setClosing(null)}
-      >
-        <div className="dialog-actions">
-          <Button variant="outline" onClick={() => setClosing(null)}>
-            取消
-          </Button>
-          <Button
-            onClick={() => {
-              if (closing) remove(closing.owner, closing.tab);
-              setClosing(null);
-            }}
-          >
-            断开并关闭
-          </Button>
-        </div>
       </Modal>
     </div>
   );

@@ -3877,3 +3877,199 @@ select {
   display: flex;
   flex-direction: column;
 }
+/* Independent Vault navigation and terminal presentation. */
+.vault-global-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 40px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--terminal-bg);
+  border-bottom: 1px solid #ebedef;
+}
+.vault-global-tabs .vault-navigation {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  padding: 0 8px;
+  margin: 0 6px 0 0;
+  border-right: 1px solid #e7e9ec;
+  align-items: center;
+  gap: 2px;
+}
+.vault-global-tabs .vault-navigation button {
+  width: auto;
+  font-size: 11px;
+  padding: 7px 8px;
+  gap: 6px;
+  border-radius: 0;
+}
+.vault-global-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 14px;
+  min-width: 110px;
+  max-width: 220px;
+  flex-shrink: 0;
+  color: #8b939e;
+  font-size: 12px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  user-select: none;
+}
+.vault-global-tab.active {
+  color: var(--terminal-fg);
+  border-bottom-color: #8395a9;
+  font-weight: 600;
+}
+.vault-global-tab > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vault-global-tab button {
+  color: inherit;
+  padding: 4px;
+  display: flex;
+}
+.vault-global-add {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 8px;
+  color: #7e8896;
+}
+.vault-page button {
+  background: transparent;
+  box-shadow: none;
+}
+.vault-page button:hover {
+  color: #46596c;
+}
+.vault-global-tabs .vault-navigation .selected {
+  color: #45576b;
+  font-weight: 600;
+}
+.vault-main,
+.vault-session-workspace {
+  min-height: 0;
+  overflow: hidden;
+  background: var(--terminal-bg);
+}
+.vault-session-body {
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px;
+  align-items: stretch;
+  background: var(--terminal-bg);
+}
+.vault-terminal-dock {
+  min-height: 0;
+  padding: 0;
+  background: var(--terminal-bg);
+}
+.vault-terminal-dock .dock-group {
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: var(--terminal-bg);
+}
+.vault-terminal-dock:has(.dock-split) .dock-group {
+  border: 1px solid #e0e4e8;
+  border-radius: 8px;
+}
+.vault-terminal-dock:has(.dock-split) .dock-group[data-pane-active='true'] {
+  border-color: #9baab9;
+}
+.vault-pane-heading {
+  height: 34px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--terminal-fg);
+  font-size: 12px;
+}
+.vault-pane-heading > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-pane-heading .terminal-tab-info {
+  padding: 0;
+}
+.vault-pane-heading .terminal-tab-info button {
+  display: none;
+}
+.vault-pane-hover {
+  display: flex;
+  margin-left: auto;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+}
+.dock-group:hover > .vault-pane-heading .vault-pane-hover,
+.vault-pane-hover:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.vault-pane-hover button {
+  display: flex;
+  padding: 4px;
+  color: #84909e;
+}
+.vault-sftp-wrap {
+  align-self: stretch;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid #e7e9ec;
+  border-radius: 6px;
+  background: var(--terminal-bg);
+}
+.sftp-explorer {
+  flex: 1;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--terminal-bg);
+}
+.sftp-explorer > header,
+.sftp-explorer .styled-select > button {
+  background: transparent;
+  box-shadow: none;
+}
+.sftp-entries {
+  min-height: 0;
+}
+.rovide-app:has(.vault-page[style*='flex']) .application-bar,
+.rovide-app:has(.vault-page[style*='flex']) .page-switcher,
+.rovide-app:has(.vault-page[style*='flex']) .page-switcher > button,
+.rovide-app:has(.vault-page[style*='flex']) .status-bar {
+  background: var(--terminal-bg);
+  box-shadow: none;
+}
+.rovide-app:has(.vault-page[style*='flex']) .page-switch-indicator {
+  box-shadow: none;
+  background: transparent;
+}
+.vault-page .terminal-host-picker {
+  background: var(--terminal-bg);
+}
+.rovide-app.vault .application-bar button {
+  background: transparent;
+  box-shadow: none;
+}
+.rovide-app.vault .application-bar {
+  background: var(--terminal-bg);
+}
+.vault-page .button-primary {
+  color: var(--terminal-fg);
+  border-color: transparent;
+}
+.vault-page .terminal-context-menu {
+  box-shadow: none;
+}
