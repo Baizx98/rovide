@@ -4046,8 +4046,6 @@ select {
   min-height: 0;
 }
 .rovide-app:has(.vault-page[style*='flex']) .application-bar,
-.rovide-app:has(.vault-page[style*='flex']) .page-switcher,
-.rovide-app:has(.vault-page[style*='flex']) .page-switcher > button,
 .rovide-app:has(.vault-page[style*='flex']) .status-bar {
   background: var(--terminal-bg);
   box-shadow: none;
@@ -4132,4 +4130,179 @@ select {
 }
 .rovide-app.vault .application-bar {
   border-bottom-color: transparent;
+}
+
+/* Stable intrinsic sizing and shared connection presentation. */
+.rovide-app .application-brand {
+  width: 48px;
+  min-width: 48px;
+  padding: 8px;
+  gap: 0;
+}
+.rovide-app .page-switcher {
+  background: #e9ecf2;
+  border-radius: 10px;
+  gap: 3px;
+  height: 36px;
+  padding: 3px;
+}
+.rovide-app .page-switcher .page-switch-indicator {
+  display: none;
+}
+.rovide-app .page-switcher > button {
+  width: clamp(112px, 12vw, 150px);
+  border-radius: 7px;
+  background: transparent;
+  white-space: nowrap;
+}
+.rovide-app .page-switcher > button[aria-selected='true'] {
+  background: #fff;
+  color: #465573;
+  box-shadow: 0 1px 3px #26354b12;
+}
+.rovide-app.vault .page-switcher > button[aria-selected='true'] {
+  background: #fff;
+}
+.vault-page,
+.vault-main,
+.vault-global-tabs,
+.vault-library-content,
+.host-library {
+  min-width: 0;
+}
+.vault-global-tabs {
+  width: 100%;
+}
+.vault-sftp-wrap {
+  max-width: none;
+  min-width: 0;
+}
+.vault-terminal-dock .dock-group,
+.vault-terminal-dock .dock-panel,
+.terminal-screen {
+  min-width: 0;
+}
+.vault-pane-heading .host-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-unified-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  margin-bottom: 22px;
+}
+.host-unified-toolbar .library-search {
+  flex: 1 1 180px;
+  min-width: 110px;
+  width: auto;
+  max-width: none;
+}
+.host-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+}
+.host-toolbar-actions > * {
+  flex-shrink: 0;
+}
+.host-toolbar-actions > .styled-select {
+  width: 118px;
+}
+.host-unified-toolbar h1 {
+  margin: 0;
+  font-size: 16px;
+}
+.host-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+}
+.host-grid .host-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 88px;
+  padding: 18px 14px;
+  position: relative;
+}
+.host-grid .host-avatar {
+  flex: 0 0 40px;
+  background: transparent;
+  color: #7b89a0;
+}
+.host-grid .host-card-copy {
+  flex: 1;
+  min-width: 0;
+}
+.host-grid .host-card h2 {
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 0 0 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.host-summary {
+  color: #8993a2;
+  font-size: 11px;
+  font-weight: 400;
+}
+.host-card .host-summary {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.host-grid .host-edit {
+  flex: 0 0 28px;
+  opacity: 0;
+  pointer-events: none;
+}
+.host-card:hover .host-edit,
+.host-card:focus-within .host-edit {
+  opacity: 1;
+  pointer-events: auto;
+}
+.host-config-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.host-config-fields:disabled {
+  opacity: 0.65;
+}
+.vault-global-tab .global-tab-close {
+  opacity: 0;
+  pointer-events: none;
+}
+.vault-global-tab.active .global-tab-close,
+.vault-global-tab:hover .global-tab-close,
+.vault-global-tab:focus-within .global-tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+.terminal-tab-icon {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  overflow: visible !important;
+}
+.terminal-activity-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #52af78;
+  right: -2px;
+  bottom: -1px;
+  border: 1px solid var(--terminal-bg);
 }

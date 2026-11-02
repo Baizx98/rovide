@@ -6,6 +6,7 @@ export function ResizeHandle({
   label,
   reverse = false,
   axis = 'vertical',
+  measureSibling = false,
 }: {
   value: number;
   onChange: (value: number) => void;
@@ -14,6 +15,7 @@ export function ResizeHandle({
   label: string;
   reverse?: boolean;
   axis?: 'vertical' | 'horizontal';
+  measureSibling?: boolean;
 }) {
   const clamp = (next: number) => Math.max(min, Math.min(max, next));
   return (
@@ -45,10 +47,21 @@ export function ResizeHandle({
         e.currentTarget.setPointerCapture(e.pointerId);
         const start = axis === 'vertical' ? e.clientX : e.clientY;
         const handle = e.currentTarget;
+        const sibling = reverse
+          ? handle.nextElementSibling
+          : handle.previousElementSibling;
+        const rect = measureSibling
+          ? sibling?.getBoundingClientRect()
+          : undefined;
+        const initial = rect
+          ? axis === 'vertical'
+            ? rect.width
+            : rect.height
+          : value;
         const move = (next: PointerEvent) =>
           onChange(
             clamp(
-              value +
+              initial +
                 ((axis === 'vertical' ? next.clientX : next.clientY) - start) *
                   (reverse ? -1 : 1),
             ),

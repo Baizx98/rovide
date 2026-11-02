@@ -251,11 +251,11 @@ export default function App() {
           <button
             role="tab"
             aria-selected={page === 'workbench'}
-            title="Agent 工作台 · Ctrl+1"
+            title="Agent Workspace · Ctrl+1"
             onClick={() => navigate('workbench')}
           >
             <MessageSquare size={14} />
-            <span>Agent 工作台</span>
+            <span>Agent Workspace</span>
           </button>
           <button
             role="tab"

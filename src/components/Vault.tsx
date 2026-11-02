@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { HostIcon, HostSummary } from './HostIdentity';
 import { flushSync } from 'react-dom';
 import {
   FolderOpen,
@@ -16,7 +17,7 @@ import { useVaultTabs, panels, dragNeighbor } from '../lib/vault-tabs';
 import { dockEdge, useDockDrag } from '../lib/dock-drag';
 import { useOperations } from '../lib/operations';
 import { HostManager } from './HostManager';
-import { TerminalView, TerminalTabInfo } from './TerminalView';
+import { TerminalView } from './TerminalView';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
 import { DockLayout, type PanelDescriptor } from './DockLayout';
@@ -315,13 +316,8 @@ export function Vault({
           title: found.tab.title,
           icon: SquareTerminal,
           headerActions: (
-            <TerminalTabInfo
-              tab={found.tab}
+            <HostSummary
               host={inventory?.hosts.find((h) => h.id === found.tab.hostId)}
-              visible={visible && workspace}
-              onBind={(hostId) =>
-                store.updateTab(found.owner, found.tab.id, { hostId })
-              }
             />
           ),
           content: (shown) => (
@@ -401,6 +397,19 @@ export function Vault({
               : ps.length > 1
                 ? 'Workspace'
                 : describe(ps[0] ?? '').title;
+            const tabHost = inventory?.hosts.find(
+              (h) =>
+                h.id ===
+                all.find(({ tab }) => 'terminal:' + tab.id === ps[0])?.tab
+                  .hostId,
+            );
+            const backgroundActive = ps.some((p) => {
+              const status = statuses[p.replace(/^terminal:/, '')];
+              return (
+                status?.alternateScreen &&
+                ['connected', 'running'].includes(status.status)
+              );
+            });
             return (
               <div
                 className={`vault-global-tab ${workspace && SCOPE === scope ? 'active' : ''}`}
@@ -435,6 +444,7 @@ export function Vault({
                   let moved = false;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   const move = (ev: PointerEvent) => {
+                    if (tabs.scopes.length < 2) return;
                     if (
                       Math.hypot(ev.clientX - x, ev.clientY - y) < 8 &&
                       !moved
@@ -457,6 +467,15 @@ export function Vault({
                           );
                         });
                     }
+                    if (
+                      !dragNeighbor(
+                        tabs.scopes,
+                        scope,
+                        useDockStore.getState().layouts,
+                      ) &&
+                      ps.length === 1
+                    )
+                      return;
                     moved = true;
                     const el = document
                       .elementFromPoint(ev.clientX, ev.clientY)
@@ -513,6 +532,16 @@ export function Vault({
                   window.addEventListener('blur', cancel, { once: true });
                 }}
               >
+                <span className="terminal-tab-icon">
+                  <HostIcon
+                    host={tabHost}
+                    local={!tabHost && !ps[0]?.startsWith('picker:')}
+                    size={15}
+                  />
+                  {backgroundActive && !(workspace && SCOPE === scope) && (
+                    <i className="terminal-activity-dot" />
+                  )}
+                </span>
                 <span>{title}</span>
                 <button
                   className="global-tab-close"
@@ -591,6 +620,7 @@ export function Vault({
             </div>
             {sftpOpen && (
               <ResizeHandle
+                measureSibling
                 value={preferences.sftpWidth}
                 onChange={(sftpWidth) => preferences.set({ sftpWidth })}
                 label="调整 SFTP 宽度"
@@ -602,7 +632,7 @@ export function Vault({
             <div
               className="vault-sftp-wrap"
               style={{
-                width: preferences.sftpWidth,
+                width: `min(${preferences.sftpWidth}px, 38%)`,
                 display: sftpOpen ? 'flex' : 'none',
               }}
             >

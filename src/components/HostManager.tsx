@@ -3,17 +3,14 @@ import {
   Check,
   Copy,
   KeyRound,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
   Search,
-  Server,
   Trash2,
   Upload,
   Grid2X2,
   List,
-  Tag,
 } from 'lucide-react';
 import {
   backend,
@@ -21,7 +18,6 @@ import {
   type Host,
   type HostInventory,
   type PublicKey,
-  type ResolvedHost,
   type TerminalRequest,
   type Identity,
 } from '../lib/backend';
@@ -29,6 +25,8 @@ import { Button } from './ui/button';
 import { Select } from './ui/Select';
 import { Modal } from './Modal';
 import { IdentityManager } from './IdentityManager';
+import { HostIcon, HostSummary } from './HostIdentity';
+import { SquareTerminal } from 'lucide-react';
 import { usePreferences } from '../lib/ui-store';
 
 const blank: Host = {
@@ -59,17 +57,9 @@ export function HostManager({
   const [search, setSearch] = useState('');
   const preferences = usePreferences();
   const [tag, setTag] = useState('');
-  const [tagging, setTagging] = useState<Host | null>(null);
-  const [tagText, setTagText] = useState('');
   const [group, setGroup] = useState('');
   const [editing, setEditing] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
-  const [menu, setMenu] = useState<string | null>(null);
-  const [details, setDetails] = useState<{
-    host: Host;
-    config?: ResolvedHost;
-    error?: string;
-  } | null>(null);
   const [keys, setKeys] = useState<PublicKey[]>([]);
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -79,7 +69,7 @@ export function HostManager({
   const [uploadHost, setUploadHost] = useState('');
   const [copied, setCopied] = useState('');
   const hosts = inventory?.hosts ?? [];
-  const groups = [...new Set(hosts.map((h) => h.group || '未分组'))];
+
   const filtered = hosts.filter(
     (h) =>
       (!group || (h.group || '未分组') === group) &&
@@ -102,18 +92,6 @@ export function HostManager({
     setActionError('');
     if (section === 'keys' && desktop) void loadKeys();
   }, [section]);
-  const resolve = async (host: Host) => {
-    setDetails({ host });
-    setMenu(null);
-    try {
-      const config = await backend.resolveHost(host.id);
-      setDetails((d) => (d?.host.id === host.id ? { host, config } : d));
-    } catch (e) {
-      setDetails((d) =>
-        d?.host.id === host.id ? { host, error: String(e) } : d,
-      );
-    }
-  };
   const connect = (host: Host) =>
     onLaunch({ type: 'ssh', hostId: host.id }, host.name, host);
   useEffect(() => {
@@ -121,9 +99,49 @@ export function HostManager({
   }, [groupFilter]);
   return (
     <div className="host-library">
-      <header className="library-heading">
-        <h1>{section === 'hosts' ? 'Hosts' : 'Keychain'}</h1>
-        <div>
+      <div className="library-toolbar host-unified-toolbar">
+        {section === 'keys' && <h1>Keychain</h1>}
+        <label className="library-search">
+          <Search size={15} />
+          <input
+            aria-label={section === 'hosts' ? '搜索主机' : '搜索密钥'}
+            placeholder="搜索"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <div className="host-toolbar-actions">
+          {section === 'hosts' && (
+            <>
+              <Select
+                label="按标签筛选"
+                value={tag}
+                onChange={setTag}
+                options={[
+                  { value: '', label: '全部标签' },
+                  ...[...new Set(hosts.flatMap((h) => h.tags ?? []))].map(
+                    (t) => ({ value: t, label: t }),
+                  ),
+                ]}
+              />
+              <div className="view-switch">
+                <button
+                  aria-label="网格展示"
+                  aria-pressed={preferences.hostView === 'grid'}
+                  onClick={() => preferences.set({ hostView: 'grid' })}
+                >
+                  <Grid2X2 size={15} />
+                </button>
+                <button
+                  aria-label="列表展示"
+                  aria-pressed={preferences.hostView === 'list'}
+                  onClick={() => preferences.set({ hostView: 'list' })}
+                >
+                  <List size={15} />
+                </button>
+              </div>
+            </>
+          )}
           <button
             className="icon-button"
             title="刷新"
@@ -133,6 +151,17 @@ export function HostManager({
           >
             <RefreshCw size={15} />
           </button>
+          {section === 'hosts' && (
+            <button
+              className="icon-button"
+              title="打开本地终端"
+              aria-label="打开本地终端"
+              disabled={!desktop}
+              onClick={() => onLaunch({ type: 'local' }, 'Local Terminal')}
+            >
+              <SquareTerminal size={16} />
+            </button>
+          )}
           <Button
             size="sm"
             disabled={!desktop}
@@ -146,63 +175,9 @@ export function HostManager({
             }}
           >
             <Plus size={14} />
-            {section === 'hosts' ? '新建主机' : '生成密钥'}
+            {section === 'hosts' ? 'New Host' : '生成密钥'}
           </Button>
         </div>
-      </header>
-      <div className="library-toolbar">
-        <label className="library-search">
-          <Search size={15} />
-          <input
-            aria-label={section === 'hosts' ? '搜索主机' : '搜索密钥'}
-            placeholder="搜索"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-        {section === 'hosts' && groupFilter === undefined && (
-          <select
-            aria-label="主机分组"
-            value={group}
-            onChange={(e) => setGroup(e.target.value)}
-          >
-            <option value="">全部分组</option>
-            {groups.map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
-        )}
-        {section === 'hosts' && (
-          <>
-            <Select
-              label="按标签筛选"
-              value={tag}
-              onChange={setTag}
-              options={[
-                { value: '', label: '全部标签' },
-                ...[...new Set(hosts.flatMap((h) => h.tags ?? []))].map(
-                  (t) => ({ value: t, label: t }),
-                ),
-              ]}
-            />
-            <div className="view-switch">
-              <button
-                aria-label="网格展示"
-                aria-pressed={preferences.hostView === 'grid'}
-                onClick={() => preferences.set({ hostView: 'grid' })}
-              >
-                <Grid2X2 size={15} />
-              </button>
-              <button
-                aria-label="列表展示"
-                aria-pressed={preferences.hostView === 'list'}
-                onClick={() => preferences.set({ hostView: 'list' })}
-              >
-                <List size={15} />
-              </button>
-            </div>
-          </>
-        )}
       </div>
       {!desktop && (
         <div className="library-notice">连接与本机配置需要桌面应用。</div>
@@ -243,107 +218,22 @@ export function HostManager({
                       connect(host);
                   }}
                 >
-                  <div className="host-card-top">
-                    <span className="host-avatar">
-                      <Server size={22} strokeWidth={1.6} />
-                    </span>
-                    <button
-                      className="icon-button"
-                      aria-label={`主机操作 ${host.name}`}
-                      onClick={() => setMenu(menu === host.id ? null : host.id)}
-                    >
-                      <MoreHorizontal size={17} />
-                    </button>
+                  <span className="host-avatar">
+                    <HostIcon host={host} size={26} />
+                  </span>
+                  <div className="host-card-copy">
+                    <h2>{host.name}</h2>
+                    <HostSummary host={host} />
                   </div>
-                  <h2>{host.name}</h2>
-                  <div className="host-address">
-                    {host.username ? `${host.username}@` : ''}
-                    {host.target}
-                    {host.port ? `:${host.port}` : ''}
-                  </div>
-                  <div className="host-card-bottom">
-                    <span>
-                      {host.source === 'system'
-                        ? 'SSH Config'
-                        : host.group || 'Rovide'}
-                    </span>
-                    <button
-                      onClick={() => connect(host)}
-                      className="connect-action"
-                      aria-label={`连接 ${host.name}`}
-                    >
-                      连接
-                    </button>
-                  </div>
-                  {!!host.tags?.length && (
-                    <div className="host-tags">
-                      {host.tags.map((t) => (
-                        <button key={t} onClick={() => setTag(t)}>
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {menu === host.id && (
-                    <>
-                      <button
-                        className="menu-dismiss"
-                        aria-label="关闭主机菜单"
-                        onClick={() => setMenu(null)}
-                      />
-                      <div className="host-menu">
-                        <button onClick={() => void resolve(host)}>详情</button>
-                        <button
-                          onClick={() => {
-                            setTagging(host);
-                            setTagText((host.tags ?? []).join(', '));
-                            setMenu(null);
-                          }}
-                        >
-                          <Tag size={13} />
-                          编辑标签
-                        </button>
-                        {host.source === 'system' && (
-                          <button
-                            onClick={() => {
-                              setEditing({
-                                ...host,
-                                id: '',
-                                source: 'app',
-                                name: `${host.name} · Rovide`,
-                              });
-                              setMenu(null);
-                            }}
-                          >
-                            复制到 Rovide 配置
-                          </button>
-                        )}
-                        {host.source === 'app' && (
-                          <>
-                            <button
-                              onClick={() => {
-                                setEditing({ ...host });
-                                setMenu(null);
-                              }}
-                            >
-                              <Pencil size={13} />
-                              编辑
-                            </button>
-                            <button
-                              className="danger"
-                              onClick={() => {
-                                setRemoving(host);
-                                setMenu(null);
-                              }}
-                            >
-                              <Trash2 size={13} />
-                              删除
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </>
-                  )}
+                  <button
+                    className="icon-button host-edit"
+                    title="编辑主机"
+                    aria-label={`编辑主机 ${host.name}`}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onClick={() => setEditing({ ...host })}
+                  >
+                    <Pencil size={16} />
+                  </button>
                 </article>
               ))}
             </div>
@@ -411,43 +301,11 @@ export function HostManager({
         host={editing}
         onClose={() => setEditing(null)}
         onSaved={refresh}
+        onRemove={(host) => {
+          setEditing(null);
+          setRemoving(host);
+        }}
       />
-      <Modal
-        title="主机标签"
-        description={tagging?.name ?? ''}
-        open={!!tagging}
-        onClose={() => setTagging(null)}
-      >
-        <label className="form-field">
-          以逗号分隔
-          <input value={tagText} onChange={(e) => setTagText(e.target.value)} />
-        </label>
-        <div className="dialog-actions">
-          <Button
-            disabled={busy}
-            onClick={() => {
-              if (!tagging) return;
-              setBusy(true);
-              void backend
-                .tags(tagging.id, [
-                  ...new Set(
-                    tagText
-                      .split(/[,，]/)
-                      .map((t) => t.trim())
-                      .filter(Boolean),
-                  ),
-                ])
-                .then(refresh)
-                .then(() => setTagging(null))
-                .catch((e) => setActionError(String(e)))
-                .finally(() => setBusy(false));
-            }}
-          >
-            保存
-          </Button>
-        </div>
-        {actionError && <div className="inline-error">{actionError}</div>}
-      </Modal>
       <Modal
         title="删除主机？"
         description={removing?.name ?? ''}
@@ -478,41 +336,7 @@ export function HostManager({
           </Button>
         </div>
       </Modal>
-      <Modal
-        title={details?.host.name ?? '主机详情'}
-        description=""
-        open={!!details}
-        onClose={() => setDetails(null)}
-      >
-        {details?.config ? (
-          <dl className="host-detail">
-            <dt>地址</dt>
-            <dd>{details.config.hostname}</dd>
-            <dt>用户名</dt>
-            <dd>{details.config.username}</dd>
-            <dt>端口</dt>
-            <dd>{details.config.port}</dd>
-            <dt>密钥路径</dt>
-            <dd>
-              {details.config.identityFiles.map((p) => (
-                <code key={p}>{p}</code>
-              ))}
-            </dd>
-            <dt>配置文件</dt>
-            <dd>
-              <code>
-                {details.host.source === 'system'
-                  ? inventory?.systemConfigPath
-                  : inventory?.appConfigPath}
-              </code>
-            </dd>
-          </dl>
-        ) : (
-          <div className={details?.error ? 'inline-error' : 'muted'}>
-            {details?.error ?? '读取中…'}
-          </div>
-        )}
-      </Modal>
+
       <Modal
         title="生成 SSH 密钥"
         description="保护口令将在终端中输入。"
@@ -606,10 +430,12 @@ function HostEditor({
   host,
   onClose,
   onSaved,
+  onRemove,
 }: {
   host: Host | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  onRemove: (host: Host) => void;
 }) {
   const [value, setValue] = useState<Host>(blank);
   const [port, setPort] = useState('');
@@ -663,16 +489,19 @@ function HostEditor({
     setError('');
     setBusy(true);
     try {
-      await backend.saveHost({
-        ...value,
-        name: value.name?.trim() ?? '',
-        target: value.target?.trim() ?? '',
-        group: value.group ?? '',
-        tags: [
-          ...new Set((value.tags ?? []).map((t) => t.trim()).filter(Boolean)),
-        ],
-        port: port ? Number(port) : null,
-      });
+      if (value.source === 'system')
+        await backend.tags(value.id, value.tags ?? []);
+      else
+        await backend.saveHost({
+          ...value,
+          name: value.name?.trim() ?? '',
+          target: value.target?.trim() ?? '',
+          group: value.group ?? '',
+          tags: [
+            ...new Set((value.tags ?? []).map((t) => t.trim()).filter(Boolean)),
+          ],
+          port: port ? Number(port) : null,
+        });
       await onSaved();
       onClose();
     } catch (e) {
@@ -684,25 +513,86 @@ function HostEditor({
   return (
     <Modal
       title={host?.id ? '编辑主机' : '新建主机'}
-      description=""
+      description={
+        host?.source === 'system'
+          ? 'SSH Config 连接参数在原文件编辑；这里可保存标签。'
+          : ''
+      }
       open={!!host}
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        {field('name', '名称', '', true)}
-        {field('target', '地址', '主机名、IP 或 SSH 别名', true)}
-        <div className="form-columns">
-          {field('username', '用户名', '沿用 SSH 配置')}
+        <fieldset
+          disabled={value.source === 'system'}
+          className="host-config-fields"
+        >
+          {field('name', '名称', '', true)}
+          {field('target', '地址', '主机名、IP 或 SSH 别名', true)}
+          <div className="form-columns">
+            {field('username', '用户名', '沿用 SSH 配置')}
+            <label className="form-field">
+              端口
+              <input
+                value={port}
+                inputMode="numeric"
+                onChange={(e) => setPort(e.target.value)}
+                placeholder="沿用 SSH 配置"
+              />
+            </label>
+          </div>
+
           <label className="form-field">
-            端口
-            <input
-              value={port}
-              inputMode="numeric"
-              onChange={(e) => setPort(e.target.value)}
-              placeholder="沿用 SSH 配置"
+            Identity
+            <Select
+              label="主机 Identity"
+              value={value.identityId ?? ''}
+              onChange={(id) =>
+                setValue((v) => ({
+                  ...v,
+                  identityId: id || null,
+                  username: null,
+                  identityFile: null,
+                }))
+              }
+              options={[
+                { value: '', label: '独立配置 / SSH Config' },
+                ...identities.map((i) => ({
+                  value: i.id,
+                  label: `${i.name} · ${i.username}`,
+                })),
+              ]}
             />
           </label>
-        </div>
+          {field(
+            'proxyJump',
+            '跳板 / ProxyJump',
+            'user@jump-host:22 或 SSH Config 别名',
+          )}
+          <label className="form-field">
+            密钥
+            <select
+              value={
+                keys.some((k) => k.privatePath === value.identityFile)
+                  ? (value.identityFile ?? '')
+                  : ''
+              }
+              onChange={(e) =>
+                setValue((v) => ({
+                  ...v,
+                  identityFile: e.target.value || null,
+                }))
+              }
+            >
+              <option value="">沿用 SSH 配置</option>
+              {keys.map((k) => (
+                <option value={k.privatePath} key={k.privatePath}>
+                  {k.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {field('identityFile', '私钥路径')}
+        </fieldset>
         <label className="form-field">
           标签
           <input
@@ -715,63 +605,23 @@ function HostEditor({
             }
           />
         </label>
-        <label className="form-field">
-          Identity
-          <Select
-            label="主机 Identity"
-            value={value.identityId ?? ''}
-            onChange={(id) =>
-              setValue((v) => ({
-                ...v,
-                identityId: id || null,
-                username: null,
-                identityFile: null,
-              }))
-            }
-            options={[
-              { value: '', label: '独立配置 / SSH Config' },
-              ...identities.map((i) => ({
-                value: i.id,
-                label: `${i.name} · ${i.username}`,
-              })),
-            ]}
-          />
-        </label>
-        {field(
-          'proxyJump',
-          '跳板 / ProxyJump',
-          'user@jump-host:22 或 SSH Config 别名',
-        )}
-        <label className="form-field">
-          密钥
-          <select
-            value={
-              keys.some((k) => k.privatePath === value.identityFile)
-                ? (value.identityFile ?? '')
-                : ''
-            }
-            onChange={(e) =>
-              setValue((v) => ({ ...v, identityFile: e.target.value || null }))
-            }
-          >
-            <option value="">沿用 SSH 配置</option>
-            {keys.map((k) => (
-              <option value={k.privatePath} key={k.privatePath}>
-                {k.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <details className="advanced-options">
-          <summary>自定义密钥路径</summary>
-          {field('identityFile', '私钥路径')}
-        </details>
+
         {error && (
           <div className="inline-error" role="alert">
             {error}
           </div>
         )}
         <div className="dialog-actions">
+          {host?.id && host.source === 'app' && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onRemove(host)}
+            >
+              <Trash2 size={13} />
+              删除主机
+            </Button>
+          )}
           <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>

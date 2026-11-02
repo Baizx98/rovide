@@ -21,6 +21,7 @@ export interface RuntimeStatus {
   hostId?: string;
   cwd?: string;
   startedAt?: number;
+  alternateScreen?: boolean;
 }
 export const useTerminalStatus = create<{
   sessions: Record<string, RuntimeStatus>;
@@ -100,6 +101,17 @@ function entryFor(id: string): Entry {
         sessions: { ...s.sessions, [id]: { ...s.sessions[id], cwd } },
       }));
     return true;
+  });
+  terminal.onWriteParsed(() => {
+    const previous = useTerminalStatus.getState().sessions[id];
+    const alternateScreen = terminal.buffer.active.type === 'alternate';
+    if (previous && previous.alternateScreen !== alternateScreen)
+      useTerminalStatus.setState((s) => ({
+        sessions: {
+          ...s.sessions,
+          [id]: { ...s.sessions[id], alternateScreen },
+        },
+      }));
   });
   terminal.onData((data) => {
     const e = entries.get(id);

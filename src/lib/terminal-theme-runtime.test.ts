@@ -40,6 +40,11 @@ vi.mock('@xterm/xterm', () => ({
       fake.terminals.push(this);
     }
     loadAddon() {}
+    buffer = { active: { type: 'normal' } };
+    parsed?: () => void;
+    onWriteParsed(callback: () => void) {
+      this.parsed = callback;
+    }
     onData() {}
     onResize() {}
     open() {
@@ -58,6 +63,7 @@ import {
   attachTerminal,
   disposeTerminal,
   queueTerminal,
+  useTerminalStatus,
 } from './terminal-runtime';
 import { usePreferences } from './ui-store';
 describe('live terminal theme switching', () => {
@@ -88,6 +94,16 @@ describe('live terminal theme switching', () => {
       expect(fake.start).toHaveBeenCalledTimes(1);
       expect(fake.close).not.toHaveBeenCalled();
       expect(terminal.reset).toHaveBeenCalledTimes(1);
+      terminal.buffer.active.type = 'alternate';
+      terminal.parsed();
+      expect(
+        useTerminalStatus.getState().sessions['theme-test'].alternateScreen,
+      ).toBe(true);
+      terminal.buffer.active.type = 'normal';
+      terminal.parsed();
+      expect(
+        useTerminalStatus.getState().sessions['theme-test'].alternateScreen,
+      ).toBe(false);
       detach();
       disposeTerminal('theme-test');
     } finally {

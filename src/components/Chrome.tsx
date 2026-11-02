@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   AlertCircle,
-  ChevronDown,
   Folder,
   Maximize2,
   Minus,
@@ -184,8 +183,6 @@ export function AppMenu({
             />
           </svg>
         </span>
-        <span>rovide</span>
-        <ChevronDown size={11} />
       </button>
       {open && (
         <>

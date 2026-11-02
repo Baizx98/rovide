@@ -20,6 +20,7 @@ export function dragNeighbor(
   source: string,
   layouts: Record<string, DockNode>,
 ) {
+  if (scopes.length < 2) return undefined;
   const index = scopes.indexOf(source);
   return [...scopes.slice(0, index).reverse(), ...scopes.slice(index + 1)].find(
     (id) => panels(layouts[id]).some((p) => p.startsWith('terminal:')),

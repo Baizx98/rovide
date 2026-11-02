@@ -56,10 +56,7 @@ export function DockLayout({
   if (tree.type === 'split')
     return (
       <div className={`dock-split ${tree.axis}`} ref={container}>
-        <div
-          className="dock-branch"
-          style={{ flexBasis: `${tree.ratio * 100}%` }}
-        >
+        <div className="dock-branch" style={{ flex: `${tree.ratio} 1 0px` }}>
           <DockLayout
             scope={scope}
             tree={tree.first}
@@ -117,7 +114,7 @@ export function DockLayout({
         />
         <div
           className="dock-branch"
-          style={{ flexBasis: `${(1 - tree.ratio) * 100}%` }}
+          style={{ flex: `${1 - tree.ratio} 1 0px` }}
         >
           <DockLayout
             scope={scope}
