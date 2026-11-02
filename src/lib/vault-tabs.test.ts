@@ -10,7 +10,12 @@ vi.hoisted(() => {
     },
   });
 });
-import { useVaultTabs, panels, migrateVaultTree } from './vault-tabs';
+import {
+  useVaultTabs,
+  panels,
+  migrateVaultTree,
+  dragNeighbor,
+} from './vault-tabs';
 import { useDockStore } from './dock-store';
 import { group, groups, movePanel, validDock } from './dock';
 beforeEach(() => {
@@ -64,4 +69,34 @@ describe('Vault top level tabs', () => {
     expect(useVaultTabs.getState().scopes).toEqual([a]);
     expect(useVaultTabs.getState().active).toBe(a);
   });
+});
+
+it('reveals previous terminal when dragging last tab, and next when dragging first', () => {
+  const t = useVaultTabs.getState();
+  const a = t.open('terminal:a'),
+    b = t.open('terminal:b'),
+    c = t.open('terminal:c');
+  const { scopes } = useVaultTabs.getState(),
+    { layouts } = useDockStore.getState();
+  expect(dragNeighbor(scopes, c, layouts)).toBe(b);
+  expect(dragNeighbor(scopes, a, layouts)).toBe(b);
+  expect(dragNeighbor(scopes, b, layouts)).toBe(a);
+  const target = dragNeighbor(scopes, c, layouts)!;
+  t.merge(c, 'terminal:c', target, groups(layouts[target])[0].id, 'right');
+  expect(groups(useDockStore.getState().layouts[target])).toHaveLength(2);
+  expect(useVaultTabs.getState().active).toBe(target);
+});
+it('does not choose a New picker as a terminal split target', () => {
+  const t = useVaultTabs.getState();
+  const a = t.open('terminal:a');
+  t.open('picker:new');
+  const c = t.open('terminal:c');
+  expect(
+    dragNeighbor(
+      useVaultTabs.getState().scopes,
+      c,
+      useDockStore.getState().layouts,
+    ),
+  ).toBe(a);
+  expect(dragNeighbor([a], a, useDockStore.getState().layouts)).toBeUndefined();
 });

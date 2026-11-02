@@ -15,6 +15,16 @@ export const panels = (tree?: DockNode) =>
         .flatMap((g) => g.tabs)
         .filter((p) => p.startsWith('terminal:') || p.startsWith('picker:'))
     : [];
+export function dragNeighbor(
+  scopes: string[],
+  source: string,
+  layouts: Record<string, DockNode>,
+) {
+  const index = scopes.indexOf(source);
+  return [...scopes.slice(0, index).reverse(), ...scopes.slice(index + 1)].find(
+    (id) => panels(layouts[id]).some((p) => p.startsWith('terminal:')),
+  );
+}
 export function migrateVaultTree(tree: DockNode): DockNode[] {
   if (tree.type === 'group') return panels(tree).map((p) => group([p]));
   let split: DockNode | null = tree;

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
+  FolderOpen,
   Braces,
   FileClock,
   KeyRound,
@@ -10,7 +12,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { useVaultTabs, panels } from '../lib/vault-tabs';
+import { useVaultTabs, panels, dragNeighbor } from '../lib/vault-tabs';
 import { dockEdge, useDockDrag } from '../lib/dock-drag';
 import { useOperations } from '../lib/operations';
 import { HostManager } from './HostManager';
@@ -60,6 +62,7 @@ export function Vault({
   const [sftpHost, setSftpHost] = useState<string>();
   const [follow, setFollow] = useState(true);
   const [focusRevision, setFocusRevision] = useState(0);
+  const [sftpOpen, setSftpOpen] = useState(true);
   const [tools, setTools] = useState(false);
   const [menu, setMenu] = useState<{
     panel: string;
@@ -378,7 +381,6 @@ export function Vault({
           }}
         >
           <item.icon size={14} />
-          {item.label}
         </button>
       ))}
     </nav>
@@ -396,8 +398,9 @@ export function Vault({
             const ps = panels(dock.layouts[scope]);
             const title = ps[0]?.startsWith('picker:')
               ? 'New'
-              : describe(ps[0] ?? '').title +
-                (ps.length > 1 ? ` +${ps.length - 1}` : '');
+              : ps.length > 1
+                ? 'Workspace'
+                : describe(ps[0] ?? '').title;
             return (
               <div
                 className={`vault-global-tab ${workspace && SCOPE === scope ? 'active' : ''}`}
@@ -437,6 +440,23 @@ export function Vault({
                       !moved
                     )
                       return;
+                    if (!moved && ps.length === 1) {
+                      const neighbor = dragNeighbor(
+                        tabs.scopes,
+                        scope,
+                        useDockStore.getState().layouts,
+                      );
+                      if (neighbor)
+                        flushSync(() => {
+                          tabs.activate(neighbor);
+                          showWorkspace();
+                          focus(
+                            panels(
+                              useDockStore.getState().layouts[neighbor],
+                            )[0].replace(/^terminal:/, ''),
+                          );
+                        });
+                    }
                     moved = true;
                     const el = document
                       .elementFromPoint(ev.clientX, ev.clientY)
@@ -511,6 +531,16 @@ export function Vault({
           >
             <Plus size={16} />
           </button>
+          {workspace && !sftpOpen && (
+            <button
+              className="vault-sftp-reopen"
+              aria-label="打开 SFTP"
+              title="打开 SFTP"
+              onClick={() => setSftpOpen(true)}
+            >
+              <FolderOpen size={16} />
+            </button>
+          )}
         </div>
         <div className="vault-library-content" hidden={workspace}>
           {section === 'hosts' || section === 'keys' ? (
@@ -559,22 +589,28 @@ export function Vault({
                 />
               )}
             </div>
-            <ResizeHandle
-              value={preferences.sftpWidth}
-              onChange={(sftpWidth) => preferences.set({ sftpWidth })}
-              label="调整 SFTP 宽度"
-              min={220}
-              max={650}
-              reverse
-            />
+            {sftpOpen && (
+              <ResizeHandle
+                value={preferences.sftpWidth}
+                onChange={(sftpWidth) => preferences.set({ sftpWidth })}
+                label="调整 SFTP 宽度"
+                min={220}
+                max={650}
+                reverse
+              />
+            )}
             <div
               className="vault-sftp-wrap"
-              style={{ width: preferences.sftpWidth }}
+              style={{
+                width: preferences.sftpWidth,
+                display: sftpOpen ? 'flex' : 'none',
+              }}
             >
               <SftpExplorer
+                onClose={() => setSftpOpen(false)}
                 hosts={sftpHosts}
                 hostId={sftpHost}
-                visible={visible && workspace}
+                visible={visible && workspace && sftpOpen}
                 follow={follow}
                 focusRevision={focusRevision}
                 cwd={follow ? activeStatus?.cwd : undefined}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  X,
   ArrowUp,
   Download,
   File,
@@ -15,6 +16,7 @@ import { Modal } from './Modal';
 import { Button } from './ui/button';
 import { Select } from './ui/Select';
 export function SftpExplorer({
+  onClose,
   hosts,
   hostId,
   onHost,
@@ -25,6 +27,7 @@ export function SftpExplorer({
   terminalId,
   focusRevision = 0,
 }: {
+  onClose?: () => void;
   hosts: Host[];
   hostId?: string;
   onHost: (id: string) => void;
@@ -181,6 +184,16 @@ export function SftpExplorer({
         >
           <RefreshCw size={13} />
         </button>
+        {onClose && (
+          <button
+            className="icon-button"
+            aria-label="关闭 SFTP"
+            title="关闭 SFTP"
+            onClick={onClose}
+          >
+            <X size={14} />
+          </button>
+        )}
       </header>
       <Select
         label="SFTP 连接"

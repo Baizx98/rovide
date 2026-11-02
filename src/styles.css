@@ -4073,3 +4073,63 @@ select {
 .vault-page .terminal-context-menu {
   box-shadow: none;
 }
+
+/* Quiet rounded Vault tabs and transparent resize gutters. */
+.vault-global-tabs {
+  border-bottom: 0;
+  height: 44px;
+  gap: 3px;
+  padding: 4px 8px;
+}
+.vault-global-tabs .vault-navigation {
+  border: 0;
+  padding: 0;
+  margin-right: 8px;
+}
+.vault-global-tabs .vault-navigation button {
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  border-radius: 8px;
+}
+.vault-global-tab {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  min-width: 100px;
+}
+.vault-global-tab.active {
+  border-color: var(--terminal-border);
+  background: color-mix(in srgb, var(--terminal-fg) 4%, transparent);
+}
+.vault-global-add {
+  border-radius: 8px;
+}
+.vault-sftp-reopen {
+  margin-left: auto;
+  flex-shrink: 0;
+  border-radius: 8px;
+  padding: 8px;
+  color: var(--terminal-fg);
+}
+.vault-main {
+  position: relative;
+}
+.vault-session-body > .resize-handle,
+.vault-terminal-dock .resize-handle {
+  background: transparent;
+}
+.vault-session-body > .resize-handle:hover,
+.vault-terminal-dock .resize-handle:hover {
+  background: color-mix(in srgb, var(--terminal-fg) 12%, transparent);
+}
+.vault-sftp-wrap {
+  border-color: transparent;
+  background: var(--terminal-bg);
+}
+.vault-page .sftp-explorer > header,
+.vault-page .sftp-actions {
+  border-bottom: 0;
+}
+.rovide-app.vault .application-bar {
+  border-bottom-color: transparent;
+}
