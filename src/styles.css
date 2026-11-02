@@ -4306,3 +4306,120 @@ select {
   bottom: -1px;
   border: 1px solid var(--terminal-bg);
 }
+
+/* Stable card widths: a column count change must not stretch every card. */
+.host-grid:not(.host-list) {
+  grid-template-columns: repeat(auto-fill, min(300px, 100%));
+  justify-content: start;
+  align-content: start;
+}
+.rovide-app .page-switcher {
+  position: static;
+  left: auto;
+  transform: none;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+.vault-topbar-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0 10px;
+}
+.vault-topbar-slot[hidden] {
+  display: none;
+}
+.vault-topbar-slot .vault-global-tabs {
+  height: 36px;
+  padding: 2px;
+  gap: 5px;
+  align-items: center;
+}
+.vault-topbar-slot .vault-global-tab {
+  height: 30px;
+  background: color-mix(in srgb, var(--terminal-fg) 5%, var(--terminal-bg));
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.vault-topbar-slot .vault-global-tab.active {
+  background: color-mix(in srgb, var(--terminal-fg) 12%, var(--terminal-bg));
+  border-color: color-mix(in srgb, var(--terminal-fg) 16%, transparent);
+}
+.vault-menu-slot {
+  display: flex;
+  align-items: center;
+}
+.vault-menu-slot[hidden] {
+  display: none;
+}
+.rovide-app .page-switcher .anchored-trigger {
+  width: 24px;
+  height: 28px;
+  padding: 4px;
+}
+.rovide-app .window-controls {
+  border-left: 0;
+}
+.anchored-popover {
+  position: fixed;
+  z-index: 150;
+  width: 240px;
+  max-height: min(360px, 65vh);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid #e1e5eb;
+  border-radius: 10px;
+  background: #fafbfc;
+  color: #596579;
+  box-shadow: 0 6px 24px #29384a12;
+  font-size: 12px;
+}
+.vault-dropdown-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vault-dropdown-navigation button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  color: inherit;
+  text-align: left;
+}
+.vault-dropdown-navigation button:hover,
+.vault-dropdown-navigation button.selected {
+  background: #e9edf3;
+}
+.tag-filter-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 8px 10px;
+}
+.tag-filter-heading button {
+  color: #7789a8;
+}
+.tag-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 8px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.tag-filter-option:hover {
+  background: #edf0f5;
+}
+.tag-filter-option input {
+  accent-color: #8295ae;
+}
+.tag-filter-empty {
+  margin: 5px 8px 10px;
+  color: #8c96a3;
+  line-height: 1.7;
+}
+.host-toolbar-actions > .anchored-trigger {
+  flex-shrink: 0;
+}

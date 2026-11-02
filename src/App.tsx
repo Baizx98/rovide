@@ -45,6 +45,8 @@ function currentPage(): RootPage {
     : 'workbench';
 }
 export default function App() {
+  const [vaultTopbar, setVaultTopbar] = useState<HTMLDivElement | null>(null);
+  const [vaultMenu, setVaultMenu] = useState<HTMLSpanElement | null>(null);
   const preferences = usePreferences();
   const [settings, setSettings] = useState(false);
   const store = useAppStore();
@@ -266,7 +268,17 @@ export default function App() {
             <Server size={14} />
             <span>SSH Vault</span>
           </button>
+          <span
+            className="vault-menu-slot"
+            ref={setVaultMenu}
+            hidden={page !== 'vault'}
+          />
         </div>
+        <div
+          className="vault-topbar-slot"
+          ref={setVaultTopbar}
+          hidden={page !== 'vault'}
+        />
         <div className="application-actions">
           <button
             className="settings-button"
@@ -366,6 +378,8 @@ export default function App() {
           onTerminal={openTerminal}
         />
         <Vault
+          topbar={vaultTopbar}
+          menuAnchor={vaultMenu}
           visible={page === 'vault'}
           inventory={inventory}
           error={hostError}

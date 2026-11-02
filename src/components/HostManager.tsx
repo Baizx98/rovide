@@ -1,3 +1,5 @@
+import { AnchoredPopover } from './ui/AnchoredPopover';
+import { Tags } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
@@ -56,7 +58,7 @@ export function HostManager({
 }) {
   const [search, setSearch] = useState('');
   const preferences = usePreferences();
-  const [tag, setTag] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [group, setGroup] = useState('');
   const [editing, setEditing] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
@@ -73,7 +75,7 @@ export function HostManager({
   const filtered = hosts.filter(
     (h) =>
       (!group || (h.group || '未分组') === group) &&
-      (!tag || (h.tags ?? []).includes(tag)) &&
+      (!tags.length || tags.some((tag) => (h.tags ?? []).includes(tag))) &&
       `${h.name} ${h.target} ${h.group} ${(h.tags ?? []).join(' ')}`
         .toLowerCase()
         .includes(search.toLowerCase()),
@@ -113,17 +115,42 @@ export function HostManager({
         <div className="host-toolbar-actions">
           {section === 'hosts' && (
             <>
-              <Select
-                label="按标签筛选"
-                value={tag}
-                onChange={setTag}
-                options={[
-                  { value: '', label: '全部标签' },
-                  ...[...new Set(hosts.flatMap((h) => h.tags ?? []))].map(
-                    (t) => ({ value: t, label: t }),
-                  ),
-                ]}
-              />
+              <AnchoredPopover
+                label="筛选标签"
+                icon={<Tags size={16} />}
+                active={tags.length > 0}
+              >
+                <div className="tag-filter-heading">
+                  <strong>标签</strong>
+                  {tags.length > 0 && (
+                    <button onClick={() => setTags([])}>清除</button>
+                  )}
+                </div>
+                {![...new Set(hosts.flatMap((h) => h.tags ?? []))].length ? (
+                  <p className="tag-filter-empty">
+                    暂无标签，可在主机编辑面板中添加。
+                  </p>
+                ) : (
+                  [...new Set(hosts.flatMap((h) => h.tags ?? []))].map(
+                    (tag) => (
+                      <label className="tag-filter-option" key={tag}>
+                        <input
+                          type="checkbox"
+                          checked={tags.includes(tag)}
+                          onChange={(e) =>
+                            setTags((current) =>
+                              e.target.checked
+                                ? [...current, tag]
+                                : current.filter((t) => t !== tag),
+                            )
+                          }
+                        />
+                        <span>{tag}</span>
+                      </label>
+                    ),
+                  )
+                )}
+              </AnchoredPopover>
               <div className="view-switch">
                 <button
                   aria-label="网格展示"
