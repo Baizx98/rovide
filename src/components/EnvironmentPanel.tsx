@@ -1,3 +1,4 @@
+import { terminalIds } from '../lib/terminal-surface';
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -60,7 +61,12 @@ export function EnvironmentPanel({
       }
     >
   >({});
-  const statuses = useTerminalStatus((s) => s.sessions);
+  const rawStatuses = useTerminalStatus((s) => s.sessions);
+  const layouts = useAppStore((s) => s.layouts);
+  const allowed = terminalIds(layouts, 'workbench');
+  const statuses = Object.fromEntries(
+    Object.entries(rawStatuses).filter(([id]) => allowed.has(id)),
+  );
   const workspaces = useAppStore((s) => s.workspaces);
   const inFlight = useRef(new Set<string>());
   const connectedHosts = [

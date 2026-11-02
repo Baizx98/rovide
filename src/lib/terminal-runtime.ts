@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { latestResize } from './terminal-resize';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { create } from 'zustand';
@@ -45,6 +46,7 @@ function update(id: string, status: RuntimeStatus) {
   }));
 }
 interface Entry {
+  resize: ReturnType<typeof latestResize>;
   terminal: Terminal;
   fit: FitAddon;
   request?: TerminalRequest;
@@ -84,6 +86,9 @@ function entryFor(id: string): Entry {
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   entry = {
+    resize: latestResize((session, cols, rows) =>
+      backend.resize(session, cols, rows),
+    ),
     terminal,
     fit,
     starting: false,
@@ -137,8 +142,7 @@ function entryFor(id: string): Entry {
   });
   terminal.onResize(({ cols, rows }) => {
     const e = entries.get(id);
-    if (e?.sessionId && !e.closed)
-      void backend.resize(e.sessionId, cols, rows).catch(() => {});
+    if (e?.sessionId && !e.closed) e.resize(e.sessionId, cols, rows);
   });
   return entry;
 }
@@ -235,9 +239,7 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
       void backend.ack(sessionId, entry.pendingAck);
       entry.pendingAck = 0;
     }
-    await backend
-      .resize(sessionId, entry.terminal.cols, entry.terminal.rows)
-      .catch(() => {});
+    entry.resize(sessionId, entry.terminal.cols, entry.terminal.rows);
     entry.terminal.focus();
   } catch (error) {
     if (entries.get(id) !== entry || entry.generation !== generation) return;
@@ -268,12 +270,19 @@ export function attachTerminal(id: string, container: HTMLElement) {
       }
     }
   };
-  const observer = new ResizeObserver(resize);
+  let pendingFit: ReturnType<typeof setTimeout> | undefined;
+  const observer = new ResizeObserver(() => {
+    clearTimeout(pendingFit);
+    pendingFit = setTimeout(resize, 60);
+  });
   observer.observe(container);
   resize();
   const request = queued.get(id);
   if (request) void start(id, entry, request);
-  return () => observer.disconnect();
+  return () => {
+    clearTimeout(pendingFit);
+    observer.disconnect();
+  };
 }
 export function disconnectTerminal(id: string) {
   const entry = entries.get(id);

@@ -126,7 +126,13 @@ export function Workbench({
       let tab: WorkTab | undefined,
         owner = scope;
       for (const [key, l] of Object.entries(store.layouts)) {
-        const found = l.tabs.find((t) => t.id === id && t.kind === 'terminal');
+        const found = l.tabs.find(
+          (t) =>
+            t.id === id &&
+            t.kind === 'terminal' &&
+            t.surface !== 'vault' &&
+            key !== '__vault_sessions',
+        );
         if (found) {
           tab = found;
           owner = key;

@@ -10,6 +10,7 @@ import {
 
 export type TabKind = 'agent' | 'terminal' | 'files' | 'monitor';
 export interface WorkTab {
+  surface?: 'vault' | 'workbench';
   environmentKind?: 'ssh' | 'local' | 'wsl';
   distribution?: string;
   id: string;

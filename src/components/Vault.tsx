@@ -1,6 +1,7 @@
+import { terminalSurface } from '../lib/terminal-surface';
 import { createPortal } from 'react-dom';
 import { AnchoredPopover } from './ui/AnchoredPopover';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { HostIcon, HostSummary } from './HostIdentity';
 import { flushSync } from 'react-dom';
 import {
@@ -49,6 +50,7 @@ import {
 const LEGACY_SCOPE = '__vault_terminals';
 type Section = 'hosts' | 'terminal' | 'keys' | 'snippets' | 'logs';
 export function Vault({
+  onReveal,
   topbar,
   menuAnchor,
   visible,
@@ -57,6 +59,7 @@ export function Vault({
   refresh,
   onLaunch,
 }: {
+  onReveal?: () => void;
   topbar?: HTMLElement | null;
   menuAnchor?: HTMLElement | null;
   visible: boolean;
@@ -65,6 +68,9 @@ export function Vault({
   refresh: () => Promise<void>;
   onLaunch: (request: TerminalRequest, title: string, host?: Host) => string;
 }) {
+  const revealTerminal = useRef(false);
+  const visibleNow = useRef(visible);
+  visibleNow.current = visible;
   const [section, setSection] = useState<Section>('hosts');
   const [active, setActive] = useState<string | null>(null);
   const [sftpHost, setSftpHost] = useState<string>();
@@ -88,7 +94,11 @@ export function Vault({
   const statuses = useTerminalStatus((s) => s.sessions);
   const usage = useVaultData((s) => s.hostUsage);
   const all = Object.entries(store.layouts).flatMap(([owner, l]) =>
-    l.tabs.filter((t) => t.kind === 'terminal').map((tab) => ({ owner, tab })),
+    l.tabs
+      .filter(
+        (t) => t.kind === 'terminal' && terminalSurface(owner, t) === 'vault',
+      )
+      .map((tab) => ({ owner, tab })),
   );
   useEffect(() => {
     tabs.initialize(useDockStore.getState().layouts[LEGACY_SCOPE]);
@@ -96,6 +106,10 @@ export function Vault({
   }, []);
   useEffect(() => {
     if (visible) {
+      if (revealTerminal.current) {
+        revealTerminal.current = false;
+        return;
+      }
       setSection('hosts');
       useOperations.setState({ vaultActive: false });
     }
@@ -111,7 +125,10 @@ export function Vault({
     setFocusRevision((v) => v + 1);
     const item = Object.entries(useAppStore.getState().layouts)
       .flatMap(([owner, l]) => l.tabs.map((tab) => ({ owner, tab })))
-      .find(({ tab }) => tab.id === id);
+      .find(
+        ({ owner, tab }) =>
+          tab.id === id && terminalSurface(owner, tab) === 'vault',
+      );
     setActive(id.startsWith('picker:') ? null : id);
     if (follow) setSftpHost(item?.tab.hostId);
     useOperations.setState({
@@ -120,10 +137,22 @@ export function Vault({
     });
   };
   const showWorkspace = () => {
+    if (!visibleNow.current) {
+      revealTerminal.current = true;
+      onReveal?.();
+    }
     setSection('terminal');
     useOperations.setState({ vaultActive: true });
   };
   const select = (id: string) => {
+    if (
+      !Object.entries(useAppStore.getState().layouts).some(([owner, l]) =>
+        l.tabs.some(
+          (t) => t.id === id && terminalSurface(owner, t) === 'vault',
+        ),
+      )
+    )
+      return;
     const panel = 'terminal:' + id;
     const scope = useVaultTabs
       .getState()
@@ -379,6 +408,8 @@ export function Vault({
               if (!active && tree)
                 focus(groups(tree)[0].active.replace(/^terminal:/, ''));
             } else {
+              if (!visibleNow.current) revealTerminal.current = true;
+              onReveal?.();
               setSection(item.id as Section);
               useOperations.setState({ vaultActive: false });
             }
@@ -397,8 +428,7 @@ export function Vault({
       style={{ display: visible ? 'flex' : 'none' }}
     >
       <main className="vault-main">
-        {visible &&
-          menuAnchor &&
+        {menuAnchor &&
           createPortal(
             <AnchoredPopover
               label="SSH Vault 页面"
@@ -408,8 +438,7 @@ export function Vault({
             </AnchoredPopover>,
             menuAnchor,
           )}
-        {visible &&
-          topbar &&
+        {topbar &&
           createPortal(
             <div
               className="vault-global-tabs"
@@ -438,7 +467,7 @@ export function Vault({
                 });
                 return (
                   <div
-                    className={`vault-global-tab ${workspace && SCOPE === scope ? 'active' : ''}`}
+                    className={`vault-global-tab ${visible && workspace && SCOPE === scope ? 'active' : ''}`}
                     key={scope}
                     role="tab"
                     tabIndex={0}

@@ -62,6 +62,7 @@ vi.mock('@xterm/addon-fit', () => ({
 import {
   attachTerminal,
   disposeTerminal,
+  disconnectTerminal,
   queueTerminal,
   useTerminalStatus,
 } from './terminal-runtime';
@@ -110,4 +111,44 @@ describe('live terminal theme switching', () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+it('disconnects an Agent PTY without changing a Vault PTY connected to the same host', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    fake.start
+      .mockResolvedValueOnce('agent-pty')
+      .mockResolvedValueOnce('vault-pty');
+    fake.close.mockClear();
+    queueTerminal('independent-agent', { type: 'ssh', hostId: 'same-host' });
+    queueTerminal('independent-vault', { type: 'ssh', hostId: 'same-host' });
+    const container = () =>
+      ({
+        clientWidth: 800,
+        clientHeight: 500,
+        appendChild: vi.fn(),
+      }) as unknown as HTMLElement;
+    const a = attachTerminal('independent-agent', container()),
+      v = attachTerminal('independent-vault', container());
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    const before = useTerminalStatus.getState().sessions['independent-vault'];
+    disconnectTerminal('independent-agent');
+    expect(fake.close).toHaveBeenCalledWith('agent-pty');
+    expect(fake.close).not.toHaveBeenCalledWith('vault-pty');
+    expect(useTerminalStatus.getState().sessions['independent-vault']).toEqual(
+      before,
+    );
+    a();
+    v();
+    disposeTerminal('independent-agent');
+    disposeTerminal('independent-vault');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

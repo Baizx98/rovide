@@ -1,3 +1,7 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { VAULT_TERMINALS, terminalSurface } from './lib/terminal-surface';
+import { panels } from './lib/vault-tabs';
+import { removePanel } from './lib/dock';
 import {
   AppMenu,
   WindowControls,
@@ -6,17 +10,7 @@ import {
 } from './components/Chrome';
 import { usePreferences } from './lib/ui-store';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Columns2,
-  Folder,
-  MessageSquare,
-  PanelBottom,
-  PanelLeft,
-  PanelRight,
-  RotateCcw,
-  Server,
-  Settings2,
-} from 'lucide-react';
+import { Folder, MessageSquare, Server, Settings2 } from 'lucide-react';
 import { Workbench } from './components/Workbench';
 import { Vault } from './components/Vault';
 import {
@@ -33,7 +27,7 @@ import {
 } from './lib/backend';
 import { GLOBAL, useAppStore } from './lib/store';
 import { useDockStore } from './lib/dock-store';
-import { groups, panelGroup } from './lib/dock';
+import { groups } from './lib/dock';
 import { queueTerminal } from './lib/terminal-runtime';
 import type { Workspace } from './lib/workspace';
 import '@xterm/xterm/css/xterm.css';
@@ -55,14 +49,69 @@ export default function App() {
   const project = store.workspaces.find((p) => p.id === scope);
   const tree = dock.layouts[scope];
   const [page, setPage] = useState<RootPage>(currentPage);
-  const [sidebar, setSidebar] = useState(true);
+  const sidebar = true;
   const [inventory, setInventory] = useState<HostInventory>();
   const [environments, setEnvironments] = useState<EnvironmentInventory>();
   const [hostError, setHostError] = useState('');
   const [projectDialog, setProjectDialog] = useState<ProjectDialogData | null>(
     null,
   );
-  const [layoutMenu, setLayoutMenu] = useState(false);
+  useEffect(() => {
+    const ids = new Set(
+      Object.entries(useDockStore.getState().layouts)
+        .filter(
+          ([key]) =>
+            key.startsWith('vault-tab:') || key === '__vault_terminals',
+        )
+        .flatMap(([, tree]) => panels(tree))
+        .map((p) => p.replace(/^terminal:/, '')),
+    );
+    useAppStore.setState((s) => ({
+      layouts: Object.fromEntries(
+        Object.entries(s.layouts).map(([owner, l]) => [
+          owner,
+          {
+            ...l,
+            tabs: l.tabs.map((t) =>
+              ids.has(t.id) ? { ...t, surface: 'vault' as const } : t,
+            ),
+          },
+        ]),
+      ),
+    }));
+    useDockStore.setState((s) => ({
+      layouts: Object.fromEntries(
+        Object.entries(s.layouts)
+          .map(([key, tree]) => {
+            if (key.startsWith('vault-tab:') || key === '__vault_terminals')
+              return [key, tree];
+            let next: typeof tree | null = tree;
+            for (const id of ids)
+              if (next) next = removePanel(next, 'terminal:' + id);
+            return [key, next];
+          })
+          .filter((entry) => entry[1]),
+      ),
+    }));
+    if (!desktop) return;
+    const drag = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (
+        e.button !== 0 ||
+        !target.closest('.application-bar') ||
+        target.closest(
+          'button,input,select,textarea,[role="tab"],.vault-global-tab',
+        )
+      )
+        return;
+      e.preventDefault();
+      void getCurrentWindow()
+        .startDragging()
+        .catch(() => {});
+    };
+    document.addEventListener('mousedown', drag);
+    return () => document.removeEventListener('mousedown', drag);
+  }, []);
   const refresh = useCallback(async () => {
     if (!desktop) return;
     setHostError('');
@@ -86,7 +135,6 @@ export default function App() {
   const navigate = (next: RootPage) => {
     setPage(next);
     location.hash = next;
-    setLayoutMenu(false);
   };
   useEffect(() => {
     const update = () => setPage(currentPage());
@@ -107,6 +155,25 @@ export default function App() {
     store.selectWorkspace(id);
     dock.ensure(id);
   };
+  useEffect(() => {
+    const select = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const found = Object.entries(useAppStore.getState().layouts).find(
+        ([owner, l]) =>
+          l.tabs.some(
+            (t) => t.id === id && terminalSurface(owner, t) === 'workbench',
+          ),
+      );
+      if (!found) return;
+      const owner = found[0];
+      if (owner !== GLOBAL) selectProject(owner);
+      dock.open(owner, 'terminal:' + id, 'bottom');
+      navigate('workbench');
+    };
+    window.addEventListener('rovide:workbench-terminal-select', select);
+    return () =>
+      window.removeEventListener('rovide:workbench-terminal-select', select);
+  });
   const addProject = (kind: 'ssh' | 'local' | 'wsl', distribution?: string) =>
     setProjectDialog({ kind, distribution });
   const launchVault = (
@@ -114,7 +181,8 @@ export default function App() {
     title: string,
     host?: Host,
   ) => {
-    const id = store.openTab(GLOBAL, 'terminal', {
+    const id = store.openTab(VAULT_TERMINALS, 'terminal', {
+      surface: 'vault',
       title,
       hostId: host?.id,
       environmentKind:
@@ -178,11 +246,6 @@ export default function App() {
     queueTerminal(id, { type: 'ssh', hostId: host.id, directory });
     dock.open(scope, `terminal:${id}`, 'bottom');
   };
-  const toggleFiles = () => {
-    if (!tree) return;
-    if (panelGroup(tree, 'files')) dock.close(scope, 'files');
-    else dock.open(scope, 'files', 'right');
-  };
   const hasTerminal =
     tree &&
     groups(tree).some((g) =>
@@ -201,7 +264,10 @@ export default function App() {
       return;
     }
     const last = store.layouts[scope]?.tabs
-      .filter((t) => t.kind === 'terminal')
+      .filter(
+        (t) =>
+          t.kind === 'terminal' && terminalSurface(scope, t) === 'workbench',
+      )
       .at(-1);
     if (last) dock.open(scope, `terminal:${last.id}`, 'bottom');
     else openTerminal();
@@ -229,7 +295,7 @@ export default function App() {
         if (page === 'vault') e.preventDefault();
       }}
     >
-      <header className="application-bar" data-tauri-drag-region>
+      <header className="application-bar">
         <AppMenu
           onProject={() => addProject('local')}
           onTerminal={() => {
@@ -268,17 +334,9 @@ export default function App() {
             <Server size={14} />
             <span>SSH Vault</span>
           </button>
-          <span
-            className="vault-menu-slot"
-            ref={setVaultMenu}
-            hidden={page !== 'vault'}
-          />
+          <span className="vault-menu-slot" ref={setVaultMenu} />
         </div>
-        <div
-          className="vault-topbar-slot"
-          ref={setVaultTopbar}
-          hidden={page !== 'vault'}
-        />
+        <div className="vault-topbar-slot" ref={setVaultTopbar} />
         <div className="application-actions">
           <button
             className="settings-button"
@@ -286,82 +344,7 @@ export default function App() {
             onClick={() => setSettings(true)}
           >
             <Settings2 size={15} />
-            <span>设置</span>
           </button>
-          {page === 'workbench' && (
-            <>
-              <button
-                className={`icon-button ${sidebar ? 'enabled' : ''}`}
-                aria-label="切换项目侧栏"
-                title="项目与会话"
-                onClick={() => setSidebar(!sidebar)}
-              >
-                <PanelLeft size={16} />
-              </button>
-              <button
-                className={`icon-button ${hasTerminal ? 'enabled' : ''}`}
-                aria-label="切换底部终端"
-                title="底部终端"
-                onClick={toggleTerminal}
-              >
-                <PanelBottom size={16} />
-              </button>
-              <button
-                className={`icon-button ${tree && panelGroup(tree, 'files') ? 'enabled' : ''}`}
-                aria-label="切换文件管理器"
-                title="文件管理器"
-                onClick={toggleFiles}
-              >
-                <PanelRight size={16} />
-              </button>
-              <div className="layout-control">
-                <button
-                  className="icon-button"
-                  title="布局"
-                  aria-label="布局选项"
-                  aria-expanded={layoutMenu}
-                  onClick={() => setLayoutMenu(!layoutMenu)}
-                >
-                  <Columns2 size={15} />
-                </button>
-                {layoutMenu && (
-                  <>
-                    <button
-                      className="menu-dismiss"
-                      aria-label="关闭布局菜单"
-                      onClick={() => setLayoutMenu(false)}
-                    />
-                    <div className="layout-menu">
-                      <button
-                        onClick={() => {
-                          dock.reset(scope);
-                          setSidebar(true);
-                          setLayoutMenu(false);
-                        }}
-                      >
-                        <RotateCcw size={13} />
-                        恢复默认布局
-                      </button>
-                      <button
-                        onClick={() => {
-                          const wide = !preferences.terminalWide;
-                          preferences.set({ terminalWide: wide });
-                          dock.terminalSpan(scope, wide);
-                          setLayoutMenu(false);
-                        }}
-                      >
-                        <PanelBottom size={13} />
-                        {preferences.terminalWide
-                          ? '终端收窄至聊天区'
-                          : '终端扩展至聊天 + 文件区'}
-                      </button>
-                      <span>拖动分隔线调整尺寸</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </>
-          )}
         </div>
         <WindowControls />
       </header>
@@ -378,6 +361,7 @@ export default function App() {
           onTerminal={openTerminal}
         />
         <Vault
+          onReveal={() => navigate('vault')}
           topbar={vaultTopbar}
           menuAnchor={vaultMenu}
           visible={page === 'vault'}

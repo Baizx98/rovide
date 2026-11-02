@@ -1,3 +1,4 @@
+import { terminalIds } from '../lib/terminal-surface';
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
@@ -330,9 +331,16 @@ export function StatusBar({
   onTerminalSpan: (wide: boolean) => void;
 }) {
   const store = useAppStore(),
-    statuses = useTerminalStatus((s) => s.sessions),
+    allStatuses = useTerminalStatus((s) => s.sessions),
     prefs = usePreferences(),
     operations = useOperations();
+  const allowed = terminalIds(
+    store.layouts,
+    page === 'vault' ? 'vault' : 'workbench',
+  );
+  const statuses = Object.fromEntries(
+    Object.entries(allStatuses).filter(([id]) => allowed.has(id)),
+  );
   const project = store.workspaces.find((p) => p.id === store.activeId),
     live = Object.values(statuses).filter((s) =>
       ['connected', 'running', 'connecting'].includes(s.status),
@@ -342,7 +350,10 @@ export function StatusBar({
       .filter((s) => s.operation === 'ssh' && s.status === 'connected')
       .map((s) => s.hostId),
   ).size;
-  const host = inventory?.hosts.find((h) => h.id === operations.vaultHostId);
+  const host = inventory?.hosts.find(
+    (h) =>
+      h.id === (page === 'vault' ? operations.vaultHostId : project?.hostId),
+  );
   const errors = Object.values(statuses).filter((s) => s.status === 'error'),
     [details, setDetails] = useState(false);
   const [panel, setPanel] = useState<
@@ -355,10 +366,11 @@ export function StatusBar({
   }, []);
   const terminals = Object.values(store.layouts)
     .flatMap((l) => l.tabs)
-    .filter((t) => t.kind === 'terminal' && !!t.hostId);
-  const active = operations.vaultTerminalId
-    ? statuses[operations.vaultTerminalId]
-    : undefined;
+    .filter((t) => t.kind === 'terminal' && allowed.has(t.id));
+  const active =
+    page === 'vault' && operations.vaultTerminalId
+      ? statuses[operations.vaultTerminalId]
+      : undefined;
   const elapsed =
     active?.startedAt &&
     ['connected', 'connecting', 'running'].includes(active.status)
@@ -466,7 +478,9 @@ export function StatusBar({
         onClose={() => setPanel(null)}
       >
         {panel === 'monitor' && (
-          <MonitorPopover hostId={operations.vaultHostId} />
+          <MonitorPopover
+            hostId={page === 'vault' ? operations.vaultHostId : project?.hostId}
+          />
         )}
         {panel === 'sessions' && (
           <div className="status-session-list">
@@ -477,9 +491,14 @@ export function StatusBar({
                 }
                 key={t.id}
                 onClick={() => {
-                  location.hash = 'vault';
+                  if (page === 'vault') location.hash = 'vault';
                   window.dispatchEvent(
-                    new CustomEvent('rovide:terminal-select', { detail: t.id }),
+                    new CustomEvent(
+                      page === 'vault'
+                        ? 'rovide:terminal-select'
+                        : 'rovide:workbench-terminal-select',
+                      { detail: t.id },
+                    ),
                   );
                   setPanel(null);
                 }}
