@@ -1,3 +1,4 @@
+import { disposeTerminal } from '../lib/terminal-runtime';
 import { usePreferences } from '../lib/ui-store';
 import { ResizeHandle } from './ResizeHandle';
 import { useEffect, useState } from 'react';
@@ -147,6 +148,11 @@ export function Workbench({
           tab ? (
             <TerminalView
               tab={tab}
+              onClose={() => {
+                disposeTerminal(id);
+                store.closeTab(owner, id);
+                dock.close(scope, 'terminal:' + id);
+              }}
               host={host}
               visible={active}
               onBind={(hostId) => store.updateTab(owner, id, { hostId })}

@@ -44,7 +44,7 @@ export const useVaultTabs = create<{
   initialized: boolean;
   open: (panel: string) => string;
   activate: (scope: string) => void;
-  prune: () => void;
+  prune: (validTerminalIds?: Set<string>) => void;
   restore: (scope: string, panel: string) => void;
   merge: (
     source: string,
@@ -68,7 +68,31 @@ export const useVaultTabs = create<{
         return scope;
       },
       activate: (active) => set({ active }),
-      prune: () =>
+      prune: (validTerminalIds) => {
+        if (validTerminalIds)
+          useDockStore.setState((s) => {
+            const layouts = { ...s.layouts };
+            let changed = false;
+            for (const scope of get().scopes) {
+              let tree = layouts[scope];
+              if (!tree) continue;
+              for (const panel of panels(tree))
+                if (
+                  panel.startsWith('terminal:') &&
+                  !validTerminalIds.has(panel.slice(9))
+                ) {
+                  const next = removePanel(tree, panel);
+                  changed = true;
+                  if (next) tree = next;
+                  else {
+                    delete layouts[scope];
+                    break;
+                  }
+                }
+              if (layouts[scope]) layouts[scope] = tree;
+            }
+            return changed ? { layouts } : s;
+          });
         set((s) => {
           const scopes = s.scopes.filter(
             (id) => panels(useDockStore.getState().layouts[id]).length,
@@ -77,7 +101,8 @@ export const useVaultTabs = create<{
             scopes,
             active: scopes.includes(s.active ?? '') ? s.active : scopes.at(-1),
           };
-        }),
+        });
+      },
       restore: (scope, panel) => {
         const tree = useDockStore.getState().layouts[scope];
         if (!tree || panels(tree).length < 2) return;

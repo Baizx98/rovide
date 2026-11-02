@@ -95,6 +95,8 @@ export function DockLayout({
           }}
           onPointerDown={(e) => {
             e.preventDefault();
+            const handle = e.currentTarget;
+            handle.dataset.resizing = 'true';
             const rect = container.current!.getBoundingClientRect();
             const move = (event: PointerEvent) =>
               dock.resize(
@@ -105,11 +107,16 @@ export function DockLayout({
                   : (event.clientY - rect.top) / rect.height,
               );
             const up = () => {
+              delete handle.dataset.resizing;
               window.removeEventListener('pointermove', move);
               window.removeEventListener('pointerup', up);
+              window.removeEventListener('pointercancel', up);
+              window.removeEventListener('blur', up);
             };
             window.addEventListener('pointermove', move);
             window.addEventListener('pointerup', up, { once: true });
+            window.addEventListener('pointercancel', up, { once: true });
+            window.addEventListener('blur', up, { once: true });
           }}
         />
         <div

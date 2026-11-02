@@ -63,6 +63,7 @@ import {
   attachTerminal,
   disposeTerminal,
   disconnectTerminal,
+  restoreTerminal,
   queueTerminal,
   useTerminalStatus,
 } from './terminal-runtime';
@@ -148,6 +149,43 @@ it('disconnects an Agent PTY without changing a Vault PTY connected to the same 
     v();
     disposeTerminal('independent-agent');
     disposeTerminal('independent-vault');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('restores saved tabs disconnected and reconnects without resetting an existing buffer', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const initialStarts = fake.start.mock.calls.length;
+    restoreTerminal('restored', 'ssh');
+    expect(useTerminalStatus.getState().sessions.restored.status).toBe(
+      'closed',
+    );
+    expect(fake.start).toHaveBeenCalledTimes(initialStarts);
+    const terminal = fake.terminals.at(-1);
+    const detach = attachTerminal('restored', {
+      clientWidth: 800,
+      clientHeight: 500,
+      appendChild: vi.fn(),
+    } as unknown as HTMLElement);
+    queueTerminal('restored', { type: 'ssh', hostId: 'host' });
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(terminal.reset).toHaveBeenCalledTimes(1);
+    disconnectTerminal('restored');
+    expect(terminal.reset).toHaveBeenCalledTimes(1);
+    queueTerminal('restored', { type: 'ssh', hostId: 'host' });
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(terminal.reset).toHaveBeenCalledTimes(1);
+    expect(fake.start).toHaveBeenCalledTimes(initialStarts + 2);
+    detach();
+    disposeTerminal('restored');
   } finally {
     vi.unstubAllGlobals();
   }

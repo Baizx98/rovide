@@ -47,6 +47,7 @@ export function ResizeHandle({
         e.currentTarget.setPointerCapture(e.pointerId);
         const start = axis === 'vertical' ? e.clientX : e.clientY;
         const handle = e.currentTarget;
+        handle.dataset.resizing = 'true';
         const sibling = reverse
           ? handle.nextElementSibling
           : handle.previousElementSibling;
@@ -67,6 +68,7 @@ export function ResizeHandle({
             ),
           );
         const end = () => {
+          delete handle.dataset.resizing;
           handle.removeEventListener('pointermove', move);
           handle.removeEventListener('pointerup', end);
           handle.removeEventListener('lostpointercapture', end);

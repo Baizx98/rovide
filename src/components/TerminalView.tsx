@@ -5,6 +5,7 @@ import {
   attachTerminal,
   disconnectTerminal,
   hasTerminal,
+  restoreTerminal,
   queueTerminal,
   useTerminalStatus,
 } from '../lib/terminal-runtime';
@@ -119,12 +120,56 @@ export function TerminalView(
   const { tab, host, visible, embeddedHeader } = props;
   const { status, initialized, running, connect } = useTerminalControls(props);
   const ref = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const ended =
+    !initialized || status?.status === 'closed' || status?.status === 'error';
+  useEffect(() => {
+    if (visible && desktop && !hasTerminal(tab.id))
+      restoreTerminal(
+        tab.id,
+        tab.environmentKind === 'local'
+          ? 'local'
+          : tab.environmentKind === 'wsl'
+            ? 'wsl'
+            : 'ssh',
+      );
+  }, [visible, tab.id, tab.environmentKind]);
+  useEffect(() => {
+    if (visible && ended) root.current?.focus({ preventScroll: true });
+  }, [visible, ended]);
   useEffect(() => {
     if (initialized && visible && ref.current)
       return attachTerminal(tab.id, ref.current);
   }, [tab.id, initialized, visible]);
   return (
-    <div className="terminal-view">
+    <div
+      className="terminal-view"
+      ref={root}
+      tabIndex={-1}
+      onPointerDown={() => {
+        if (ended) root.current?.focus({ preventScroll: true });
+      }}
+      onKeyDownCapture={(e) => {
+        if (
+          !visible ||
+          !ended ||
+          e.nativeEvent.isComposing ||
+          e.ctrlKey ||
+          e.altKey ||
+          e.metaKey
+        )
+          return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat && desktop) connect();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          props.onClose?.();
+        }
+      }}
+    >
       {!embeddedHeader && (
         <div className="terminal-tools">
           <span>{tab.directory ?? host?.target ?? ''}</span>
@@ -165,40 +210,22 @@ export function TerminalView(
         style={{ display: initialized ? 'block' : 'none' }}
         aria-label={`${tab.title} 交互终端`}
       />
-      {!initialized && (
-        <div className="terminal-empty">
-          {host ||
-          tab.environmentKind === 'local' ||
-          tab.environmentKind === 'wsl' ? (
-            <Button variant="outline" disabled={!desktop} onClick={connect}>
-              {host
-                ? `连接 ${host.name}`
-                : tab.environmentKind === 'wsl'
-                  ? `打开 ${tab.distribution}`
-                  : '打开本地终端'}
-            </Button>
-          ) : (
-            <span>尚未关联 SSH 主机</span>
-          )}
-        </div>
-      )}
-      {embeddedHeader &&
-      (status?.status === 'closed' || status?.status === 'error') ? (
+      {ended ? (
         <div className="terminal-end-notice" role="status">
-          <strong>
-            {status.status === 'error' ? '连接失败' : '连接已断开'}
-          </strong>
-          <p>{status.message ?? 'SSH 会话已经结束。'}</p>
+          <span title={status?.message}>
+            {status?.status === 'error' ? '连接失败' : '已断连'}
+            {status?.message ? ' · ' + status.message : ''}
+          </span>
           <div>
             <Button
               variant="outline"
               disabled={!desktop || !visible}
               onClick={connect}
             >
-              重新连接
+              Enter 重连
             </Button>
             <Button variant="outline" onClick={props.onClose}>
-              关闭终端
+              Esc 关闭
             </Button>
           </div>
         </div>

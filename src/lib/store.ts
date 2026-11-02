@@ -1,3 +1,4 @@
+import { VAULT_TERMINALS } from './terminal-surface';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
@@ -524,7 +525,11 @@ export const useAppStore = create<State>()(
         )
           .filter((w) => isWorkspace(w) && !isOldDemo(w))
           .map(migrateProject);
-        const scopes = new Set([GLOBAL, ...workspaces.map((w) => w.id)]);
+        const scopes = new Set([
+          GLOBAL,
+          VAULT_TERMINALS,
+          ...workspaces.map((w) => w.id),
+        ]);
         const layouts: Record<string, Layout> = {};
         for (const [scope, l] of Object.entries(data.layouts ?? {})) {
           if (!scopes.has(scope) || !validLayout(l)) continue;
@@ -568,7 +573,9 @@ export const useAppStore = create<State>()(
           ? data.workspaces.filter(isWorkspace).map(migrateProject)
           : [];
         const validScope = (s: string) =>
-          s === GLOBAL || workspaces.some((w) => w.id === s);
+          s === GLOBAL ||
+          s === VAULT_TERMINALS ||
+          workspaces.some((w) => w.id === s);
         const layouts = Object.fromEntries(
           Object.entries(data.layouts ?? {}).filter(
             ([s, l]) => validScope(s) && validLayout(l),

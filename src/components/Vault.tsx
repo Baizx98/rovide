@@ -76,7 +76,7 @@ export function Vault({
   const [sftpHost, setSftpHost] = useState<string>();
   const [follow, setFollow] = useState(true);
   const [focusRevision, setFocusRevision] = useState(0);
-  const [sftpOpen, setSftpOpen] = useState(true);
+  const [sftpOpen, setSftpOpen] = useState(false);
   const [tools, setTools] = useState(false);
   const [menu, setMenu] = useState<{
     panel: string;
@@ -117,6 +117,19 @@ export function Vault({
   const selected = all.find(({ tab }) => tab.id === active);
   const tree = dock.layouts[SCOPE];
   const workspace = section === 'terminal';
+  useEffect(() => {
+    tabs.prune(
+      new Set(
+        Object.values(store.layouts).flatMap((l) =>
+          l.tabs.filter((t) => t.kind === 'terminal').map((t) => t.id),
+        ),
+      ),
+    );
+    if (!useVaultTabs.getState().active && workspace) {
+      setSection('hosts');
+      useOperations.setState({ vaultActive: false });
+    }
+  }, [store.layouts]);
   const setTree = (next: import('../lib/dock').DockNode) =>
     useDockStore.setState((s) => ({
       layouts: { ...s.layouts, [SCOPE]: next },
@@ -428,7 +441,8 @@ export function Vault({
       style={{ display: visible ? 'flex' : 'none' }}
     >
       <main className="vault-main">
-        {menuAnchor &&
+        {visible &&
+          menuAnchor &&
           createPortal(
             <AnchoredPopover
               label="SSH Vault 页面"

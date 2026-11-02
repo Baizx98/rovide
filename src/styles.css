@@ -4505,3 +4505,90 @@ body,
   width: calc(clamp(112px, 12vw, 150px) + 25px);
   padding-right: 25px;
 }
+
+/* Keep the Vault arrow above the selected page background and out of Agent. */
+.rovide-app .vault-menu-slot {
+  z-index: 4;
+  pointer-events: auto;
+}
+.rovide-app .vault-menu-slot .anchored-trigger {
+  position: relative;
+  z-index: 1;
+}
+.terminal-view {
+  position: relative;
+  outline: none;
+}
+.terminal-end-notice {
+  margin: 0;
+  padding: 5px 10px;
+  min-height: 32px;
+  border-top: 1px solid var(--terminal-border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  font: 11px/1.4 var(--font-sans);
+  background: var(--terminal-bg);
+}
+.terminal-end-notice > span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.terminal-end-notice > div {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.terminal-end-notice button {
+  padding: 3px 7px;
+  font-size: 11px;
+  min-height: 22px;
+  height: auto;
+}
+/* Transparent thumbs reserve the same width and avoid layout jumps. */
+.rovide-app * {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.rovide-app *:hover {
+  scrollbar-color: #b5bdc880 transparent;
+}
+.rovide-app *::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.rovide-app *::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rovide-app *::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 6px;
+}
+.rovide-app *:hover::-webkit-scrollbar-thumb {
+  background: #b5bdc880;
+}
+.terminal-screen .xterm .xterm-scrollable-element > .scrollbar {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.terminal-screen:hover .xterm .xterm-scrollable-element > .scrollbar {
+  opacity: 1;
+}
+.workbench-page .resize-handle,
+.workbench-page .dock-separator,
+.workbench-page .resize-handle:hover,
+.workbench-page .dock-separator:hover {
+  background: transparent;
+}
+.workbench-page .resize-handle::after,
+.workbench-page .dock-separator::after {
+  background: transparent;
+}
+.workbench-page [data-resizing='true'],
+.workbench-page [data-resizing='true']::after {
+  background: #a5b2c780;
+}

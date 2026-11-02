@@ -334,7 +334,11 @@ export default function App() {
             <Server size={14} />
             <span>SSH Vault</span>
           </button>
-          <span className="vault-menu-slot" ref={setVaultMenu} />
+          <span
+            className="vault-menu-slot"
+            ref={setVaultMenu}
+            hidden={page !== 'vault'}
+          />
         </div>
         <div className="vault-topbar-slot" ref={setVaultTopbar} />
         <div className="application-actions">

@@ -52,6 +52,7 @@ interface Entry {
   request?: TerminalRequest;
   sessionId?: string;
   starting: boolean;
+  hasStarted: boolean;
   closed: boolean;
   pendingAck: number;
   input: Promise<void>;
@@ -92,6 +93,7 @@ function entryFor(id: string): Entry {
     terminal,
     fit,
     starting: false,
+    hasStarted: false,
     closed: false,
     pendingAck: 0,
     input: Promise.resolve(),
@@ -170,7 +172,10 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
   entry.pendingAck = 0;
   entry.pendingInput = [];
   const generation = ++entry.generation;
-  entry.terminal.reset();
+  if (!entry.hasStarted) {
+    entry.terminal.reset();
+    entry.hasStarted = true;
+  } else entry.terminal.write('\r\n\x1b[0m\x1b[?25h');
   update(id, {
     status: request.type === 'ssh' ? 'connecting' : 'running',
     operation: request.type,
@@ -215,9 +220,6 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
                 : '公钥已上传。'
               : `会话结束，退出码 ${event.code ?? '未知'}。`,
           });
-          entry.terminal.writeln(
-            `\r\n\x1b[90m[会话结束 · ${event.code ?? 'unknown'}]\x1b[0m`,
-          );
         }
       },
       Math.max(2, entry.terminal.cols),
@@ -312,6 +314,21 @@ export function disposeTerminal(id: string) {
     const sessions = { ...s.sessions };
     delete sessions[id];
     return { sessions };
+  });
+}
+// Restoring a saved tab never recreates a remote process implicitly.
+export function restoreTerminal(
+  id: string,
+  operation: TerminalRequest['type'],
+) {
+  if (hasTerminal(id)) return;
+  const entry = entryFor(id);
+  entry.closed = true;
+  entry.terminal.options.disableStdin = true;
+  update(id, {
+    status: 'closed',
+    operation,
+    message: '会话已断开，按 Enter 重新连接，按 Esc 关闭。',
   });
 }
 export function hasTerminal(id: string) {

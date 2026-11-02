@@ -100,3 +100,12 @@ it('does not choose a New picker as a terminal split target', () => {
   ).toBe(a);
   expect(dragNeighbor([a], a, useDockStore.getState().layouts)).toBeUndefined();
 });
+
+it('removes orphan terminal tabs while retaining New pickers and real sessions', () => {
+  const t = useVaultTabs.getState();
+  t.open('terminal:missing');
+  const real = t.open('terminal:real'),
+    picker = t.open('picker:new');
+  t.prune(new Set(['real']));
+  expect(useVaultTabs.getState().scopes).toEqual([real, picker]);
+});
