@@ -72,6 +72,8 @@ export function Vault({
   const visibleNow = useRef(visible);
   visibleNow.current = visible;
   const [section, setSection] = useState<Section>('hosts');
+  const librarySection = useRef<Section>('hosts');
+  if (section !== 'terminal') librarySection.current = section;
   const [active, setActive] = useState<string | null>(null);
   const [sftpHost, setSftpHost] = useState<string>();
   const [follow, setFollow] = useState(true);
@@ -643,16 +645,20 @@ export function Vault({
             topbar,
           )}
         <div className="vault-library-content" hidden={workspace}>
-          {section === 'hosts' || section === 'keys' ? (
+          {librarySection.current === 'hosts' ||
+          librarySection.current === 'keys' ? (
             <HostManager
-              section={section}
+              section={librarySection.current as 'hosts' | 'keys'}
+              onReturn={(target) =>
+                setSection(target ?? librarySection.current)
+              }
               inventory={inventory}
               error={error}
               groupFilter=""
               refresh={refresh}
               onLaunch={launch}
             />
-          ) : section === 'snippets' ? (
+          ) : librarySection.current === 'snippets' ? (
             <Snippets onSelect={select} />
           ) : (
             <VaultLogs />

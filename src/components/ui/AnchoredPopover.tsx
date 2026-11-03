@@ -26,17 +26,19 @@ export function AnchoredPopover({
     };
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         button.current?.focus();
       }
     };
     const close = () => setOpen(false);
     document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape);
+    document.addEventListener('keydown', escape, true);
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape);
+      document.removeEventListener('keydown', escape, true);
       window.removeEventListener('resize', close);
     };
   }, [open]);

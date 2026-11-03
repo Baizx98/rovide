@@ -195,9 +195,14 @@ async fn generate_key(
     config: tauri::State<'_, ConfigStore>,
     terminals: tauri::State<'_, Terminals>,
     name: String,
+    algorithm: Option<String>,
     on_event: Channel<TerminalEvent>,
 ) -> Result<String, String> {
-    let cmd = ssh::keygen_command(&config, &name)?;
+    let cmd = ssh::keygen_command_with_algorithm(
+        &config,
+        &name,
+        algorithm.as_deref().unwrap_or("ed25519"),
+    )?;
     terminals.open(
         cmd,
         100,
@@ -267,6 +272,9 @@ pub fn run() {
             remove_host,
             resolve_host,
             list_keys,
+            pick_private_key,
+            register_private_key,
+            create_vault_key,
             connect_ssh,
             generate_key,
             upload_key,
@@ -290,4 +298,38 @@ pub fn run() {
                 app.state::<Terminals>().close_all();
             }
         });
+}
+
+#[tauri::command]
+async fn pick_private_key() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(crate::key_vault::pick_file)
+        .await
+        .map_err(|_| "文件选择器失败")?
+}
+#[tauri::command]
+async fn register_private_key(
+    config: tauri::State<'_, ConfigStore>,
+    path: String,
+    label: String,
+    managed: bool,
+) -> Result<ssh::PublicKey, String> {
+    let config = ConfigStore::new(config.root.clone(), config.home.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::key_vault::register(&config, std::path::Path::new(&path), &label, managed)
+    })
+    .await
+    .map_err(|_| "密钥导入失败")?
+}
+#[tauri::command]
+async fn create_vault_key(
+    config: tauri::State<'_, ConfigStore>,
+    name: String,
+    algorithm: String,
+) -> Result<ssh::PublicKey, String> {
+    let config = ConfigStore::new(config.root.clone(), config.home.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::key_vault::generate(&config, &name, &algorithm)
+    })
+    .await
+    .map_err(|_| "密钥生成失败")?
 }

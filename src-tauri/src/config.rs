@@ -107,6 +107,25 @@ pub fn validate_host(host: &Host) -> Result<(), String> {
 }
 
 impl ConfigStore {
+    pub fn key_records(&self) -> Result<Vec<crate::ssh::PublicKey>, String> {
+        self.read_json("key-references.json")
+    }
+    pub fn save_key_record(
+        &self,
+        mut key: crate::ssh::PublicKey,
+    ) -> Result<crate::ssh::PublicKey, String> {
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
+        let mut keys = self.key_records()?;
+        if let Some(previous) = keys.iter().find(|k| k.private_path == key.private_path) {
+            if !previous.id.is_empty() {
+                key.id = previous.id.clone();
+            }
+        }
+        keys.retain(|k| k.private_path != key.private_path);
+        keys.push(key.clone());
+        self.write_json("key-references.json", &keys)?;
+        Ok(key)
+    }
     fn read_json<T: serde::de::DeserializeOwned + Default>(&self, name: &str) -> Result<T, String> {
         let p = self.root.join(name);
         if !p.exists() {

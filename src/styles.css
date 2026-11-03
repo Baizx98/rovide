@@ -4592,3 +4592,328 @@ body,
 .workbench-page [data-resizing='true']::after {
   background: #a5b2c780;
 }
+
+/* Shared Host and Key property inspector. */
+.host-editor-layout,
+.key-vault-layout {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--terminal-bg);
+}
+.host-editor-layout > .host-library,
+.key-vault-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 24px 28px;
+  height: 100%;
+  background: var(--terminal-bg);
+}
+.vault-property-panel {
+  flex: 0 0 360px;
+  width: 360px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--terminal-border);
+  background: var(--terminal-bg);
+}
+.vault-property-panel > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 16px;
+  flex-shrink: 0;
+}
+.vault-property-panel > header > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.vault-property-panel h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.vault-property-panel header small {
+  display: block;
+  font-size: 10px;
+  color: #929ba8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 5px;
+}
+.property-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 0 12px 16px;
+}
+.vault-property-panel > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--terminal-border);
+}
+.vault-property-panel > footer > button:last-child {
+  background: #738bad;
+  color: white;
+  border-color: transparent;
+  min-width: 100px;
+}
+.property-section {
+  margin: 0 0 12px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--terminal-fg) 3%, var(--terminal-bg));
+  border: 1px solid color-mix(in srgb, var(--terminal-border) 60%, transparent);
+  border-radius: 10px;
+}
+.property-section h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 13px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--terminal-fg);
+}
+.property-section .form-field {
+  margin: 0 0 12px;
+  font-size: 11px;
+}
+.property-section .form-field:last-child {
+  margin-bottom: 0;
+}
+.property-section input:not([type='checkbox']),
+.property-section textarea,
+.property-section .styled-select > button {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--terminal-border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+  font-size: 12px;
+  box-shadow: none;
+}
+.property-address > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.property-address input {
+  font-size: 15px !important;
+  font-weight: 500;
+}
+.property-address h3 {
+  margin-bottom: 10px;
+}
+.key-help {
+  font-size: 11px;
+  line-height: 1.7;
+  color: #8c96a4;
+  padding: 4px 0;
+}
+.property-scroll > .key-help {
+  padding: 8px 6px 14px;
+}
+.credential-add,
+.credential-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #7187a8;
+  padding: 6px 0;
+}
+.credential-picker {
+  padding-top: 10px;
+}
+.credential-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.property-advanced summary {
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  color: #7b8797;
+}
+.property-advanced[open] summary {
+  margin-bottom: 14px;
+}
+.key-vault-main .library-toolbar {
+  margin-top: 0;
+}
+.key-vault-main .library-search {
+  max-width: none;
+}
+.key-vault-main .anchored-trigger {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 7px 9px;
+}
+.key-vault-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, min(280px, 100%));
+  gap: 10px;
+}
+.key-vault-grid > button {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 13px;
+  padding: 15px;
+  border: 1px solid var(--terminal-border);
+  border-radius: 9px;
+  background: #fff;
+  min-width: 0;
+  color: #7a879b;
+}
+.key-vault-grid > button.selected {
+  border-color: #9cafca;
+  background: #f0f4fa;
+}
+.key-vault-grid > button > span {
+  min-width: 0;
+}
+.key-vault-grid strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--terminal-fg);
+}
+.key-vault-grid small {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  color: #98a0ad;
+}
+.key-vault-list {
+  grid-template-columns: 1fr;
+}
+.key-section-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #939dab;
+  margin: 22px 0 12px;
+}
+.key-drop-zone {
+  border: 1px dashed #b8c3d3;
+  padding: 22px 12px;
+  border-radius: 9px;
+  text-align: center;
+  color: #8a98ac;
+}
+.key-drop-zone svg {
+  margin: 0 auto 10px;
+}
+.key-drop-zone p {
+  font-size: 11px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+.key-drop-zone .button {
+  background: #718db2;
+  color: #fff;
+}
+.credential-checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 11px;
+  color: #7e8a9c;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+.credential-checkbox input {
+  margin-top: 3px;
+  accent-color: #7d95b6;
+}
+.private-key-placeholder {
+  letter-spacing: 3px;
+  color: #9da7b5;
+  padding: 15px 4px;
+}
+.private-key-placeholder small {
+  display: block;
+  letter-spacing: 0;
+  font-size: 10px;
+  margin-top: 10px;
+}
+.key-fingerprint {
+  display: block;
+  font-size: 10px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+  color: #8c97a6;
+}
+.key-menu-action {
+  display: flex;
+  gap: 6px;
+  padding: 9px;
+  border-radius: 6px;
+  width: 100%;
+  text-align: left;
+}
+.embedded-key-vault {
+  display: flex;
+  flex: 0 0 360px;
+  width: 360px;
+  min-height: 0;
+}
+.host-card.selected {
+  border-color: #a5b6cf;
+}
+
+.credential-picker {
+  border: 0;
+  margin: 0;
+  padding: 10px 0 0;
+  min-width: 0;
+}
+
+.key-vault-main .library-toolbar {
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.key-vault-main .library-search {
+  flex: 1 1 0;
+  min-width: 100px;
+}
+.key-vault-main .view-switch {
+  flex-shrink: 0;
+}
+.key-vault-main .anchored-trigger {
+  width: auto;
+  min-width: 100px;
+  flex-shrink: 0;
+}
+.key-vault-main {
+  overflow-x: hidden;
+}
+
+.vault-manager-pages,
+.vault-manager-pages > div {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}

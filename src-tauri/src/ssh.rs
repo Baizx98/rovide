@@ -38,6 +38,8 @@ pub fn ssh_arguments(host: &Host) -> Result<Vec<String>, String> {
         "-o".into(),
         "ConnectTimeout=15".into(),
         "-o".into(),
+        "StrictHostKeyChecking=ask".into(),
+        "-o".into(),
         "ServerAliveInterval=15".into(),
         "-o".into(),
         "ServerAliveCountMax=3".into(),
@@ -160,6 +162,7 @@ pub fn bounded_output(mut command: Command) -> Result<String, String> {
         command.creation_flags(0x08000000);
     }
     let mut child = command
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -194,13 +197,21 @@ pub fn bounded_output(mut command: Command) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output).into_owned())
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicKey {
+    #[serde(default)]
+    pub id: String,
     pub name: String,
     pub public_key: String,
     pub fingerprint: String,
     pub private_path: String,
+    #[serde(default)]
+    pub algorithm: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub encrypted: bool,
 }
 
 pub fn list_keys(store: &ConfigStore) -> Result<Vec<PublicKey>, String> {
@@ -209,7 +220,7 @@ pub fn list_keys(store: &ConfigStore) -> Result<Vec<PublicKey>, String> {
         if !directory.exists() {
             continue;
         }
-        for entry in fs::read_dir(directory)
+        for entry in fs::read_dir(&directory)
             .map_err(|e| e.to_string())?
             .flatten()
         {
@@ -223,13 +234,33 @@ pub fn list_keys(store: &ConfigStore) -> Result<Vec<PublicKey>, String> {
             }
             let mut fingerprint = Command::new(keygen_program());
             fingerprint.args(["-lf", &path.to_string_lossy()]);
+            let fingerprint_text = bounded_output(fingerprint)?.trim().to_string();
             result.push(PublicKey {
+                id: format!(
+                    "key:{}",
+                    fingerprint_text
+                        .split_whitespace()
+                        .nth(1)
+                        .unwrap_or("unknown")
+                ),
+                algorithm: text.split_whitespace().next().unwrap_or("unknown").into(),
+                source: if directory == store.key_dir() {
+                    "managed"
+                } else {
+                    "system"
+                }
+                .into(),
+                encrypted: false,
                 name: path.file_stem().unwrap().to_string_lossy().into_owned(),
                 public_key: text.trim().into(),
-                fingerprint: bounded_output(fingerprint)?.trim().into(),
+                fingerprint: fingerprint_text,
                 private_path: path.with_extension("").display().to_string(),
             });
         }
+    }
+    for key in store.key_records()? {
+        result.retain(|k| k.private_path != key.private_path);
+        result.push(key);
     }
     Ok(result)
 }
@@ -258,6 +289,16 @@ pub fn validate_public_key(key: &str) -> Result<(), String> {
 }
 
 pub fn keygen_command(store: &ConfigStore, name: &str) -> Result<CommandBuilder, String> {
+    keygen_command_with_algorithm(store, name, "ed25519")
+}
+pub fn keygen_command_with_algorithm(
+    store: &ConfigStore,
+    name: &str,
+    algorithm: &str,
+) -> Result<CommandBuilder, String> {
+    if !["ed25519", "rsa"].contains(&algorithm) {
+        return Err("不支持的密钥算法".into());
+    }
     if name.is_empty()
         || name.len() > 64
         || !name
@@ -266,14 +307,17 @@ pub fn keygen_command(store: &ConfigStore, name: &str) -> Result<CommandBuilder,
     {
         return Err("密钥名仅支持字母、数字、下划线与连字符".into());
     }
-    fs::create_dir_all(store.key_dir()).map_err(|e| e.to_string())?;
+    crate::key_vault::secure_dir(store)?;
     let path = store.key_dir().join(name);
     if path.exists() || path.with_extension("pub").exists() {
         return Err("同名密钥已存在，拒绝覆盖".into());
     }
     let mut cmd = CommandBuilder::new(keygen_program());
-    cmd.args(["-t", "ed25519", "-C", "rovide", "-f"]);
+    cmd.args(["-t", algorithm, "-C", "rovide", "-f"]);
     cmd.arg(path);
+    if algorithm == "rsa" {
+        cmd.args(["-b", "3072"]);
+    }
     // Passphrases are entered directly in the PTY, never passed as process arguments.
     Ok(cmd)
 }

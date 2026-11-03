@@ -1,452 +1,307 @@
-import { AnchoredPopover } from './ui/AnchoredPopover';
-import { Tags } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Check,
-  Copy,
-  KeyRound,
-  Pencil,
-  Plus,
-  RefreshCw,
   Search,
-  Trash2,
-  Upload,
+  Tags,
   Grid2X2,
   List,
+  RefreshCw,
+  SquareTerminal,
+  Plus,
+  Pencil,
+  MoreHorizontal,
+  Trash2,
 } from 'lucide-react';
 import {
   backend,
   desktop,
   type Host,
   type HostInventory,
-  type PublicKey,
   type TerminalRequest,
+  type PublicKey,
   type Identity,
 } from '../lib/backend';
+import { usePreferences } from '../lib/ui-store';
 import { Button } from './ui/button';
 import { Select } from './ui/Select';
-import { Modal } from './Modal';
-import { IdentityManager } from './IdentityManager';
+import { AnchoredPopover } from './ui/AnchoredPopover';
+import { PropertyPanel, useDiscardGuard } from './PropertyPanel';
+import { KeyVault, type KeyMode } from './KeyVault';
 import { HostIcon, HostSummary } from './HostIdentity';
-import { SquareTerminal } from 'lucide-react';
-import { usePreferences } from '../lib/ui-store';
-
+import { Modal } from './Modal';
 const blank: Host = {
   id: '',
   name: '',
   target: '',
   username: null,
-  port: null,
+  port: 22,
   identityFile: null,
+  identityId: null,
+  proxyJump: null,
   group: '',
   source: 'app',
+  tags: [],
 };
-export function HostManager({
-  section,
+type Props = {
+  section: 'hosts' | 'keys';
+  inventory?: HostInventory;
+  error: string;
+  refresh: () => Promise<void>;
+  onLaunch: (r: TerminalRequest, title: string, host?: Host) => string | void;
+  onReturn?: (section?: 'hosts' | 'keys') => void;
+  groupFilter?: string;
+};
+export function HostManager(props: Props) {
+  return (
+    <div className="vault-manager-pages">
+      <div hidden={props.section !== 'hosts'}>
+        <HostLibrary {...props} onReturn={() => props.onReturn?.('hosts')} />
+      </div>
+      <div hidden={props.section !== 'keys'}>
+        <KeyVault
+          visible={props.section === 'keys'}
+          onReturn={() => props.onReturn?.('keys')}
+          inventory={props.inventory}
+          onLaunch={(r, title) =>
+            props.onLaunch(
+              r,
+              title,
+              props.inventory?.hosts.find(
+                (h) => 'hostId' in r && h.id === r.hostId,
+              ),
+            )
+          }
+        />
+      </div>
+    </div>
+  );
+}
+function HostLibrary({
   inventory,
   error,
   refresh,
   onLaunch,
   groupFilter,
-}: {
-  section: 'hosts' | 'keys';
-  inventory?: HostInventory;
-  error: string;
-  refresh: () => Promise<void>;
-  onLaunch: (request: TerminalRequest, title: string, host?: Host) => void;
-  groupFilter?: string;
-}) {
-  const [search, setSearch] = useState('');
+  onReturn,
+}: Props) {
   const preferences = usePreferences();
-  const [tags, setTags] = useState<string[]>([]);
-  const [group, setGroup] = useState('');
-  const [editing, setEditing] = useState<Host | null>(null);
-  const [removing, setRemoving] = useState<Host | null>(null);
-  const [keys, setKeys] = useState<PublicKey[]>([]);
-  const [actionError, setActionError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [creatingKey, setCreatingKey] = useState(false);
-  const [keyName, setKeyName] = useState('');
-  const [uploading, setUploading] = useState<PublicKey | null>(null);
-  const [uploadHost, setUploadHost] = useState('');
-  const [copied, setCopied] = useState('');
-  const hosts = inventory?.hosts ?? [];
-
+  const [editorRevision, setEditorRevision] = useState(0);
+  const [query, setQuery] = useState(''),
+    [tags, setTags] = useState<string[]>([]),
+    [editing, setEditing] = useState<Host | null>(null),
+    [dirty, setDirty] = useState(false),
+    [remove, setRemove] = useState<Host | null>(null),
+    [actionError, setActionError] = useState('');
+  const guard = useDiscardGuard(dirty);
+  const hosts = inventory?.hosts ?? [],
+    allTags = [...new Set(hosts.flatMap((h) => h.tags ?? []))];
   const filtered = hosts.filter(
     (h) =>
-      (!group || (h.group || '未分组') === group) &&
-      (!tags.length || tags.some((tag) => (h.tags ?? []).includes(tag))) &&
-      `${h.name} ${h.target} ${h.group} ${(h.tags ?? []).join(' ')}`
+      (!groupFilter || h.group === groupFilter) &&
+      (!tags.length || tags.some((t) => h.tags?.includes(t))) &&
+      (h.name + ' ' + h.target + ' ' + (h.tags ?? []).join(' '))
         .toLowerCase()
-        .includes(search.toLowerCase()),
+        .includes(query.toLowerCase()),
   );
-  const loadKeys = async () => {
-    setActionError('');
-    try {
-      setKeys(await backend.keys());
-    } catch (e) {
-      setActionError(String(e));
-    }
-  };
-  useEffect(() => {
-    setSearch('');
-    setGroup('');
-    setActionError('');
-    if (section === 'keys' && desktop) void loadKeys();
-  }, [section]);
-  const connect = (host: Host) =>
-    onLaunch({ type: 'ssh', hostId: host.id }, host.name, host);
-  useEffect(() => {
-    if (groupFilter !== undefined) setGroup(groupFilter);
-  }, [groupFilter]);
+  const open = (host: Host) =>
+    guard.request(() => {
+      setDirty(false);
+      setEditorRevision((v) => v + 1);
+      setEditing({ ...host });
+    });
   return (
-    <div className="host-library">
-      <div className="library-toolbar host-unified-toolbar">
-        {section === 'keys' && <h1>Keychain</h1>}
-        <label className="library-search">
-          <Search size={15} />
-          <input
-            aria-label={section === 'hosts' ? '搜索主机' : '搜索密钥'}
-            placeholder="搜索"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-        <div className="host-toolbar-actions">
-          {section === 'hosts' && (
-            <>
-              <AnchoredPopover
-                label="筛选标签"
-                icon={<Tags size={16} />}
-                active={tags.length > 0}
-              >
-                <div className="tag-filter-heading">
-                  <strong>标签</strong>
-                  {tags.length > 0 && (
-                    <button onClick={() => setTags([])}>清除</button>
-                  )}
-                </div>
-                {![...new Set(hosts.flatMap((h) => h.tags ?? []))].length ? (
-                  <p className="tag-filter-empty">
-                    暂无标签，可在主机编辑面板中添加。
-                  </p>
-                ) : (
-                  [...new Set(hosts.flatMap((h) => h.tags ?? []))].map(
-                    (tag) => (
-                      <label className="tag-filter-option" key={tag}>
-                        <input
-                          type="checkbox"
-                          checked={tags.includes(tag)}
-                          onChange={(e) =>
-                            setTags((current) =>
-                              e.target.checked
-                                ? [...current, tag]
-                                : current.filter((t) => t !== tag),
-                            )
-                          }
-                        />
-                        <span>{tag}</span>
-                      </label>
-                    ),
-                  )
+    <div className="host-editor-layout">
+      <main className="host-library">
+        <div className="library-toolbar host-unified-toolbar">
+          <label className="library-search">
+            <Search size={15} />
+            <input
+              aria-label="搜索主机"
+              placeholder="Search hosts"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div className="host-toolbar-actions">
+            <AnchoredPopover
+              label="筛选标签"
+              icon={<Tags size={16} />}
+              active={!!tags.length}
+            >
+              <div className="tag-filter-heading">
+                <strong>标签</strong>
+                {!!tags.length && (
+                  <button onClick={() => setTags([])}>清除</button>
                 )}
-              </AnchoredPopover>
-              <div className="view-switch">
-                <button
-                  aria-label="网格展示"
-                  aria-pressed={preferences.hostView === 'grid'}
-                  onClick={() => preferences.set({ hostView: 'grid' })}
-                >
-                  <Grid2X2 size={15} />
-                </button>
-                <button
-                  aria-label="列表展示"
-                  aria-pressed={preferences.hostView === 'list'}
-                  onClick={() => preferences.set({ hostView: 'list' })}
-                >
-                  <List size={15} />
-                </button>
               </div>
-            </>
-          )}
-          <button
-            className="icon-button"
-            title="刷新"
-            aria-label={section === 'hosts' ? '刷新主机' : '刷新密钥'}
-            disabled={!desktop || busy}
-            onClick={() => void (section === 'hosts' ? refresh() : loadKeys())}
-          >
-            <RefreshCw size={15} />
-          </button>
-          {section === 'hosts' && (
+              {allTags.length ? (
+                allTags.map((t) => (
+                  <label className="tag-filter-option" key={t}>
+                    <input
+                      type="checkbox"
+                      checked={tags.includes(t)}
+                      onChange={(e) =>
+                        setTags((s) =>
+                          e.target.checked
+                            ? [...s, t]
+                            : s.filter((v) => v !== t),
+                        )
+                      }
+                    />
+                    {t}
+                  </label>
+                ))
+              ) : (
+                <p className="tag-filter-empty">
+                  暂无标签，可在主机编辑面板中添加。
+                </p>
+              )}
+            </AnchoredPopover>
+            <div className="view-switch">
+              <button
+                aria-label="网格展示"
+                aria-pressed={preferences.hostView === 'grid'}
+                onClick={() => preferences.set({ hostView: 'grid' })}
+              >
+                <Grid2X2 size={15} />
+              </button>
+              <button
+                aria-label="列表展示"
+                aria-pressed={preferences.hostView === 'list'}
+                onClick={() => preferences.set({ hostView: 'list' })}
+              >
+                <List size={15} />
+              </button>
+            </div>
             <button
               className="icon-button"
-              title="打开本地终端"
+              aria-label="刷新主机"
+              title="刷新主机"
+              disabled={!desktop}
+              onClick={() => void refresh()}
+            >
+              <RefreshCw size={15} />
+            </button>
+            <button
+              className="icon-button"
               aria-label="打开本地终端"
+              title="打开本地终端"
               disabled={!desktop}
               onClick={() => onLaunch({ type: 'local' }, 'Local Terminal')}
             >
               <SquareTerminal size={16} />
             </button>
-          )}
-          <Button
-            size="sm"
-            disabled={!desktop}
-            onClick={() => {
-              setActionError('');
-              if (section === 'hosts') setEditing({ ...blank });
-              else {
-                setKeyName('');
-                setCreatingKey(true);
-              }
-            }}
-          >
-            <Plus size={14} />
-            {section === 'hosts' ? 'New Host' : '生成密钥'}
-          </Button>
-        </div>
-      </div>
-      {!desktop && (
-        <div className="library-notice">连接与本机配置需要桌面应用。</div>
-      )}
-      {error && (
-        <div className="inline-error" role="alert">
-          {error}
-        </div>
-      )}
-      {actionError && (
-        <div className="inline-error" role="alert">
-          {actionError}
-        </div>
-      )}
-      {section === 'hosts' ? (
-        <>
-          {!filtered.length ? (
-            <div className="quiet-empty">
-              {search
-                ? '没有匹配的主机'
-                : desktop
-                  ? '暂无主机'
-                  : '桌面应用将读取本机 SSH Config。'}
-            </div>
-          ) : (
-            <div
-              className={`host-grid ${preferences.hostView === 'list' ? 'host-list' : ''}`}
+            <Button
+              size="sm"
+              disabled={!desktop}
+              onClick={() => open({ ...blank })}
             >
-              {filtered.map((host) => (
-                <article
-                  className="host-card"
-                  key={host.id}
-                  tabIndex={0}
-                  aria-label={`SSH 主机 ${host.name}`}
-                  onDoubleClick={() => connect(host)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && e.target === e.currentTarget)
-                      connect(host);
-                  }}
-                >
-                  <span className="host-avatar">
-                    <HostIcon host={host} size={26} />
-                  </span>
-                  <div className="host-card-copy">
-                    <h2>{host.name}</h2>
-                    <HostSummary host={host} />
-                  </div>
-                  <button
-                    className="icon-button host-edit"
-                    title="编辑主机"
-                    aria-label={`编辑主机 ${host.name}`}
-                    onDoubleClick={(e) => e.stopPropagation()}
-                    onClick={() => setEditing({ ...host })}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                </article>
-              ))}
-            </div>
-          )}
-          {inventory?.warnings.map((warning, i) => (
-            <div className="inline-error" key={i}>
-              {warning}
-            </div>
+              <Plus size={14} />
+              New Host
+            </Button>
+          </div>
+        </div>
+        {(error || actionError) && (
+          <div role="alert" className="inline-error">
+            {error || actionError}
+          </div>
+        )}
+        <div
+          className={`host-grid ${preferences.hostView === 'list' ? 'host-list' : ''}`}
+        >
+          {filtered.map((h) => (
+            <article
+              key={h.id}
+              className={`host-card ${editing?.id === h.id ? 'selected' : ''}`}
+              tabIndex={0}
+              aria-label={`SSH 主机 ${h.name}`}
+              onDoubleClick={() =>
+                onLaunch({ type: 'ssh', hostId: h.id }, h.name, h)
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.target === e.currentTarget)
+                  onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
+              }}
+            >
+              <span className="host-avatar">
+                <HostIcon host={h} size={26} />
+              </span>
+              <div className="host-card-copy">
+                <h2>{h.name}</h2>
+                <HostSummary host={h} />
+              </div>
+              <button
+                className="icon-button host-edit"
+                title="编辑主机"
+                aria-label={`编辑主机 ${h.name}`}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={() => open(h)}
+              >
+                <Pencil size={16} />
+              </button>
+            </article>
           ))}
-        </>
-      ) : (
-        <>
-          <IdentityManager />
-          {!keys.length ? (
-            <div className="quiet-empty">暂无公钥</div>
-          ) : (
-            <div className="key-list">
-              {keys
-                .filter((k) =>
-                  `${k.name} ${k.fingerprint}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-                )
-                .map((key) => (
-                  <div className="key-row" key={key.privatePath}>
-                    <KeyRound size={20} />
-                    <div>
-                      <strong>{key.name}</strong>
-                      <code title={key.fingerprint}>{key.fingerprint}</code>
-                    </div>
-                    <button
-                      className="icon-button"
-                      aria-label={`复制公钥 ${key.name}`}
-                      onClick={() =>
-                        void navigator.clipboard
-                          .writeText(key.publicKey)
-                          .then(() => setCopied(key.privatePath))
-                          .catch((e) => setActionError(String(e)))
-                      }
-                    >
-                      {copied === key.privatePath ? (
-                        <Check size={15} />
-                      ) : (
-                        <Copy size={15} />
-                      )}
-                    </button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setUploading(key);
-                        setUploadHost(hosts[0]?.id ?? '');
-                      }}
-                    >
-                      <Upload size={13} />
-                      上传
-                    </Button>
-                  </div>
-                ))}
-            </div>
-          )}
-        </>
+        </div>
+        {!filtered.length && (
+          <p className="quiet-empty">{query ? '没有匹配的主机' : '暂无主机'}</p>
+        )}
+        {inventory?.warnings.map((w, i) => (
+          <div key={i} className="inline-error">
+            {w}
+          </div>
+        ))}
+      </main>
+      {editing && (
+        <HostEditor
+          key={(editing.id || 'new') + ':' + editorRevision}
+          host={editing}
+          inventory={inventory}
+          onDirty={setDirty}
+          onReturn={onReturn}
+          onLaunch={onLaunch}
+          onClose={() =>
+            guard.request(() => {
+              setEditing(null);
+              setDirty(false);
+            })
+          }
+          onRemove={() => {
+            setRemove(editing);
+          }}
+          onSaved={async (host, connect) => {
+            setDirty(false);
+            await refresh();
+            setEditing(null);
+            if (connect)
+              onLaunch({ type: 'ssh', hostId: host.id }, host.name, host);
+          }}
+        />
       )}
-      <HostEditor
-        host={editing}
-        onClose={() => setEditing(null)}
-        onSaved={refresh}
-        onRemove={(host) => {
-          setEditing(null);
-          setRemoving(host);
-        }}
-      />
+      {guard.confirmation}
       <Modal
         title="删除主机？"
-        description={removing?.name ?? ''}
-        open={!!removing}
-        onClose={() => setRemoving(null)}
+        description="仅移除 Rovide 主机记录，不会删除 Identity、SSH Key 或真实文件。"
+        open={!!remove}
+        onClose={() => setRemove(null)}
       >
         <div className="dialog-actions">
-          <Button variant="outline" onClick={() => setRemoving(null)}>
+          <Button variant="outline" onClick={() => setRemove(null)}>
             取消
           </Button>
           <Button
-            disabled={busy}
-            onClick={async () => {
-              if (!removing) return;
-              setBusy(true);
-              try {
-                await backend.removeHost(removing.id);
-                setRemoving(null);
-                await refresh();
-              } catch (e) {
-                setActionError(String(e));
-              } finally {
-                setBusy(false);
-              }
+            onClick={() => {
+              if (!remove) return;
+              void backend
+                .removeHost(remove.id)
+                .then(refresh)
+                .then(() => {
+                  setRemove(null);
+                  setEditing(null);
+                  setDirty(false);
+                })
+                .catch((e) => setActionError(String(e)));
             }}
           >
             删除
-          </Button>
-        </div>
-      </Modal>
-
-      <Modal
-        title="生成 SSH 密钥"
-        description="保护口令将在终端中输入。"
-        open={creatingKey}
-        onClose={() => setCreatingKey(false)}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!/^[a-zA-Z0-9_-]{1,64}$/.test(keyName)) {
-              setActionError('名称仅支持 1–64 位字母、数字、下划线和连字符。');
-              return;
-            }
-            setCreatingKey(false);
-            onLaunch({ type: 'keygen', name: keyName }, keyName);
-          }}
-        >
-          <label className="form-field">
-            名称
-            <input
-              required
-              value={keyName}
-              onChange={(e) => setKeyName(e.target.value)}
-              placeholder="id_rovide"
-            />
-          </label>
-          <div className="form-field">
-            <span>类型</span>
-            <span className="field-value">Ed25519</span>
-          </div>
-          <div className="dialog-actions">
-            <Button type="submit">生成</Button>
-          </div>
-        </form>
-      </Modal>
-      <Modal
-        title="上传公钥"
-        description="将追加到目标账号的 authorized_keys，允许对应私钥登录。私钥不会上传。"
-        open={!!uploading}
-        onClose={() => setUploading(null)}
-      >
-        <div className="public-key-preview">
-          <strong>{uploading?.name}</strong>
-          <code>{uploading?.fingerprint}</code>
-        </div>
-        <label className="form-field">
-          主机
-          <select
-            value={uploadHost}
-            onChange={(e) => setUploadHost(e.target.value)}
-          >
-            <option value="" disabled>
-              选择主机
-            </option>
-            {hosts.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="dialog-actions">
-          <Button variant="outline" onClick={() => setUploading(null)}>
-            取消
-          </Button>
-          <Button
-            disabled={!uploadHost}
-            onClick={() => {
-              if (!uploading) return;
-              const h = hosts.find((h) => h.id === uploadHost);
-              onLaunch(
-                {
-                  type: 'upload',
-                  hostId: uploadHost,
-                  privatePath: uploading.privatePath,
-                },
-                `上传 · ${h?.name}`,
-                h,
-              );
-              setUploading(null);
-            }}
-          >
-            确认上传
           </Button>
         </div>
       </Modal>
@@ -455,208 +310,333 @@ export function HostManager({
 }
 function HostEditor({
   host,
+  inventory,
   onClose,
   onSaved,
+  onDirty,
   onRemove,
+  onReturn,
+  onLaunch,
 }: {
-  host: Host | null;
+  host: Host;
+  inventory?: HostInventory;
   onClose: () => void;
-  onSaved: () => Promise<void>;
-  onRemove: (host: Host) => void;
+  onSaved: (h: Host, connect: boolean) => Promise<void>;
+  onDirty: (dirty: boolean) => void;
+  onRemove: () => void;
+  onReturn?: () => void;
+  onLaunch: (r: TerminalRequest, title: string) => string | void;
 }) {
-  const [value, setValue] = useState<Host>(blank);
-  const [port, setPort] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [keys, setKeys] = useState<PublicKey[]>([]);
-  const [identities, setIdentities] = useState<Identity[]>([]);
-  useEffect(() => {
-    if (host) {
-      void backend
-        .identities()
-        .then(setIdentities)
-        .catch(() => {});
-      setValue({ ...host });
-      setPort(host.port?.toString() ?? '');
-      setError('');
-      void backend
-        .keys()
-        .then(setKeys)
-        .catch(() => {});
-    }
-  }, [host]);
-  const field = (
-    key:
-      'name' | 'target' | 'username' | 'identityFile' | 'group' | 'proxyJump',
-    label: string,
-    placeholder = '',
-    required = false,
-  ) => (
-    <label className="form-field">
-      {label}
-      <input
-        required={required}
-        value={value[key] ?? ''}
-        onChange={(e) =>
-          setValue((v) => ({ ...v, [key]: e.target.value || null }))
-        }
-        placeholder={placeholder}
-      />
-    </label>
+  const [nestedDirty, setNestedDirty] = useState(false);
+  const [value, setValue] = useState<Host>({ ...host }),
+    [port, setPort] = useState(String(host.port ?? 22)),
+    [keys, setKeys] = useState<PublicKey[]>([]),
+    [identities, setIdentities] = useState<Identity[]>([]),
+    [credentials, setCredentials] = useState(
+      !!host.identityFile || !!host.identityId,
+    ),
+    [nested, setNested] = useState<KeyMode | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const readonly = host.source === 'system';
+  const load = () => {
+    if (desktop)
+      void Promise.all([backend.keys(), backend.identities()])
+        .then(([k, i]) => {
+          setKeys(k);
+          setIdentities(i);
+        })
+        .catch(() => setError('无法读取本机凭据'));
+  };
+  useEffect(load, []);
+  useEffect(
+    () =>
+      onDirty(
+        nestedDirty ||
+          JSON.stringify(value) !== JSON.stringify(host) ||
+          port !== String(host.port ?? 22),
+      ),
+    [value, port, host, nestedDirty],
   );
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (
-      port &&
-      (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)
-    ) {
-      setError('端口范围为 1–65535。');
+  const set = (key: keyof Host, next: unknown) =>
+    setValue((v) => ({ ...v, [key]: next }));
+  const save = async (connect: boolean) => {
+    setError('');
+    if (!value.target.trim()) {
+      setError('请输入 IP 或 Hostname');
       return;
     }
-    setError('');
+    if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) {
+      setError('SSH Port 范围为 1–65535');
+      return;
+    }
     setBusy(true);
     try {
-      if (value.source === 'system')
-        await backend.tags(value.id, value.tags ?? []);
-      else
-        await backend.saveHost({
+      let result = host;
+      if (readonly) {
+        await backend.tags(host.id, [
+          ...new Set((value.tags ?? []).map((t) => t.trim()).filter(Boolean)),
+        ]);
+      } else
+        result = await backend.saveHost({
           ...value,
-          name: value.name?.trim() ?? '',
-          target: value.target?.trim() ?? '',
-          group: value.group ?? '',
+          name: value.name.trim() || value.target.trim(),
+          target: value.target.trim(),
+          port: +port,
+          group: value.group || '',
           tags: [
             ...new Set((value.tags ?? []).map((t) => t.trim()).filter(Boolean)),
           ],
-          port: port ? Number(port) : null,
         });
-      await onSaved();
-      onClose();
+      await onSaved(result, connect);
     } catch (e) {
       setError(String(e));
     } finally {
       setBusy(false);
     }
   };
+  if (nested)
+    return (
+      <KeyVault
+        embedded
+        initialMode={nested}
+        inventory={inventory}
+        onReturn={onReturn}
+        onDirty={setNestedDirty}
+        onLaunch={onLaunch}
+        onBack={() => {
+          setNested(null);
+          setNestedDirty(false);
+          load();
+        }}
+        onPick={(key) => {
+          setValue((v) => ({
+            ...v,
+            identityId: null,
+            identityFile: key.privatePath,
+          }));
+          setCredentials(true);
+          setNestedDirty(false);
+          setNested(null);
+          load();
+        }}
+        onIdentity={(identity) => {
+          setValue((v) => ({
+            ...v,
+            identityId: identity.id,
+            identityFile: null,
+            username: null,
+          }));
+          setCredentials(true);
+          setNested(null);
+          load();
+        }}
+      />
+    );
   return (
-    <Modal
-      title={host?.id ? '编辑主机' : '新建主机'}
-      description={
-        host?.source === 'system'
-          ? 'SSH Config 连接参数在原文件编辑；这里可保存标签。'
-          : ''
+    <PropertyPanel
+      title={host.id ? 'Host Properties' : 'New Host'}
+      source={
+        readonly
+          ? `Local SSH Config · ${inventory?.systemConfigPath ?? ''}`
+          : 'Rovide · Local Vault'
       }
-      open={!!host}
-      onClose={onClose}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      actions={
+        <AnchoredPopover label="主机操作" icon={<MoreHorizontal size={16} />}>
+          <p className="key-help">Host 只引用凭据，不保存私钥材料。</p>
+          {host.id && !readonly && (
+            <button
+              className="key-menu-action danger"
+              data-dismiss-popover
+              onClick={onRemove}
+            >
+              <Trash2 size={13} />
+              删除主机记录
+            </button>
+          )}
+        </AnchoredPopover>
+      }
+      footer={
+        <>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => void save(false)}
+          >
+            Save Host
+          </Button>
+          <Button
+            disabled={busy || !value.target.trim()}
+            onClick={() => void save(true)}
+          >
+            Connect
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit}>
-        <fieldset
-          disabled={value.source === 'system'}
-          className="host-config-fields"
+      {readonly && (
+        <p className="key-help">
+          连接参数由本机 SSH Config 管理。这里可编辑标签并连接，原文件保持不变。
+        </p>
+      )}
+      <section className="property-section property-address">
+        <h3>Address</h3>
+        <div>
+          <HostIcon host={value} size={25} />
+          <input
+            aria-label="IP or Hostname"
+            disabled={readonly}
+            placeholder="IP or Hostname"
+            value={value.target}
+            onChange={(e) => set('target', e.target.value)}
+          />
+        </div>
+      </section>
+      <section className="property-section">
+        <h3>General</h3>
+        <label className="form-field">
+          Label
+          <input
+            disabled={readonly}
+            value={value.name}
+            placeholder="默认使用地址"
+            maxLength={120}
+            onChange={(e) => set('name', e.target.value)}
+          />
+        </label>
+        <label className="form-field">
+          Tags
+          <input
+            value={(value.tags ?? []).join(', ')}
+            placeholder="逗号分隔标签"
+            onChange={(e) => set('tags', e.target.value.split(/[,，]/))}
+          />
+        </label>
+      </section>
+      <section className="property-section">
+        <h3>SSH & Credentials</h3>
+        <label className="form-field">
+          SSH Port
+          <input
+            disabled={readonly}
+            inputMode="numeric"
+            value={port}
+            onChange={(e) => setPort(e.target.value)}
+          />
+        </label>
+        <label className="form-field">
+          Username
+          <input
+            disabled={readonly}
+            value={value.username ?? ''}
+            placeholder="SSH Config / Identity"
+            onChange={(e) => set('username', e.target.value || null)}
+          />
+        </label>
+        <p className="key-help">
+          Password / Passphrase 在 SSH 终端中输入，不写入 Host 配置。
+        </p>
+        <button
+          className="credential-add"
+          disabled={readonly}
+          onClick={() => setCredentials(!credentials)}
         >
-          {field('name', '名称', '', true)}
-          {field('target', '地址', '主机名、IP 或 SSH 别名', true)}
-          <div className="form-columns">
-            {field('username', '用户名', '沿用 SSH 配置')}
+          <Plus size={13} />
+          SSH ID, Key
+        </button>
+        {credentials && (
+          <fieldset disabled={readonly} className="credential-picker">
             <label className="form-field">
-              端口
-              <input
-                value={port}
-                inputMode="numeric"
-                onChange={(e) => setPort(e.target.value)}
-                placeholder="沿用 SSH 配置"
+              SSH Identity
+              <Select
+                label="SSH Identity"
+                value={value.identityId ?? ''}
+                onChange={(id) =>
+                  setValue((v) => ({
+                    ...v,
+                    identityId: id || null,
+                    identityFile: null,
+                    username: null,
+                  }))
+                }
+                options={[
+                  { value: '', label: '独立配置 / SSH Config' },
+                  ...identities.map((i) => ({
+                    value: i.id,
+                    label: i.name + ' · ' + i.username,
+                  })),
+                ]}
               />
             </label>
-          </div>
-
+            <label className="form-field">
+              SSH Key
+              <Select
+                label="Host SSH Key"
+                value={value.identityFile ?? ''}
+                onChange={(path) =>
+                  setValue((v) => ({
+                    ...v,
+                    identityFile: path || null,
+                    identityId: null,
+                  }))
+                }
+                options={[
+                  { value: '', label: 'SSH Agent / Config' },
+                  ...keys.map((k) => ({ value: k.privatePath, label: k.name })),
+                  ...(value.identityFile &&
+                  !keys.some((k) => k.privatePath === value.identityFile)
+                    ? [{ value: value.identityFile, label: value.identityFile }]
+                    : []),
+                ]}
+              />
+            </label>
+            <div className="credential-links">
+              <button onClick={() => setNested('identity')}>
+                New Identity
+              </button>
+              <button onClick={() => setNested('import')}>Import Key</button>
+              <button onClick={() => setNested('generate')}>
+                Generate Key
+              </button>
+            </div>
+          </fieldset>
+        )}
+      </section>
+      {!readonly && (
+        <details className="property-section property-advanced">
+          <summary>Advanced</summary>
           <label className="form-field">
-            Identity
-            <Select
-              label="主机 Identity"
-              value={value.identityId ?? ''}
-              onChange={(id) =>
-                setValue((v) => ({
-                  ...v,
-                  identityId: id || null,
-                  username: null,
-                  identityFile: null,
-                }))
-              }
-              options={[
-                { value: '', label: '独立配置 / SSH Config' },
-                ...identities.map((i) => ({
-                  value: i.id,
-                  label: `${i.name} · ${i.username}`,
-                })),
-              ]}
+            Host Chaining · ProxyJump
+            <input
+              value={value.proxyJump ?? ''}
+              placeholder="user@jump-host:22"
+              onChange={(e) => set('proxyJump', e.target.value || null)}
             />
           </label>
-          {field(
-            'proxyJump',
-            '跳板 / ProxyJump',
-            'user@jump-host:22 或 SSH Config 别名',
-          )}
           <label className="form-field">
-            密钥
-            <select
-              value={
-                keys.some((k) => k.privatePath === value.identityFile)
-                  ? (value.identityFile ?? '')
-                  : ''
-              }
+            IdentityFile path
+            <input
+              value={value.identityFile ?? ''}
+              placeholder="可选 · 本机私钥路径"
               onChange={(e) =>
                 setValue((v) => ({
                   ...v,
                   identityFile: e.target.value || null,
+                  identityId: null,
                 }))
               }
-            >
-              <option value="">沿用 SSH 配置</option>
-              {keys.map((k) => (
-                <option value={k.privatePath} key={k.privatePath}>
-                  {k.name}
-                </option>
-              ))}
-            </select>
+            />
           </label>
-          {field('identityFile', '私钥路径')}
-        </fieldset>
-        <label className="form-field">
-          标签
-          <input
-            value={(value.tags ?? []).join(', ')}
-            onChange={(e) =>
-              setValue((v) => ({
-                ...v,
-                tags: e.target.value.split(/[,，]/).map((t) => t.trim()),
-              }))
-            }
-          />
-        </label>
-
-        {error && (
-          <div className="inline-error" role="alert">
-            {error}
-          </div>
-        )}
-        <div className="dialog-actions">
-          {host?.id && host.source === 'app' && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onRemove(host)}
-            >
-              <Trash2 size={13} />
-              删除主机
-            </Button>
-          )}
-          <Button type="button" variant="outline" onClick={onClose}>
-            取消
-          </Button>
-          <Button type="submit" disabled={busy}>
-            保存
-          </Button>
+        </details>
+      )}
+      {error && (
+        <div role="alert" className="inline-error">
+          {error}
         </div>
-      </form>
-    </Modal>
+      )}
+    </PropertyPanel>
   );
 }

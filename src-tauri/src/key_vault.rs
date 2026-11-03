@@ -1,0 +1,295 @@
+use crate::{
+    config::ConfigStore,
+    ssh::{self, PublicKey},
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+pub(crate) fn secure_dir(store: &ConfigStore) -> Result<(), String> {
+    fs::create_dir_all(store.key_dir()).map_err(|_| "无法创建密钥目录")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(store.key_dir(), fs::Permissions::from_mode(0o700))
+            .map_err(|_| "无法保护密钥目录")?;
+    }
+    #[cfg(windows)]
+    {
+        let mut who = Command::new("whoami.exe");
+        who.args(["/user", "/fo", "csv", "/nh"]);
+        let text = ssh::bounded_output(who)?;
+        let sid = text
+            .split(',')
+            .last()
+            .unwrap_or("")
+            .trim()
+            .trim_matches('"');
+        if !sid.starts_with("S-1-")
+            || !sid
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == 'S' || c == '-')
+        {
+            return Err("无法确定本机用户 SID".into());
+        }
+        let mut acl = Command::new("icacls.exe");
+        acl.arg(store.key_dir())
+            .args(["/inheritance:r", "/grant:r", &format!("*{sid}:(OI)(CI)F")]);
+        ssh::bounded_output(acl).map_err(|_| "无法保护密钥目录 ACL")?;
+    }
+    Ok(())
+}
+fn inspect(store: &ConfigStore, path: &Path, label: &str) -> Result<PublicKey, String> {
+    if label.trim().is_empty() || label.len() > 120 || label.chars().any(char::is_control) {
+        return Err("Label 需为 1–120 个字符".into());
+    }
+    let path = fs::canonicalize(path).map_err(|_| "密钥文件不存在或不可访问")?;
+    #[cfg(windows)]
+    let path = {
+        let value = path.to_string_lossy();
+        if let Some(rest) = value.strip_prefix(r"\\?\UNC\") {
+            PathBuf::from(format!(r"\\{}", rest))
+        } else if let Some(rest) = value.strip_prefix(r"\\?\") {
+            PathBuf::from(rest)
+        } else {
+            path
+        }
+    };
+    let meta = fs::metadata(&path).map_err(|_| "无法读取密钥属性")?;
+    if !meta.is_file() || meta.len() > 1024 * 1024 {
+        return Err("请选择小于 1 MiB 的 SSH 私钥文件".into());
+    }
+    {
+        use std::io::BufRead;
+        let mut first = String::new();
+        std::io::BufReader::new(fs::File::open(&path).map_err(|_| "无法读取密钥文件")?)
+            .read_line(&mut first)
+            .map_err(|_| "无法读取密钥格式")?;
+        if !first.starts_with("-----BEGIN ") || !first.contains("PRIVATE KEY-----") {
+            return Err("请选择 SSH 私钥，不接受公钥文件或其他格式".into());
+        }
+    }
+    let mut derive = Command::new(ssh::keygen_program());
+    derive.args(["-y", "-P", ""]).arg("-f").arg(&path);
+    let (public, encrypted) = match ssh::bounded_output(derive) {
+        Ok(v) => (v, false),
+        Err(_) => {
+            // OpenSSH keys contain a public portion that can be exported without decrypting the private portion.
+            let mut export = Command::new(ssh::keygen_program());
+            export.args(["-e", "-P", ""]).arg("-f").arg(&path);
+            let rfc=ssh::bounded_output(export).map_err(|_|"无法解析私钥。支持 OpenSSH / PEM；加密 PEM 请先在本机转换为 OpenSSH 格式，口令不会保存。")?;
+            fs::create_dir_all(&store.root).map_err(|_| "无法创建配置目录")?;
+            let temp = store
+                .root
+                .join(format!("public-{}.tmp", uuid::Uuid::new_v4()));
+            {
+                use std::io::Write;
+                let mut file = fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&temp)
+                    .map_err(|_| "无法创建公钥临时文件")?;
+                file.write_all(rfc.as_bytes())
+                    .map_err(|_| "无法写入公钥临时文件")?;
+            }
+            let mut convert = Command::new(ssh::keygen_program());
+            convert.args(["-i", "-m", "RFC4716", "-f"]).arg(&temp);
+            let result = ssh::bounded_output(convert);
+            let _ = fs::remove_file(&temp);
+            (result.map_err(|_| "公钥转换失败")?, true)
+        }
+    };
+    ssh::validate_public_key(&public).map_err(|_| "文件不是支持的 SSH 私钥")?;
+    let mut fingerprint = Command::new(ssh::keygen_program());
+    fingerprint.arg("-lf").arg(&path);
+    let fingerprint = ssh::bounded_output(fingerprint).map_err(|_| "无法计算密钥指纹")?;
+    let algorithm = public
+        .split_whitespace()
+        .next()
+        .unwrap_or("unknown")
+        .to_string();
+    Ok(PublicKey {
+        id: uuid::Uuid::new_v4().to_string(),
+        name: label.trim().into(),
+        private_path: path.display().to_string(),
+        public_key: public.trim().into(),
+        fingerprint: fingerprint.trim().into(),
+        algorithm,
+        source: if path
+            .starts_with(fs::canonicalize(store.key_dir()).unwrap_or_else(|_| store.key_dir()))
+            || path.starts_with(store.key_dir())
+        {
+            "managed"
+        } else {
+            "reference"
+        }
+        .into(),
+        encrypted,
+    })
+}
+pub fn register(
+    store: &ConfigStore,
+    path: &Path,
+    label: &str,
+    managed: bool,
+) -> Result<PublicKey, String> {
+    let key = inspect(store, path, label)?;
+    if !managed || key.source == "managed" {
+        return store.save_key_record(key);
+    }
+    secure_dir(store)?;
+    let target = store
+        .key_dir()
+        .join(format!("import-{}", uuid::Uuid::new_v4()));
+    {
+        use std::io::Write;
+        let bytes = fs::read(&key.private_path).map_err(|_| "无法读取导入文件")?;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&target).map_err(|_| "无法创建托管密钥")?;
+        file.write_all(&bytes).map_err(|_| "无法写入托管密钥")?;
+    }
+    let public = target.with_extension("pub");
+    fs::write(public, key.public_key.as_bytes()).map_err(|_| "无法写入公钥")?;
+    store.save_key_record(PublicKey {
+        private_path: target.display().to_string(),
+        source: "managed".into(),
+        ..key
+    })
+}
+pub fn generate(store: &ConfigStore, name: &str, algorithm: &str) -> Result<PublicKey, String> {
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+    {
+        return Err("文件名仅支持 1–64 位字母、数字、下划线和连字符".into());
+    }
+    if !["ed25519", "rsa"].contains(&algorithm) {
+        return Err("仅支持 Ed25519 与 RSA".into());
+    }
+    secure_dir(store)?;
+    let path = store.key_dir().join(name);
+    if path.exists() || path.with_extension("pub").exists() {
+        return Err("同名密钥已存在，拒绝覆盖".into());
+    }
+    let mut cmd = Command::new(ssh::keygen_program());
+    cmd.args(["-q", "-t", algorithm, "-N", "", "-C", "rovide", "-f"])
+        .arg(&path);
+    if algorithm == "rsa" {
+        cmd.args(["-b", "3072"]);
+    }
+    ssh::bounded_output(cmd).map_err(|_| "密钥生成失败")?;
+    register(store, &path, name, false)
+}
+pub fn pick_file() -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut c = Command::new(
+            PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()))
+                .join("System32/WindowsPowerShell/v1.0/powershell.exe"),
+        );
+        c.args(["-NoProfile","-Sta","-Command","Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Title='Select SSH private key'; if($d.ShowDialog() -eq 'OK'){[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write($d.FileName)}"]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("osascript");
+        c.args([
+            "-e",
+            "try",
+            "-e",
+            "POSIX path of (choose file with prompt \"Select SSH private key\")",
+            "-e",
+            "end try",
+        ]);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = Command::new("zenity");
+        c.args(["--file-selection", "--title=Select SSH private key"]);
+        c
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let output = cmd
+        .output()
+        .map_err(|_| "无法打开系统文件选择器，可粘贴本机私钥路径")?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&output.stdout)
+        .trim_start_matches('\u{feff}')
+        .trim()
+        .to_string();
+    Ok((!text.is_empty()).then_some(text))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reference_import_never_copies_private_material() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let store = ConfigStore::new(tmp.path().join("config"), home);
+        let source = tmp.path().join("external");
+        let mut cmd = Command::new(ssh::keygen_program());
+        cmd.args(["-q", "-t", "ed25519", "-N", "test-only", "-f"])
+            .arg(&source);
+        ssh::bounded_output(cmd).unwrap();
+        let key = register(&store, &source, "Encrypted key", false).unwrap();
+        assert!(key.encrypted);
+        assert_eq!(key.algorithm, "ssh-ed25519");
+        assert!(!store.key_dir().exists());
+        let json = fs::read_to_string(store.root.join("key-references.json")).unwrap();
+        assert!(!json.contains("PRIVATE KEY"));
+        assert!(!json.contains("test-only"));
+        assert_eq!(store.key_records().unwrap().len(), 1);
+    }
+    #[test]
+    fn generated_keys_and_managed_copies_keep_metadata_separate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(tmp.path().join("config"), tmp.path().join("home"));
+        let first = generate(&store, "fixture_ed", "ed25519").unwrap();
+        assert_eq!(first.source, "managed");
+        assert_eq!(first.algorithm, "ssh-ed25519");
+        assert!(generate(&store, "fixture_ed", "ed25519").is_err());
+        let renamed = register(&store, Path::new(&first.private_path), "New label", false).unwrap();
+        assert_eq!(first.id, renamed.id);
+        let external = tmp.path().join("external_rsa");
+        let mut cmd = Command::new(ssh::keygen_program());
+        cmd.args(["-q", "-t", "rsa", "-b", "2048", "-N", "", "-f"])
+            .arg(&external);
+        ssh::bounded_output(cmd).unwrap();
+        let before = fs::read(&external).unwrap();
+        let imported = register(&store, &external, "Managed RSA", true).unwrap();
+        assert_eq!(imported.source, "managed");
+        assert_ne!(Path::new(&imported.private_path), external);
+        assert!(fs::read(&external).unwrap() == before);
+        assert!(fs::read(&imported.private_path).unwrap() == before);
+        assert_eq!(store.key_records().unwrap().len(), 2);
+        let public_file = external.with_extension("pub");
+        assert!(register(&store, &public_file, "Reject public", false).is_err());
+    }
+    #[test]
+    fn rejects_public_keys_and_bad_format() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(tmp.path().join("config"), tmp.path().join("home"));
+        let p = tmp.path().join("bad");
+        fs::write(&p, "not a key").unwrap();
+        assert!(register(&store, &p, "Bad", false).is_err());
+        assert!(generate(&store, "../escape", "ed25519").is_err());
+    }
+}

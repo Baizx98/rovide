@@ -53,6 +53,10 @@ export function Select({
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
+            if (open) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
             setOpen(false);
             return;
           }

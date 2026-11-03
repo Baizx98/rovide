@@ -46,6 +46,10 @@ export interface ResolvedHost {
   identityFiles: string[];
 }
 export interface PublicKey {
+  id?: string;
+  algorithm?: string;
+  source?: string;
+  encrypted?: boolean;
   name: string;
   publicKey: string;
   fingerprint: string;
@@ -60,7 +64,7 @@ export type TerminalRequest =
   | { type: 'local'; directory?: string }
   | { type: 'wsl'; distribution: string; directory?: string }
   | { type: 'ssh'; hostId: string; directory?: string }
-  | { type: 'keygen'; name: string }
+  | { type: 'keygen'; name: string; algorithm?: 'ed25519' | 'rsa' }
   | { type: 'upload'; hostId: string; privatePath: string };
 export async function call<T>(
   command: string,
@@ -131,6 +135,11 @@ export const backend = {
   saveHost: (host: Host) => call<Host>('save_host', { host }),
   removeHost: (id: string) => call<void>('remove_host', { id }),
   resolveHost: (id: string) => call<ResolvedHost>('resolve_host', { id }),
+  pickPrivateKey: () => call<string | null>('pick_private_key'),
+  registerPrivateKey: (path: string, label: string, managed = false) =>
+    call<PublicKey>('register_private_key', { path, label, managed }),
+  createVaultKey: (name: string, algorithm: string) =>
+    call<PublicKey>('create_vault_key', { name, algorithm }),
   keys: () => call<PublicKey[]>('list_keys'),
   start: (
     request: TerminalRequest,
@@ -159,7 +168,11 @@ export const backend = {
         rows,
       });
     if (request.type === 'keygen')
-      return call<string>('generate_key', { ...options, name: request.name });
+      return call<string>('generate_key', {
+        ...options,
+        name: request.name,
+        algorithm: request.algorithm ?? 'ed25519',
+      });
     return call<string>('upload_key', {
       ...options,
       hostId: request.hostId,
