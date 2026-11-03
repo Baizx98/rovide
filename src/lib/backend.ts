@@ -47,6 +47,8 @@ export interface ResolvedHost {
   username: string;
   port: string;
   identityFiles: string[];
+  proxyJump?: string | null;
+  proxyCommand?: string | null;
 }
 export interface PublicKey {
   id?: string;
@@ -89,8 +91,8 @@ export const backend = {
       password: password || null,
     }),
   identities: () => call<Identity[]>('list_identities'),
-  saveIdentity: (identity: Identity) =>
-    call<Identity>('save_identity', { identity }),
+  saveIdentity: (identity: Identity, password?: string) =>
+    call<Identity>('save_identity', { identity, password: password || null }),
   tags: (id: string, tags: string[]) =>
     call<void>('set_host_tags', { id, tags }),
   sftp: async (

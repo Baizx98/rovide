@@ -5097,3 +5097,294 @@ svg.lucide,
   padding: 10px 0;
   font-size: 12px;
 }
+
+/* Keep terminal geometry fixed; only the scrollbar thumb changes on hover. */
+.terminal-screen .xterm-viewport {
+  scrollbar-width: none;
+}
+.terminal-screen .xterm-viewport::-webkit-scrollbar {
+  display: none;
+}
+.terminal-screen
+  .xterm:not(.has-scrollback)
+  .xterm-scrollable-element
+  > .scrollbar {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.terminal-screen
+  .xterm.has-scrollback
+  .xterm-scrollable-element
+  > .scrollbar.vertical {
+  visibility: visible;
+  opacity: 1 !important;
+  pointer-events: auto;
+  width: 10px !important;
+  background: transparent !important;
+}
+.terminal-screen
+  .xterm
+  .xterm-scrollable-element
+  > .scrollbar.vertical
+  > .slider {
+  width: 3px !important;
+  left: auto !important;
+  right: 1px;
+  border-radius: 6px;
+  background: rgba(132, 148, 168, 0.24) !important;
+  transition:
+    width 0.15s,
+    background 0.15s;
+}
+.terminal-screen
+  .xterm
+  .xterm-scrollable-element
+  > .scrollbar.vertical:hover
+  > .slider {
+  width: 7px !important;
+  background: rgba(132, 148, 168, 0.56) !important;
+}
+.terminal-screen .xterm .xterm-scrollable-element > .shadow {
+  display: none !important;
+}
+.distro-logo {
+  color: var(--icon-blue);
+  flex-shrink: 0;
+}
+.vault-empty-state {
+  min-height: 48vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  text-align: center;
+  color: #99a5b5;
+}
+.vault-empty-state h2 {
+  font-size: 15px;
+  font-weight: 500;
+  color: #6c7c90;
+  margin: 0;
+}
+.vault-empty-state p {
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+.vault-property-panel .icon-field input {
+  min-width: 0;
+}
+.environment-variable h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.environment-variable > input + input {
+  margin-top: 10px;
+}
+.vault-log-page .library-toolbar {
+  margin-top: 0;
+  gap: 12px;
+}
+.vault-log-page .library-search {
+  flex: 1;
+  max-width: none;
+}
+.log-summary {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 8px 0 22px;
+  font-size: 11px;
+  color: #8d9aab;
+}
+.log-summary span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.log-summary small {
+  margin-left: auto;
+  font-size: 10px;
+  color: #a5aebb;
+}
+.vault-log-table {
+  min-width: 680px;
+}
+.log-table-header,
+.log-table-row {
+  display: grid;
+  grid-template-columns:
+    minmax(125px, 1fr) minmax(220px, 2.3fr) minmax(130px, 1.4fr)
+    95px 20px;
+  gap: 18px;
+  align-items: center;
+}
+.log-table-header {
+  padding: 12px 18px;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: #9aa5b3;
+  border-bottom: 1px solid #e4e8ef;
+}
+.log-entry {
+  border-bottom: 1px solid #edf0f4;
+}
+.log-table-row {
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  min-height: 78px;
+  border-radius: 8px;
+  color: #7d8b9c;
+}
+.log-table-row:hover,
+.log-entry.expanded {
+  background: #f2f5f9;
+}
+.log-table-row strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: #627389;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-table-row small {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  color: #9aa5b3;
+}
+.log-host {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+.log-host > span:last-child {
+  min-width: 0;
+}
+.log-host .host-summary {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.log-host-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+}
+.log-event {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.log-event i {
+  height: 5px;
+  width: 5px;
+  border-radius: 50%;
+  background: #b4bfcc;
+}
+.log-event.connected i {
+  background: #83a99a;
+}
+.log-event.failed i {
+  background: #c68787;
+}
+.log-event.failed strong {
+  color: #b77e7e;
+}
+.log-duration {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: #99a4b4;
+}
+.log-entry-details {
+  padding: 0 18px 18px 18px;
+}
+.log-entry-details dl {
+  margin: 0;
+  padding: 14px 16px;
+  background: #fafbfd;
+  border-radius: 7px;
+  display: grid;
+  gap: 9px;
+}
+.log-entry-details dl > div {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 12px;
+}
+.log-entry-details dt {
+  font-size: 10px;
+  color: #9ba7b6;
+}
+.log-entry-details dd {
+  font:
+    11px/1.6 Consolas,
+    monospace;
+  color: #7b899b;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.key-vault-main:has(> .vault-empty-state) {
+  display: flex;
+  flex-direction: column;
+}
+.key-vault-main > .vault-empty-state {
+  flex: 1;
+  min-height: 0;
+}
+.vault-empty-state .anchored-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  background: #edf2f8;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #6b84a5;
+}
+.vault-log-page {
+  background: transparent;
+}
+.log-table-header,
+.log-table-row {
+  grid-template-columns:
+    160px minmax(240px, 1.8fr) minmax(160px, 1fr)
+    100px 20px;
+}
+.log-table-header {
+  font-size: 11px;
+}
+.log-table-row strong {
+  font-size: 13px;
+}
+.log-table-row small {
+  font-size: 11px;
+}
+.log-entry:nth-child(even) {
+  background: #f5f7fa70;
+}
+.log-entry:hover,
+.log-entry.expanded {
+  background: #f0f4f9;
+}
+
+.identity-key-select .styled-select {
+  flex: 1;
+  min-width: 0;
+}
+.identity-key-select .styled-select > button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-left: 0;
+}

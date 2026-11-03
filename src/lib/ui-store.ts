@@ -46,6 +46,10 @@ export interface EventLog {
   target: string;
   event: string;
   detail?: string;
+  sessionId?: string;
+  operation?: string;
+  durationMs?: number;
+  directory?: string;
 }
 export interface Snippet {
   id: string;
@@ -55,6 +59,8 @@ export interface Snippet {
 export const useVaultData = create<{
   snippets: Snippet[];
   logs: EventLog[];
+  hostSystems: Record<string, string>;
+  rememberSystem: (id: string, os: string) => void;
   hostUsage: Record<string, { count: number; last: number }>;
   visit: (id: string) => void;
   save: (snippet: Snippet) => void;
@@ -65,6 +71,9 @@ export const useVaultData = create<{
       snippets: [],
       logs: [],
       hostUsage: {},
+      hostSystems: {},
+      rememberSystem: (id, os) =>
+        set((s) => ({ hostSystems: { ...s.hostSystems, [id]: os } })),
       visit: (id) =>
         set((s) => ({
           hostUsage: {

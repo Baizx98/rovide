@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import {
   KeyRound,
+  Check,
+  LockKeyhole,
+  TextCursorInput,
   UserRound,
   Plus,
   ChevronDown,
@@ -101,6 +104,8 @@ export function KeyVault({
       clearTimeout(timer);
     };
   }, [mode, path, privateText]);
+  const [identityPassword, setIdentityPassword] = useState('');
+  const [loading, setLoading] = useState(desktop);
   const [protectedKey, setProtectedKey] = useState(true);
   const [pending, setPending] = useState<{ id: string; name: string } | null>(
     null,
@@ -118,7 +123,7 @@ export function KeyVault({
     ack,
     identity,
   });
-  const dirty = !!mode && baseline !== snapshot;
+  const dirty = !!mode && (baseline !== snapshot || !!identityPassword);
   const guard = useDiscardGuard(dirty);
   useEffect(() => onDirty?.(dirty), [dirty]);
   useEffect(() => {
@@ -156,6 +161,8 @@ export function KeyVault({
       setIdentities(i);
     } catch {
       setError('无法读取本机 Key Vault');
+    } finally {
+      setLoading(false);
     }
   };
   useEffect(() => {
@@ -164,6 +171,7 @@ export function KeyVault({
   const begin = (next: KeyMode, key?: PublicKey, id?: Identity) => {
     const value = id ?? { id: '', name: '', username: '', identityFile: null };
     setPending(null);
+    setIdentityPassword('');
     setMode(next);
     setSelected(key ?? null);
     setLabel(key?.name ?? '');
@@ -225,6 +233,7 @@ export function KeyVault({
     guard.request(() => {
       setPending(null);
       setPrivateText('');
+      setIdentityPassword('');
       if (embedded) onBack?.();
       else setMode(null);
     });
@@ -249,7 +258,8 @@ export function KeyVault({
       }
 
       if (mode === 'identity' || mode === 'editIdentity') {
-        const value = await backend.saveIdentity(identity);
+        const value = await backend.saveIdentity(identity, identityPassword);
+        setIdentityPassword('');
         await load();
         setBaseline(snapshot);
         if (onIdentity) onIdentity(value);
@@ -298,78 +308,120 @@ export function KeyVault({
         if (!busy) close();
       }}
       actions={
-        <AnchoredPopover label="密钥操作" icon={<MoreHorizontal size={16} />}>
-          <p className="key-help">
-            已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。
-          </p>
-          {selected && (
-            <button
-              className="key-menu-action"
-              onClick={() =>
-                void navigator.clipboard
-                  .writeText(selected.fingerprint)
-                  .catch(() => setError('复制失败'))
-              }
+        <>
+          {isIdentity &&
+            identity.name.trim() &&
+            identity.username.trim() &&
+            dirty && (
+              <button
+                className="icon-button"
+                aria-label="Save Identity"
+                title="Save Identity"
+                disabled={busy}
+                onClick={() => void save()}
+              >
+                <Check size={18} />
+              </button>
+            )}
+          {!isIdentity && (
+            <AnchoredPopover
+              label="密钥操作"
+              icon={<MoreHorizontal size={16} />}
             >
-              Copy fingerprint
-            </button>
+              <p className="key-help">
+                已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。
+              </p>
+              {selected && (
+                <button
+                  className="key-menu-action"
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(selected.fingerprint)
+                      .catch(() => setError('复制失败'))
+                  }
+                >
+                  Copy fingerprint
+                </button>
+              )}
+            </AnchoredPopover>
           )}
-        </AnchoredPopover>
+        </>
       }
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={busy}>
             返回
           </Button>
-          <Button
-            onClick={() => void save()}
-            disabled={
-              busy ||
-              !!pending ||
-              (!isIdentity && !label.trim()) ||
-              (mode === 'import' && !path.trim() && !privateText.trim()) ||
-              (mode === 'view' && selected?.source === 'system') ||
-              (mode === 'generate' && !protectedKey && !ack) ||
-              (isIdentity &&
-                (!identity.name.trim() || !identity.username.trim()))
-            }
-          >
-            {busy || pending
-              ? '处理中…'
-              : mode === 'generate'
-                ? 'Generate'
-                : mode === 'import'
-                  ? 'Import'
-                  : onPick
-                    ? '保存并使用'
-                    : 'Save'}
-          </Button>
+          {!isIdentity && (
+            <Button
+              onClick={() => void save()}
+              disabled={
+                busy ||
+                !!pending ||
+                (!isIdentity && !label.trim()) ||
+                (mode === 'import' && !path.trim() && !privateText.trim()) ||
+                (mode === 'view' && selected?.source === 'system') ||
+                (mode === 'generate' && !protectedKey && !ack) ||
+                (isIdentity &&
+                  (!identity.name.trim() || !identity.username.trim()))
+              }
+            >
+              {busy || pending
+                ? '处理中…'
+                : mode === 'generate'
+                  ? 'Generate'
+                  : mode === 'import'
+                    ? 'Import'
+                    : onPick
+                      ? '保存并使用'
+                      : 'Save'}
+            </Button>
+          )}
         </>
       }
     >
       {isIdentity ? (
         <section className="property-section">
           <h3>Identity</h3>
-          <label className="form-field">
-            Label
+          <label className="icon-field">
+            <TextCursorInput size={16} />
             <input
+              aria-label="Identity Label"
+              placeholder="Label"
               value={identity.name}
               onChange={(e) =>
                 setIdentity({ ...identity, name: e.target.value })
               }
             />
           </label>
-          <label className="form-field">
-            Username
+          <label className="icon-field">
+            <UserRound size={16} />
             <input
+              aria-label="Identity Username"
+              placeholder="Username"
               value={identity.username}
               onChange={(e) =>
                 setIdentity({ ...identity, username: e.target.value })
               }
             />
           </label>
-          <label className="form-field">
-            SSH Key
+          <label className="icon-field">
+            <LockKeyhole size={16} />
+            <input
+              aria-label="Identity Password"
+              placeholder={
+                identity.id
+                  ? 'Password · 留空保留已保存密码'
+                  : 'Password · 可选'
+              }
+              type="password"
+              autoComplete="new-password"
+              value={identityPassword}
+              onChange={(e) => setIdentityPassword(e.target.value)}
+            />
+          </label>
+          <label className="icon-field identity-key-select">
+            <KeyRound size={16} />
             <Select
               label="Identity SSH Key"
               value={identity.identityFile ?? ''}
@@ -383,7 +435,8 @@ export function KeyVault({
             />
           </label>
           <p className="key-help">
-            Identity 只保存用户名和密钥引用，可被多个 Host 复用。
+            用户名、受保护密码或托管密钥可被多个 Host
+            复用。已保存密码不会载入表单。
           </p>
         </section>
       ) : (
@@ -590,52 +643,31 @@ export function KeyVault({
     <div className={embedded ? 'embedded-key-vault' : 'key-vault-layout'}>
       {!embedded && (
         <main className="key-vault-main">
-          <div className="library-toolbar">
-            <label className="library-search">
-              <Search size={15} />
-              <input
-                aria-label="搜索密钥或身份"
-                placeholder="Search Keys & Identities"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <div className="view-switch">
-              <button aria-label="密钥网格" onClick={() => setView('grid')}>
-                <Grid2X2 size={15} />
-              </button>
-              <button aria-label="密钥列表" onClick={() => setView('list')}>
-                <List size={15} />
-              </button>
-            </div>
-            <AnchoredPopover
-              label="New Key"
-              icon={
-                <>
-                  <Plus size={14} />
-                  <span>New Key</span>
-                  <ChevronDown size={12} />
-                </>
-              }
-            >
-              <div className="vault-dropdown-navigation">
-                {[
-                  ['generate', 'Generate Key'],
-                  ['identity', 'New Identity'],
-                  ['import', 'Import Key'],
-                ].map(([type, text]) => (
-                  <button
-                    key={type}
-                    data-dismiss-popover
-                    onClick={() => guard.request(() => begin(type as KeyMode))}
-                  >
-                    {text}
-                  </button>
-                ))}
+          {(loading || keys.length > 0 || identities.length > 0) && (
+            <div className="library-toolbar">
+              <label className="library-search">
+                <Search size={15} />
+                <input
+                  aria-label="搜索密钥或身份"
+                  placeholder="Search Keys & Identities"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <div className="view-switch">
+                <button aria-label="密钥网格" onClick={() => setView('grid')}>
+                  <Grid2X2 size={15} />
+                </button>
+                <button aria-label="密钥列表" onClick={() => setView('list')}>
+                  <List size={15} />
+                </button>
               </div>
-            </AnchoredPopover>
-          </div>
-          <h3 className="key-section-title">Keys</h3>
+              <NewCredentialMenu
+                onSelect={(mode) => guard.request(() => begin(mode))}
+              />
+            </div>
+          )}
+          {keys.length > 0 && <h3 className="key-section-title">Keys</h3>}
           <div
             className={`key-vault-grid ${view === 'list' ? 'key-vault-list' : ''}`}
           >
@@ -696,12 +728,9 @@ export function KeyVault({
                 />
               ))}
           </div>
-          {!keys.length && (
-            <p className="empty-caption">
-              还没有密钥，选择 New Key 生成或导入。
-            </p>
+          {identities.length > 0 && (
+            <h3 className="key-section-title">Identities</h3>
           )}
-          <h3 className="key-section-title">Identities</h3>
           <div className="key-vault-grid">
             {identities
               .filter((i) =>
@@ -742,8 +771,19 @@ export function KeyVault({
                 />
               ))}
           </div>
-          {!identities.length && (
-            <p className="empty-caption">还没有 SSH Identity</p>
+          {!loading && !keys.length && !identities.length && (
+            <div className="vault-empty-state">
+              <KeyRound size={32} />
+              <h2>还没有密钥或身份</h2>
+              <NewCredentialMenu
+                onSelect={(mode) => guard.request(() => begin(mode))}
+              />
+            </div>
+          )}
+          {loading && (
+            <p className="quiet-empty" role="status">
+              正在读取 Key Vault…
+            </p>
           )}
           {error && !mode && <div className="inline-error">{error}</div>}
         </main>
@@ -783,5 +823,40 @@ export function KeyVault({
         )}
       </Modal>
     </div>
+  );
+}
+
+function NewCredentialMenu({
+  onSelect,
+}: {
+  onSelect: (mode: KeyMode) => void;
+}) {
+  return (
+    <AnchoredPopover
+      label="New Key"
+      icon={
+        <>
+          <Plus size={14} />
+          <span>New Key</span>
+          <ChevronDown size={12} />
+        </>
+      }
+    >
+      <div className="vault-dropdown-navigation">
+        {[
+          ['generate', 'Generate Key'],
+          ['identity', 'New Identity'],
+          ['import', 'Import Key'],
+        ].map(([type, text]) => (
+          <button
+            key={type}
+            data-dismiss-popover
+            onClick={() => onSelect(type as KeyMode)}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </AnchoredPopover>
   );
 }

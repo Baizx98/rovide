@@ -1,3 +1,4 @@
+import { useVaultData } from '../lib/ui-store';
 import { useEffect, useState } from 'react';
 import { backend, desktop, type ResolvedHost } from '../lib/backend';
 import {
@@ -30,16 +31,27 @@ export function HostIcon({
   size?: number;
   local?: boolean;
 }) {
+  const detected = useVaultData((s) =>
+    host ? s.hostSystems?.[host.id] : undefined,
+  );
+  if (
+    !local &&
+    detected &&
+    ['ubuntu', 'debian', 'fedora', 'arch'].includes(detected)
+  )
+    return <DistroLogo os={detected} size={size} />;
   const Icon = local
     ? Monitor
-    : {
-        container: Container,
-        windows: Monitor,
-        mac: Apple,
-        linux: Terminal,
-        cloud: Cloud,
-        server: Server,
-      }[hostKind(host)];
+    : detected
+      ? Terminal
+      : {
+          container: Container,
+          windows: Monitor,
+          mac: Apple,
+          linux: Terminal,
+          cloud: Cloud,
+          server: Server,
+        }[hostKind(host)];
   return <Icon size={size} strokeWidth={1.6} aria-hidden="true" />;
 }
 export function hostSummary(host?: Host) {
@@ -89,5 +101,53 @@ export function HostSummary({ host }: { host?: Host }) {
     <small className="host-summary" title={text}>
       {text}
     </small>
+  );
+}
+
+function DistroLogo({ os, size }: { os: string; size: number }) {
+  return (
+    <svg
+      className="distro-logo"
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      role="img"
+      aria-label={os}
+    >
+      <title>{os}</title>
+      {os === 'ubuntu' ? (
+        <>
+          <circle
+            cx="16"
+            cy="16"
+            r="8.5"
+            strokeDasharray="12 5.8"
+            transform="rotate(-20 16 16)"
+          />
+          <circle cx="16" cy="4.5" r="2.4" fill="currentColor" stroke="none" />
+          <circle cx="6" cy="21.8" r="2.4" fill="currentColor" stroke="none" />
+          <circle cx="26" cy="21.8" r="2.4" fill="currentColor" stroke="none" />
+        </>
+      ) : os === 'debian' ? (
+        <path
+          d="M18 29C9 25 6 20 7 13 8 5 18 2 24 8c6 7-1 16-8 13-5-2-4-8 0-10 4-2 8 2 6 5-1 2-4 2-5 0"
+          strokeLinecap="round"
+        />
+      ) : os === 'fedora' ? (
+        <>
+          <path d="M5 27V15a12 12 0 1 1 12 12Z" />
+          <path
+            d="M11 19h10m-7 7V12c0-5 8-5 8 0"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+        </>
+      ) : (
+        <path d="m16 3 12 26-8-5-2-7h-4l-2 7-8 5Z" />
+      )}
+    </svg>
   );
 }

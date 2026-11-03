@@ -40,15 +40,16 @@ vi.mock('@xterm/xterm', () => ({
       fake.terminals.push(this);
     }
     loadAddon() {}
-    buffer = { active: { type: 'normal' } };
+    buffer = { active: { type: 'normal' }, normal: { baseY: 0 } };
     parsed?: () => void;
     onWriteParsed(callback: () => void) {
       this.parsed = callback;
     }
     onData() {}
     onResize() {}
+    onScroll() {}
     open() {
-      this.element = {};
+      this.element = { classList: { toggle: vi.fn() } };
     }
     writeln() {}
     write() {}
@@ -67,7 +68,7 @@ import {
   queueTerminal,
   useTerminalStatus,
 } from './terminal-runtime';
-import { usePreferences } from './ui-store';
+import { usePreferences, useVaultData } from './ui-store';
 describe('live terminal theme switching', () => {
   it('recolors an existing xterm without resetting its buffer or reopening its PTY', async () => {
     vi.stubGlobal(
@@ -93,19 +94,45 @@ describe('live terminal theme switching', () => {
       expect(terminal.options.theme.background).toBe('#17191C');
       usePreferences.getState().set({ terminalTheme: 'light' });
       expect(terminal.options.theme.foreground).toBe('#596579');
+      const osHandler = terminal.parser.registerOscHandler.mock.calls.find(
+        (call: any[]) => call[0] === 778,
+      )?.[1];
+      osHandler('rovide-os=../invalid');
+      expect(
+        useVaultData.getState().hostSystems['authorized-host'],
+      ).toBeUndefined();
+      osHandler('rovide-os=ubuntu');
+      expect(useVaultData.getState().hostSystems['authorized-host']).toBe(
+        'ubuntu',
+      );
       expect(fake.start).toHaveBeenCalledTimes(1);
       expect(fake.close).not.toHaveBeenCalled();
       expect(terminal.reset).toHaveBeenCalledTimes(1);
+      terminal.buffer.normal.baseY = 50;
+      terminal.parsed();
+      expect(terminal.element.classList.toggle).toHaveBeenLastCalledWith(
+        'has-scrollback',
+        true,
+      );
       terminal.buffer.active.type = 'alternate';
       terminal.parsed();
       expect(
         useTerminalStatus.getState().sessions['theme-test'].alternateScreen,
       ).toBe(true);
+      expect(terminal.element.classList.toggle).toHaveBeenLastCalledWith(
+        'has-scrollback',
+        false,
+      );
+      terminal.buffer.normal.baseY = 0;
       terminal.buffer.active.type = 'normal';
       terminal.parsed();
       expect(
         useTerminalStatus.getState().sessions['theme-test'].alternateScreen,
       ).toBe(false);
+      expect(terminal.element.classList.toggle).toHaveBeenLastCalledWith(
+        'has-scrollback',
+        false,
+      );
       detach();
       disposeTerminal('theme-test');
     } finally {

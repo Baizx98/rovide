@@ -68,9 +68,13 @@ export function SftpExplorer({
       setCache((s) => ({ ...s, [owner]: result }));
       setInput(result.path);
       setSelected('');
-      useVaultData
-        .getState()
-        .log({ category: 'sftp', target: owner, event: 'list' });
+      useVaultData.getState().log({
+        category: 'sftp',
+        target: owner,
+        event: 'list',
+        directory: result.path,
+        detail: result.entries.length + ' entries',
+      });
     } catch (e) {
       if (token === generation.current) setError(String(e));
       useVaultData
@@ -131,6 +135,7 @@ export function SftpExplorer({
         target: owner,
         event: `${action} completed`,
         detail: `${result.bytes} bytes`,
+        directory: remote,
       });
       if (token !== generation.current) return;
       setTransfer(null);

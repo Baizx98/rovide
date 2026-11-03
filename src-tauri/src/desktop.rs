@@ -28,8 +28,22 @@ fn list_identities(config: tauri::State<'_, ConfigStore>) -> Result<Vec<config::
 fn save_identity(
     config: tauri::State<'_, ConfigStore>,
     identity: config::Identity,
+    password: Option<String>,
 ) -> Result<config::Identity, String> {
-    config.save_identity(identity)
+    let previous = config
+        .identities()?
+        .into_iter()
+        .find(|i| i.id == identity.id);
+    let saved = config.save_identity(identity)?;
+    if let Some(secret) = password.filter(|s| !s.is_empty()) {
+        if let Err(error) = crate::secure_store::save_password(&config, &saved.id, &secret) {
+            config
+                .rollback_identity(&saved.id, previous)
+                .map_err(|_| "凭据保存失败，Identity 回滚失败，请刷新检查")?;
+            return Err(error);
+        }
+    }
+    Ok(saved)
 }
 #[tauri::command]
 fn set_host_tags(
@@ -206,7 +220,15 @@ async fn connect_ssh(
     on_event: Channel<TerminalEvent>,
 ) -> Result<String, String> {
     let host = config.host(&host_id)?;
-    let password = crate::secure_store::password(&config, &host_id)?;
+    let mut password = crate::secure_store::password(&config, &host_id)?;
+    if password.is_none() {
+        if let Some(identity) = config.identities()?.into_iter().find(|i| {
+            Some(&i.id) == host.identity_id.as_ref() && Some(&i.username) == host.username.as_ref()
+        }) {
+            password = crate::secure_store::password(&config, &identity.id)?;
+        }
+    }
+
     let terminals = terminals.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let marker = format!("rovide-{}", uuid::Uuid::new_v4());

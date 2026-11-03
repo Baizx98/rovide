@@ -39,7 +39,17 @@ function update(id: string, status: RuntimeStatus) {
       category: 'terminal',
       target: status.hostId ?? id,
       event: status.status,
-      detail: status.code != null ? `exit ${status.code}` : undefined,
+      detail:
+        status.code != null
+          ? `exit ${status.code}`
+          : status.message?.slice(0, 500),
+      sessionId: id,
+      operation: status.operation,
+      directory: status.cwd,
+      durationMs:
+        ['closed', 'error'].includes(status.status) && status.startedAt
+          ? Math.max(0, Date.now() - status.startedAt)
+          : undefined,
     });
   useTerminalStatus.setState((s) => ({
     sessions: { ...s.sessions, [id]: status },
@@ -109,7 +119,22 @@ function entryFor(id: string): Entry {
       }));
     return true;
   });
+  const scrollState = () =>
+    terminal.element?.classList.toggle(
+      'has-scrollback',
+      terminal.buffer.active.type === 'normal' &&
+        terminal.buffer.normal.baseY > 0,
+    );
+  terminal.onResize(scrollState);
+  terminal.onScroll(scrollState);
+  terminal.parser.registerOscHandler(778, (data) => {
+    const os = /^rovide-os=([a-z0-9._-]{1,32})$/.exec(data)?.[1];
+    if (os && entry!.request?.type === 'ssh')
+      useVaultData.getState().rememberSystem(entry!.request.hostId, os);
+    return true;
+  });
   terminal.onWriteParsed(() => {
+    scrollState();
     const previous = useTerminalStatus.getState().sessions[id];
     const alternateScreen = terminal.buffer.active.type === 'alternate';
     if (previous && previous.alternateScreen !== alternateScreen)
@@ -179,6 +204,7 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
   update(id, {
     status: request.type === 'ssh' ? 'connecting' : 'running',
     operation: request.type,
+    startedAt: Date.now(),
   });
   entry.terminal.options.disableStdin = false;
   try {

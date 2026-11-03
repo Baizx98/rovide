@@ -25,6 +25,7 @@ import {
   type TerminalRequest,
   type PublicKey,
   type Identity,
+  type ResolvedHost,
 } from '../lib/backend';
 import { usePreferences } from '../lib/ui-store';
 import { Button } from './ui/button';
@@ -224,6 +225,13 @@ function HostLibrary({
               selected={editing?.id === h.id}
               onOpen={() => onLaunch({ type: 'ssh', hostId: h.id }, h.name, h)}
               onEdit={() => open(h)}
+              onSelect={
+                editing
+                  ? () => {
+                      if (editing.id !== h.id) open(h);
+                    }
+                  : undefined
+              }
               actions={[
                 {
                   label: 'Quick Connect',
@@ -335,7 +343,25 @@ function HostEditor({
     [error, setError] = useState('');
   const readonly = host.source === 'system';
   const [password, setPassword] = useState('');
-  const [chainPage, setChainPage] = useState(false);
+  const [subpage, setSubpage] = useState<
+    'chain' | 'proxy' | 'environment' | null
+  >(null);
+  const [resolved, setResolved] = useState<ResolvedHost>();
+  useEffect(() => {
+    if (!readonly || !desktop) return;
+    let active = true;
+    void backend
+      .resolveHost(host.id)
+      .then((v) => {
+        if (active) setResolved(v);
+      })
+      .catch((e) => {
+        if (active) setError(String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [host.id, readonly]);
   const load = () => {
     if (desktop)
       void Promise.all([backend.keys(), backend.identities()])
@@ -431,15 +457,32 @@ function HostEditor({
         }}
       />
     );
-  if (chainPage)
+  if (subpage === 'proxy' || subpage === 'environment')
+    return (
+      <HostOptionsPage
+        page={subpage}
+        host={value}
+        onDirty={setNestedDirty}
+        onBack={() => {
+          setNestedDirty(false);
+          setSubpage(null);
+        }}
+        onApply={(patch) => {
+          setValue((v) => ({ ...v, ...patch }));
+          setNestedDirty(false);
+          setSubpage(null);
+        }}
+      />
+    );
+  if (subpage === 'chain')
     return (
       <PropertyPanel
         title="Host Chaining"
         source="Rovide Vault"
-        onClose={() => setChainPage(false)}
-        footer={<Button onClick={() => setChainPage(false)}>Done</Button>}
+        onClose={() => setSubpage(null)}
+        footer={<Button onClick={() => setSubpage(null)}>Done</Button>}
       >
-        <button className="credential-add" onClick={() => setChainPage(false)}>
+        <button className="credential-add" onClick={() => setSubpage(null)}>
           <ArrowLeft size={14} />
           Host Properties
         </button>
@@ -557,9 +600,11 @@ function HostEditor({
           <HostIcon host={value} size={25} />
           <input
             aria-label="IP or Hostname"
-            disabled={readonly}
+            readOnly={readonly}
             placeholder="IP or Hostname"
-            value={value.target}
+            value={
+              readonly ? (resolved?.hostname ?? value.target) : value.target
+            }
             onChange={(e) => set('target', e.target.value)}
           />
         </div>
@@ -596,7 +641,7 @@ function HostEditor({
             aria-label="SSH Port"
             disabled={readonly}
             inputMode="numeric"
-            value={port}
+            value={readonly ? (resolved?.port ?? port) : port}
             placeholder="SSH Port · 22"
             onChange={(e) => setPort(e.target.value)}
           />
@@ -606,7 +651,11 @@ function HostEditor({
           <input
             aria-label="Username"
             disabled={readonly}
-            value={value.username ?? ''}
+            value={
+              readonly
+                ? (resolved?.username ?? value.username ?? '')
+                : (value.username ?? '')
+            }
             placeholder="Username"
             onChange={(e) => set('username', e.target.value || null)}
           />
@@ -626,15 +675,28 @@ function HostEditor({
             />
           </label>
         )}
-        <button
-          className="credential-add"
-          disabled={readonly}
-          onClick={() => setCredentials(!credentials)}
-        >
-          <Plus size={13} />
-          SSH ID, Key
-        </button>
-        {credentials && (
+        {readonly && (
+          <label className="form-field">
+            SSH Key files
+            <textarea
+              aria-label="SSH Key files"
+              rows={4}
+              readOnly
+              value={resolved?.identityFiles.join('\n') ?? ''}
+              placeholder="正在读取有效 SSH 配置…"
+            />
+          </label>
+        )}
+        {!readonly && (
+          <button
+            className="credential-add"
+            onClick={() => setCredentials(!credentials)}
+          >
+            <Plus size={13} />
+            SSH ID, Key
+          </button>
+        )}
+        {!readonly && credentials && (
           <fieldset disabled={readonly} className="credential-picker">
             <label className="form-field">
               SSH Identity
@@ -696,7 +758,7 @@ function HostEditor({
         <>
           <section className="property-section">
             <h3>Host Chaining</h3>
-            <button className="chain-entry" onClick={() => setChainPage(true)}>
+            <button className="chain-entry" onClick={() => setSubpage('chain')}>
               <Network size={16} />
               <span>
                 {value.jumpHosts?.length
@@ -707,26 +769,25 @@ function HostEditor({
             </button>
           </section>
           <section className="property-section">
-            <h3>Proxy</h3>
-            <input
-              aria-label="ProxyCommand"
-              placeholder="ProxyCommand · 例如 nc -x proxy:1080 %h %p"
-              value={value.proxyCommand ?? ''}
-              onChange={(e) => set('proxyCommand', e.target.value || null)}
-            />
-            <p className="key-help">
-              使用本机已安装的代理命令。与 Host Chaining 互斥。
-            </p>
+            <button className="chain-entry" onClick={() => setSubpage('proxy')}>
+              <Network size={16} />
+              <span>Proxy</span>
+              <small>{value.proxyCommand ? '已配置' : '未设置'}</small>
+              <Plus size={14} />
+            </button>
           </section>
           <section className="property-section">
-            <h3>Environment Variables</h3>
-            <textarea
-              aria-label="Environment Variables"
-              rows={3}
-              placeholder={'NAME=value\n每行一个变量，需服务器 AcceptEnv 允许'}
-              value={value.environment ?? ''}
-              onChange={(e) => set('environment', e.target.value)}
-            />
+            <button
+              className="chain-entry"
+              onClick={() => setSubpage('environment')}
+            >
+              <TextCursorInput size={16} />
+              <span>Environment Variables</span>
+              <small>
+                {value.environment?.split('\n').filter(Boolean).length || 0}
+              </small>
+              <Plus size={14} />
+            </button>
           </section>
           <section className="property-section">
             <h3>Character Encoding</h3>
@@ -740,5 +801,176 @@ function HostEditor({
         </div>
       )}
     </PropertyPanel>
+  );
+}
+
+function HostOptionsPage({
+  page,
+  host,
+  onBack,
+  onApply,
+  onDirty,
+}: {
+  onDirty: (dirty: boolean) => void;
+  page: 'proxy' | 'environment';
+  host: Host;
+  onBack: () => void;
+  onApply: (patch: Partial<Host>) => void;
+}) {
+  const [proxy, setProxy] = useState(host.proxyCommand ?? '');
+  const [variables, setVariables] = useState(() =>
+    (host.environment ?? '')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const i = line.indexOf('=');
+        return { name: line.slice(0, i), value: line.slice(i + 1) };
+      }),
+  );
+  const [dirty, setDirty] = useState(false);
+  const guard = useDiscardGuard(dirty);
+  useEffect(() => onDirty(dirty), [dirty]);
+  const valid =
+    page === 'proxy'
+      ? !/[\r\n\0]/.test(proxy)
+      : variables.every(
+          (v) =>
+            /^[A-Za-z_][A-Za-z0-9_]*$/.test(v.name) &&
+            !/[\r\n\0]/.test(v.value),
+        ) && new Set(variables.map((v) => v.name)).size === variables.length;
+  const apply = () =>
+    onApply(
+      page === 'proxy'
+        ? { proxyCommand: proxy.trim() || null }
+        : {
+            environment: variables
+              .map((v) => v.name + '=' + v.value)
+              .join('\n'),
+          },
+    );
+  return (
+    <>
+      <PropertyPanel
+        title={page === 'proxy' ? 'Proxy' : 'Environment Variables'}
+        source="Host Properties"
+        onClose={() => guard.request(onBack)}
+        footer={
+          <Button variant="outline" onClick={() => guard.request(onBack)}>
+            返回
+          </Button>
+        }
+        actions={
+          <button
+            className="icon-button"
+            aria-label="应用配置"
+            title="应用到 Host 草稿"
+            disabled={!valid}
+            onClick={apply}
+          >
+            <Check size={18} />
+          </button>
+        }
+      >
+        <button
+          className="credential-add"
+          onClick={() => guard.request(onBack)}
+        >
+          <ArrowLeft size={14} />
+          Host Properties
+        </button>
+        {page === 'proxy' ? (
+          <section className="property-section">
+            <h3>SSH ProxyCommand</h3>
+            <p className="key-help">
+              使用本机已安装的代理程序连接目标主机。%h 和 %p 由 OpenSSH
+              替换为目标地址与端口。此选项与 Host Chaining 互斥。
+            </p>
+            <textarea
+              aria-label="ProxyCommand"
+              rows={4}
+              placeholder="例如 nc -x proxy:1080 %h %p"
+              value={proxy}
+              onChange={(e) => {
+                setProxy(e.target.value);
+                setDirty(true);
+              }}
+            />
+          </section>
+        ) : (
+          <>
+            <section className="property-section">
+              <p className="key-help">
+                为当前 Host 设置 SSH 环境变量。服务器需要允许
+                AcceptEnv，常见允许项为 LANG、LC_*。
+              </p>
+              <button
+                className="chain-add"
+                onClick={() => {
+                  setVariables((v) => [...v, { name: '', value: '' }]);
+                  setDirty(true);
+                }}
+              >
+                <Plus size={15} />
+                Add a variable
+              </button>
+            </section>
+            {variables.map((v, i) => (
+              <section
+                className="property-section environment-variable"
+                key={i}
+              >
+                <h3>
+                  Variable
+                  <button
+                    className="icon-button"
+                    aria-label={'删除变量 ' + (i + 1)}
+                    onClick={() => {
+                      setVariables((v) => v.filter((_, j) => i !== j));
+                      setDirty(true);
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </h3>
+                <input
+                  aria-label={'变量名 ' + (i + 1)}
+                  placeholder="Variable"
+                  value={v.name}
+                  onChange={(e) => {
+                    setVariables((values) =>
+                      values.map((v, j) =>
+                        j === i ? { ...v, name: e.target.value } : v,
+                      ),
+                    );
+                    setDirty(true);
+                  }}
+                />
+                <input
+                  aria-label={'变量值 ' + (i + 1)}
+                  placeholder="Value"
+                  value={v.value}
+                  onChange={(e) => {
+                    setVariables((values) =>
+                      values.map((v, j) =>
+                        j === i ? { ...v, value: e.target.value } : v,
+                      ),
+                    );
+                    setDirty(true);
+                  }}
+                />
+              </section>
+            ))}
+          </>
+        )}
+        {!valid && (
+          <p role="alert" className="inline-error">
+            {page === 'proxy'
+              ? '代理命令不能包含换行'
+              : '变量名需唯一，以字母或下划线开头；名称和值不能包含换行。'}
+          </p>
+        )}
+      </PropertyPanel>
+      {guard.confirmation}
+    </>
   );
 }

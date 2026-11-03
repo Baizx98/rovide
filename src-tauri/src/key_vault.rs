@@ -398,6 +398,39 @@ mod tests {
         assert!(Path::new(&original.private_path).exists());
     }
     #[test]
+    fn removes_scanned_managed_keys_without_a_metadata_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(tmp.path().join(".rovide"), tmp.path().join("home"));
+        let generated = generate(&store, "orphan_fixture", "ed25519").unwrap();
+        store
+            .write_json("key-references.json", &Vec::<PublicKey>::new())
+            .unwrap();
+        let scanned = ssh::list_keys(&store)
+            .unwrap()
+            .into_iter()
+            .find(|k| k.name == "orphan_fixture")
+            .unwrap();
+        assert_eq!(scanned.source, "managed");
+        assert_ne!(scanned.id, generated.id);
+        let duplicate = store.key_dir().join("duplicate_fixture");
+        fs::copy(&generated.private_path, &duplicate).unwrap();
+        fs::copy(
+            Path::new(&generated.private_path).with_extension("pub"),
+            duplicate.with_extension("pub"),
+        )
+        .unwrap();
+        let all = ssh::list_keys(&store).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_ne!(all[0].id, all[1].id);
+        store.remove_key(&scanned.id).unwrap();
+        assert!(!Path::new(&generated.private_path).exists());
+        let remaining = ssh::list_keys(&store).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert!(duplicate.exists());
+        store.remove_key(&remaining[0].id).unwrap();
+        assert!(ssh::list_keys(&store).unwrap().is_empty());
+    }
+    #[test]
     fn rejects_public_keys_and_bad_format() {
         let tmp = tempfile::tempdir().unwrap();
         let store = ConfigStore::new(tmp.path().join("config"), tmp.path().join("home"));

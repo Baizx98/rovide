@@ -207,14 +207,23 @@ impl ConfigStore {
     pub fn remove_key(&self, id: &str) -> Result<(), String> {
         let _guard = self.lock.lock().map_err(|e| e.to_string())?;
         let mut records = self.key_records()?;
-        let key = records
-            .iter()
+        let key = crate::ssh::list_keys(self)?
+            .into_iter()
             .find(|k| k.id == id)
-            .cloned()
-            .ok_or("本机 SSH 密钥为只读来源")?;
+            .ok_or("密钥不存在，请刷新列表")?;
         let path = Path::new(&key.private_path);
         if key.source != "managed" || !path.starts_with(self.key_dir()) {
             return Err("本机密钥为只读来源".into());
+        }
+        let root = fs::canonicalize(self.key_dir()).map_err(|_| "托管密钥目录不可访问")?;
+        for file in [path.to_path_buf(), path.with_extension("pub")] {
+            if file.exists()
+                && !fs::canonicalize(file)
+                    .map_err(|_| "无法验证密钥文件位置")?
+                    .starts_with(&root)
+            {
+                return Err("拒绝删除托管目录之外的文件".into());
+            }
         }
         let mut users: Vec<String> = self
             .read()?
@@ -285,6 +294,19 @@ impl ConfigStore {
         values.push(value.clone());
         self.write_json("identities.json", &values)?;
         Ok(value)
+    }
+    pub(crate) fn rollback_identity(
+        &self,
+        id: &str,
+        previous: Option<Identity>,
+    ) -> Result<(), String> {
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
+        let mut values = self.identities()?;
+        values.retain(|v| v.id != id);
+        if let Some(previous) = previous {
+            values.push(previous);
+        }
+        self.write_json("identities.json", &values)
     }
     pub fn set_tags(&self, id: &str, tags: Vec<String>) -> Result<(), String> {
         let host = self.host(id)?;
@@ -643,6 +665,47 @@ fn discover_aliases(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn identity_rollback_preserves_other_records() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(tmp.path().join(".rovide"), tmp.path().join("home"));
+        let first = store
+            .save_identity(Identity {
+                id: String::new(),
+                name: "First".into(),
+                username: "dev".into(),
+                identity_file: None,
+            })
+            .unwrap();
+        let second = store
+            .save_identity(Identity {
+                id: String::new(),
+                name: "Other".into(),
+                username: "other".into(),
+                identity_file: None,
+            })
+            .unwrap();
+        let mut changed = first.clone();
+        changed.name = "Changed".into();
+        store.save_identity(changed).unwrap();
+        store
+            .rollback_identity(&first.id, Some(first.clone()))
+            .unwrap();
+        assert_eq!(
+            store
+                .identities()
+                .unwrap()
+                .iter()
+                .find(|i| i.id == first.id)
+                .unwrap()
+                .name,
+            "First"
+        );
+        store.rollback_identity(&first.id, None).unwrap();
+        let records = store.identities().unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].id, second.id);
+    }
     #[test]
     fn chain_and_environment_use_app_owned_config_only() {
         let tmp = tempfile::tempdir().unwrap();

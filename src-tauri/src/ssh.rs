@@ -148,7 +148,7 @@ unset ROVIDE_BOOTSTRAP ROVIDE_ZDOTDIR"#;
         shell_quote(zsh_env), shell_quote(zsh_rc)
     );
     cmd.arg(format!(
-        "{cd}printf '\\033]777;{marker}\\007'; case \"${{SHELL##*/}}\" in bash) exec bash -c {};; zsh) {zsh};; *) exec \"${{SHELL:-/bin/sh}}\" -i;; esac",
+        "{cd}if [ -r /etc/os-release ]; then printf '\\033]778;rovide-os=%s\\007' \"$(sed -n 's/^ID=//p' /etc/os-release | tr -d '\"' | head -c 32)\"; fi; printf '\\033]777;{marker}\\007'; case \"${{SHELL##*/}}\" in bash) exec bash -c {};; zsh) {zsh};; *) exec \"${{SHELL:-/bin/sh}}\" -i;; esac",
         shell_quote(&bash),
     ));
     Ok(cmd)
@@ -278,11 +278,13 @@ pub fn list_keys(store: &ConfigStore) -> Result<Vec<PublicKey>, String> {
             let fingerprint_text = bounded_output(fingerprint)?.trim().to_string();
             result.push(PublicKey {
                 id: format!(
-                    "key:{}",
-                    fingerprint_text
-                        .split_whitespace()
-                        .nth(1)
-                        .unwrap_or("unknown")
+                    "key:{}:{}",
+                    if directory == store.key_dir() {
+                        "managed"
+                    } else {
+                        "system"
+                    },
+                    path.display()
                 ),
                 algorithm: text.split_whitespace().next().unwrap_or("unknown").into(),
                 source: if directory == store.key_dir() {

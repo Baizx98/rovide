@@ -669,7 +669,7 @@ export function Vault({
           ) : librarySection.current === 'snippets' ? (
             <Snippets onSelect={select} />
           ) : (
-            <VaultLogs />
+            <VaultLogs inventory={inventory} />
           )}
         </div>
         <div className="vault-session-workspace" hidden={!workspace}>
