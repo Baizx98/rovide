@@ -180,10 +180,7 @@ export function HostOptionsPage({
       {page === 'chain' ? (
         <>
           <section className="property-section">
-            <p className="key-help">
-              按顺序添加跳板主机，连接将沿此链路到达目标主机。每个节点使用自己的
-              SSH 凭据。
-            </p>
+            <p className="key-help">按顺序添加跳板，连接至目标主机。</p>
             <button
               className="chain-add"
               disabled={nodes.length >= 8}
@@ -337,8 +334,7 @@ export function HostOptionsPage({
         <>
           <section className="property-section">
             <p className="key-help">
-              为此主机设置 SSH 环境变量。服务器需通过 AcceptEnv 允许接收，通常为
-              LANG 和 LC_*。
+              设置远端环境变量，需服务器允许 AcceptEnv。
             </p>
             <button
               className="chain-add"

@@ -6011,3 +6011,63 @@ svg.lucide,
 .vault-property-panel > header .host-option-save:disabled {
   opacity: 0.4;
 }
+.host-options-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.host-option-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--terminal-border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  background: var(--terminal-bg);
+  color: #929eae;
+  font-size: 12px;
+  text-align: left;
+}
+.host-option-field > span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.host-option-field.configured {
+  color: var(--terminal-fg);
+}
+.host-option-field:hover,
+.host-option-field:focus-within {
+  border-color: #8daed8;
+}
+.host-option-field > svg {
+  flex-shrink: 0;
+}
+.host-option-field select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--terminal-fg);
+  outline: none;
+  font-size: 12px;
+}
+.host-port-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--terminal-fg);
+}
+.property-section .host-port-line input {
+  flex: 0 0 68px;
+  width: 68px;
+  min-width: 0;
+  text-align: center;
+}

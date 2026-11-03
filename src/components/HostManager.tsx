@@ -14,6 +14,8 @@ import {
   Tag,
   TextCursorInput,
   Network,
+  ChevronRight,
+  Globe,
 } from 'lucide-react';
 import {
   backend,
@@ -412,11 +414,11 @@ function HostEditor({
   const save = async (connect: boolean) => {
     setError('');
     if (!value.target.trim()) {
-      setError('请输入 IP 或 Hostname');
+      setError('请输入主机地址');
       return;
     }
     if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) {
-      setError('SSH Port 范围为 1–65535');
+      setError('端口范围：1–65535');
       return;
     }
     setBusy(true);
@@ -537,9 +539,7 @@ function HostEditor({
         </Button>
       }
     >
-      {readonly && (
-        <p className="key-help">本机 SSH Config 为只读来源，可查看并连接。</p>
-      )}
+      {readonly && <p className="key-help">SSH Config · 只读</p>}
       <section className="property-section property-address">
         <h3>Address</h3>
         <div>
@@ -574,23 +574,24 @@ function HostEditor({
             aria-label="Tags"
             disabled={readonly}
             value={(value.tags ?? []).join(', ')}
-            placeholder="Tags · 用逗号分隔"
+            placeholder="Tags"
             onChange={(e) => set('tags', e.target.value.split(/[,，]/))}
           />
         </label>
       </section>
       <section className="property-section">
         <h3>SSH & Credentials</h3>
-        <label className="icon-field">
-          <Network size={16} />
+        <label className="host-port-line">
+          <span>SSH on</span>
           <input
             aria-label="SSH Port"
             disabled={readonly}
             inputMode="numeric"
             value={readonly ? (resolved?.port ?? port) : port}
-            placeholder="SSH Port · 22"
+            placeholder="22"
             onChange={(e) => setPort(e.target.value)}
           />
+          <span>port</span>
         </label>
         <label className="icon-field">
           <UserRound size={16} />
@@ -614,9 +615,7 @@ function HostEditor({
               type="password"
               autoComplete="new-password"
               value={password}
-              placeholder={
-                host.id ? 'Password · 留空保留已保存密码' : 'Password · 可选'
-              }
+              placeholder="Password"
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
@@ -629,7 +628,7 @@ function HostEditor({
               rows={4}
               readOnly
               value={resolved?.identityFiles.join('\n') ?? ''}
-              placeholder="正在读取有效 SSH 配置…"
+              placeholder="读取中…"
             />
           </label>
         )}
@@ -658,7 +657,7 @@ function HostEditor({
                   }))
                 }
                 options={[
-                  { value: '', label: '独立配置 / SSH Config' },
+                  { value: '', label: 'SSH Config' },
                   ...identities.map((i) => ({
                     value: i.id,
                     label: i.name + ' · ' + i.username,
@@ -701,45 +700,76 @@ function HostEditor({
         )}
       </section>
       {!readonly && (
-        <>
-          <section className="property-section">
-            <button className="chain-entry" onClick={() => setSubpage('chain')}>
-              <Network size={16} />
-              <span>Host Chaining</span>
-              {!!value.jumpHosts?.length && (
-                <small>{value.jumpHosts.length} 个节点</small>
-              )}
-              <Plus size={15} />
-            </button>
-          </section>
-          <section className="property-section">
-            <button className="chain-entry" onClick={() => setSubpage('proxy')}>
-              <Network size={16} />
-              <span>Proxy</span>
-              <small>
-                {value.proxy || value.proxyCommand ? '已配置' : '未设置'}
-              </small>
-              <Plus size={14} />
-            </button>
-          </section>
-          <section className="property-section">
-            <button
-              className="chain-entry"
-              onClick={() => setSubpage('environment')}
-            >
-              <TextCursorInput size={16} />
-              <span>Environment Variables</span>
-              <small>
-                {value.environment?.split('\n').filter(Boolean).length || 0}
-              </small>
-              <Plus size={14} />
-            </button>
-          </section>
-          <section className="property-section">
-            <h3>Character Encoding</h3>
-            <input aria-label="Character Encoding" readOnly value="UTF-8" />
-          </section>
-        </>
+        <section className="property-section host-options-group">
+          <button
+            className={
+              'host-option-field ' +
+              (value.jumpHosts?.length || value.proxyJump ? 'configured' : '')
+            }
+            onClick={() => setSubpage('chain')}
+            title="Host Chaining"
+          >
+            <Network size={16} />
+            <span>
+              {value.jumpHosts?.length
+                ? value.jumpHosts
+                    .map(
+                      (id) =>
+                        inventory?.hosts.find((h) => h.id === id)?.name ?? id,
+                    )
+                    .join(' → ')
+                : value.proxyJump || 'Host Chaining'}
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          <button
+            className={
+              'host-option-field ' +
+              (value.proxy || value.proxyCommand ? 'configured' : '')
+            }
+            onClick={() => setSubpage('proxy')}
+            title="Proxy"
+          >
+            <Globe size={16} />
+            <span>
+              {value.proxy
+                ? value.proxy.protocol.toUpperCase() +
+                  ' · ' +
+                  value.proxy.hostname +
+                  ':' +
+                  value.proxy.port
+                : value.proxyCommand
+                  ? 'ProxyCommand'
+                  : 'Proxy'}
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          <button
+            className={
+              'host-option-field ' + (value.environment ? 'configured' : '')
+            }
+            onClick={() => setSubpage('environment')}
+            title="Environment Variables"
+          >
+            <TextCursorInput size={16} />
+            <span>
+              {value.environment
+                ? value.environment.split('\n').filter(Boolean).join(' · ')
+                : 'Environment Variables'}
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          <label className="host-option-field encoding-field">
+            <Globe size={16} />
+            <select aria-label="Character Encoding" defaultValue="utf-8">
+              <option value="utf-8">UTF-8</option>
+              <option disabled>GB18030 · 未支持</option>
+              <option disabled>Big5 · 未支持</option>
+              <option disabled>Shift_JIS · 未支持</option>
+              <option disabled>ISO-8859-1 · 未支持</option>
+            </select>
+          </label>
+        </section>
       )}
       {error && (
         <div role="alert" className="inline-error">
