@@ -12,6 +12,8 @@ pub(crate) fn secure_dir(store: &ConfigStore) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&store.root, fs::Permissions::from_mode(0o700))
+            .map_err(|_| "无法保护配置目录")?;
         fs::set_permissions(store.key_dir(), fs::Permissions::from_mode(0o700))
             .map_err(|_| "无法保护密钥目录")?;
     }
@@ -34,9 +36,24 @@ pub(crate) fn secure_dir(store: &ConfigStore) -> Result<(), String> {
             return Err("无法确定本机用户 SID".into());
         }
         let mut acl = Command::new("icacls.exe");
-        acl.arg(store.key_dir())
+        acl.arg(&store.root)
             .args(["/inheritance:r", "/grant:r", &format!("*{sid}:(OI)(CI)F")]);
         ssh::bounded_output(acl).map_err(|_| "无法保护密钥目录 ACL")?;
+    }
+    Ok(())
+}
+pub(crate) fn secure_file(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+            .map_err(|_| "无法保护密钥文件")?;
+    }
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("icacls.exe");
+        command.arg(path).arg("/reset");
+        ssh::bounded_output(command).map_err(|_| "无法保护密钥文件 ACL")?;
     }
     Ok(())
 }
@@ -132,10 +149,10 @@ pub fn register(
     store: &ConfigStore,
     path: &Path,
     label: &str,
-    managed: bool,
+    _managed: bool,
 ) -> Result<PublicKey, String> {
     let key = inspect(store, path, label)?;
-    if !managed || key.source == "managed" {
+    if key.source == "managed" {
         return store.save_key_record(key);
     }
     secure_dir(store)?;
@@ -155,6 +172,7 @@ pub fn register(
         let mut file = options.open(&target).map_err(|_| "无法创建托管密钥")?;
         file.write_all(&bytes).map_err(|_| "无法写入托管密钥")?;
     }
+    secure_file(&target)?;
     let public = target.with_extension("pub");
     fs::write(public, key.public_key.as_bytes()).map_err(|_| "无法写入公钥")?;
     store.save_key_record(PublicKey {
@@ -225,7 +243,7 @@ pub fn pick_file() -> Result<Option<String>, String> {
     }
     let output = cmd
         .output()
-        .map_err(|_| "无法打开系统文件选择器，可粘贴本机私钥路径")?;
+        .map_err(|_| "无法打开系统文件选择器，请重试文件选择器")?;
     if !output.status.success() {
         return Ok(None);
     }
@@ -235,11 +253,75 @@ pub fn pick_file() -> Result<Option<String>, String> {
         .to_string();
     Ok((!text.is_empty()).then_some(text))
 }
+pub fn preview(
+    store: &ConfigStore,
+    path: Option<&Path>,
+    text: Option<&str>,
+) -> Result<PublicKey, String> {
+    if let Some(text) = text {
+        if text.len() > 1024 * 1024 {
+            return Err("私钥最大 1 MiB".into());
+        }
+        secure_dir(store)?;
+        let path = store
+            .key_dir()
+            .join(format!("preview-{}", uuid::Uuid::new_v4()));
+        use std::io::Write;
+        let mut options = fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let result = (|| {
+            options
+                .open(&path)
+                .map_err(|_| "无法创建安全临时文件")?
+                .write_all(text.as_bytes())
+                .map_err(|_| "无法写入安全临时文件")?;
+            inspect(store, &path, "Preview")
+        })();
+        let _ = fs::remove_file(path);
+        result
+    } else {
+        inspect(store, path.ok_or("未选择私钥")?, "Preview")
+    }
+}
+pub fn import_text(store: &ConfigStore, text: &str, label: &str) -> Result<PublicKey, String> {
+    if text.len() > 1024 * 1024 || !text.starts_with("-----BEGIN ") {
+        return Err("请输入有效的 OpenSSH 私钥，最大 1 MiB".into());
+    }
+    secure_dir(store)?;
+    let path = store
+        .key_dir()
+        .join(format!("paste-{}", uuid::Uuid::new_v4()));
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(&path)
+        .map_err(|_| "无法创建安全文件")?
+        .write_all(text.as_bytes())
+        .map_err(|_| "无法写入安全文件")?;
+    let result = register(store, &path, label, true);
+    if result.is_err() {
+        let _ = fs::remove_file(&path);
+    } else if let Ok(key) = &result {
+        fs::write(path.with_extension("pub"), &key.public_key).map_err(|_| "无法保存公钥")?;
+    }
+    result
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn reference_import_never_copies_private_material() {
+    fn imports_always_create_managed_copies_without_modifying_source() {
         let tmp = tempfile::tempdir().unwrap();
         let home = tmp.path().join("home");
         fs::create_dir_all(&home).unwrap();
@@ -252,7 +334,12 @@ mod tests {
         let key = register(&store, &source, "Encrypted key", false).unwrap();
         assert!(key.encrypted);
         assert_eq!(key.algorithm, "ssh-ed25519");
-        assert!(!store.key_dir().exists());
+        assert!(store.key_dir().exists());
+        assert_ne!(Path::new(&key.private_path), source);
+        assert_eq!(
+            fs::read(&source).unwrap(),
+            fs::read(&key.private_path).unwrap()
+        );
         let json = fs::read_to_string(store.root.join("key-references.json")).unwrap();
         assert!(!json.contains("PRIVATE KEY"));
         assert!(!json.contains("test-only"));
@@ -282,6 +369,33 @@ mod tests {
         assert_eq!(store.key_records().unwrap().len(), 2);
         let public_file = external.with_extension("pub");
         assert!(register(&store, &public_file, "Reject public", false).is_err());
+    }
+    #[test]
+    fn pasted_keys_are_managed_and_referenced_keys_cannot_be_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(tmp.path().join("config"), tmp.path().join("home"));
+        let original = generate(&store, "fixture_source", "ed25519").unwrap();
+        let text = fs::read_to_string(&original.private_path).unwrap();
+        let before = store.key_records().unwrap().len();
+        let previewed = preview(&store, None, Some(&text)).unwrap();
+        assert_eq!(previewed.public_key, original.public_key);
+        assert_eq!(store.key_records().unwrap().len(), before);
+        assert!(!Path::new(&previewed.private_path).exists());
+        let pasted = import_text(&store, &text, "Pasted Key").unwrap();
+        assert_eq!(pasted.source, "managed");
+        assert_eq!(pasted.public_key, original.public_key);
+        let host:crate::config::Host=serde_json::from_value(serde_json::json!({"id":"","name":"fixture","target":"example.invalid","username":null,"port":22,"identityFile":pasted.private_path,"group":"","source":"app"})).unwrap();
+        let mut saved = store.save(host).unwrap();
+        assert!(store
+            .remove_key(&pasted.id)
+            .unwrap_err()
+            .contains("fixture"));
+        assert!(Path::new(&pasted.private_path).exists());
+        saved.identity_file = None;
+        store.save(saved).unwrap();
+        store.remove_key(&pasted.id).unwrap();
+        assert!(!Path::new(&pasted.private_path).exists());
+        assert!(Path::new(&original.private_path).exists());
     }
     #[test]
     fn rejects_public_keys_and_bad_format() {

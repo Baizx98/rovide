@@ -44,6 +44,17 @@ impl Terminals {
         channel: EventSink,
         marker: Option<String>,
     ) -> Result<String, String> {
+        self.open_authenticated(command, cols, rows, channel, marker, None)
+    }
+    pub fn open_authenticated(
+        &self,
+        command: CommandBuilder,
+        cols: u16,
+        rows: u16,
+        channel: EventSink,
+        marker: Option<String>,
+        mut password: Option<(Vec<u8>, String)>,
+    ) -> Result<String, String> {
         check_size(cols, rows)?;
         let pair = native_pty_system()
             .openpty(PtySize {
@@ -116,11 +127,48 @@ impl Terminals {
             let mut buffer = [0_u8; 8192];
             let mut filter =
                 MarkerFilter::new(marker.map(|m| format!("\x1b]777;{m}\x07").into_bytes()));
+            let mut auth_tail = String::new();
+            let mut authenticated = false;
             loop {
                 match reader.read(&mut buffer) {
                     Ok(0) => break,
                     Ok(count) => {
                         let (data, connected) = filter.push(&buffer[..count]);
+                        if connected {
+                            authenticated = true;
+                            if let Some((mut p, _)) = password.take() {
+                                p.fill(0);
+                            }
+                        }
+                        if !authenticated && password.is_some() {
+                            auth_tail.push_str(&String::from_utf8_lossy(&data));
+                            if auth_tail.len() > 512 {
+                                auth_tail = auth_tail
+                                    .chars()
+                                    .rev()
+                                    .take(256)
+                                    .collect::<String>()
+                                    .chars()
+                                    .rev()
+                                    .collect();
+                            }
+                            if password
+                                .as_ref()
+                                .is_some_and(|(_, prompt)| auth_tail.trim_end().ends_with(prompt))
+                            {
+                                if let Some((mut p, _)) = password.take() {
+                                    p.push(b'\r');
+                                    if let Ok(mut writer) = reading.writer.lock() {
+                                        if let Some(w) = writer.as_mut() {
+                                            let _ = w.write_all(&p);
+                                            let _ = w.flush();
+                                        }
+                                    }
+                                    p.fill(0);
+                                }
+                                auth_tail.clear();
+                            }
+                        }
                         if connected && !events(TerminalEvent::Connected) {
                             break;
                         }
@@ -140,6 +188,9 @@ impl Terminals {
                         break;
                     }
                 }
+            }
+            if let Some((mut p, _)) = password.take() {
+                p.fill(0);
             }
             if !filter.pending.is_empty() && !reading.cancelled.load(Ordering::SeqCst) {
                 let _ = send_data(&reading, &events, filter.pending);

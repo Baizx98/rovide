@@ -1,3 +1,4 @@
+import { appStorage } from './app-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
@@ -164,7 +165,7 @@ export const useDockStore = create<DockState>()(
     {
       name: 'rovide:dock-layouts',
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => appStorage),
       merge: (value, current) => {
         const layouts = (value as Partial<DockState>)?.layouts ?? {};
         return {

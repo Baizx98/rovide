@@ -1,3 +1,4 @@
+import { WebDavSettings } from './WebDavSettings';
 import { terminalIds } from '../lib/terminal-surface';
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -303,6 +304,7 @@ export function SettingsDialog({
           <option value="list">List</option>
         </select>
       </label>
+      {open && <WebDavSettings />}
       <div className="settings-config-path">
         <Folder size={14} />
         <span>{inventory?.appConfigPath ?? '本机配置（桌面应用）'}</span>

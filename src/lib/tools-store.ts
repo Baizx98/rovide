@@ -1,3 +1,4 @@
+import { appStorage } from './app-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 export type ToolKind = 'skill' | 'instruction' | 'mcp';
@@ -39,7 +40,7 @@ export const useToolsStore = create<ToolsState>()(
     {
       name: 'rovide:tools',
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => appStorage),
       merge: (saved, current) => {
         const items = (saved as Partial<ToolsState>)?.items;
         return {

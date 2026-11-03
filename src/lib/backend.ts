@@ -13,6 +13,9 @@ export interface Host {
   tags?: string[];
   proxyJump?: string | null;
   identityId?: string | null;
+  jumpHosts?: string[];
+  proxyCommand?: string | null;
+  environment?: string;
 }
 export interface Identity {
   id: string;
@@ -75,6 +78,16 @@ export async function call<T>(
   return invoke<T>(command, args);
 }
 export const backend = {
+  webdavSettings: () =>
+    call<{ endpoint: string; username: string; hasPassword: boolean }>(
+      'read_webdav_settings',
+    ),
+  saveWebdavSettings: (endpoint: string, username: string, password: string) =>
+    call<void>('save_webdav_settings', {
+      endpoint,
+      username,
+      password: password || null,
+    }),
   identities: () => call<Identity[]>('list_identities'),
   saveIdentity: (identity: Identity) =>
     call<Identity>('save_identity', { identity }),
@@ -132,12 +145,18 @@ export const backend = {
     };
   },
   hosts: () => call<HostInventory>('list_hosts'),
-  saveHost: (host: Host) => call<Host>('save_host', { host }),
+  saveHost: (host: Host, password?: string) =>
+    call<Host>('save_host', { host, password: password ?? null }),
   removeHost: (id: string) => call<void>('remove_host', { id }),
   resolveHost: (id: string) => call<ResolvedHost>('resolve_host', { id }),
   pickPrivateKey: () => call<string | null>('pick_private_key'),
-  registerPrivateKey: (path: string, label: string, managed = false) =>
+  registerPrivateKey: (path: string, label: string, managed = true) =>
     call<PublicKey>('register_private_key', { path, label, managed }),
+  previewKey: (path: string | null, text: string | null) =>
+    call<PublicKey>('preview_private_key', { path, text }),
+  importKeyText: (text: string, label: string) =>
+    call<PublicKey>('import_key_text', { text, label }),
+  removeKey: (id: string) => call<void>('remove_vault_key', { id }),
   createVaultKey: (name: string, algorithm: string) =>
     call<PublicKey>('create_vault_key', { name, algorithm }),
   keys: () => call<PublicKey[]>('list_keys'),

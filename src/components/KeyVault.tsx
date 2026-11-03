@@ -21,6 +21,8 @@ import {
   type HostInventory,
   type TerminalRequest,
 } from '../lib/backend';
+import { VaultCard } from './VaultCard';
+import { Modal } from './Modal';
 import { PropertyPanel, useDiscardGuard } from './PropertyPanel';
 import { Button } from './ui/button';
 import { Select } from './ui/Select';
@@ -63,7 +65,8 @@ export function KeyVault({
     [label, setLabel] = useState(''),
     [path, setPath] = useState(''),
     [algorithm, setAlgorithm] = useState('ed25519'),
-    [managed, setManaged] = useState(false),
+    [privateText, setPrivateText] = useState(''),
+    [removing, setRemoving] = useState<PublicKey | null>(null),
     [ack, setAck] = useState(false),
     [query, setQuery] = useState(''),
     [view, setView] = useState<'grid' | 'list'>('grid'),
@@ -71,6 +74,33 @@ export function KeyVault({
     [busy, setBusy] = useState(false),
     [uploadHost, setUploadHost] = useState(''),
     [baseline, setBaseline] = useState('');
+  const [preview, setPreview] = useState<PublicKey | null>(null);
+  useEffect(() => {
+    setPreview(null);
+    if (mode !== 'import' || (!path && !privateText.includes('-----END ')))
+      return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void backend
+        .previewKey(
+          path || null,
+          privateText ? privateText.trim() + '\n' : null,
+        )
+        .then((key) => {
+          if (active) {
+            setPreview(key);
+            setError('');
+          }
+        })
+        .catch((e) => {
+          if (active) setError(String(e));
+        });
+    }, 500);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [mode, path, privateText]);
   const [protectedKey, setProtectedKey] = useState(true);
   const [pending, setPending] = useState<{ id: string; name: string } | null>(
     null,
@@ -84,7 +114,7 @@ export function KeyVault({
     path,
     algorithm,
     protectedKey,
-    managed,
+    privateText,
     ack,
     identity,
   });
@@ -100,7 +130,7 @@ export function KeyVault({
         .then((values) => {
           const key = values.find((k) => k.name === pending.name);
           if (!key) throw Error('生成完成但未找到公钥，请刷新');
-          return backend.registerPrivateKey(key.privatePath, key.name, false);
+          return backend.registerPrivateKey(key.privatePath, key.name, true);
         })
         .then(async (key) => {
           await load();
@@ -141,7 +171,7 @@ export function KeyVault({
     setIdentity(value);
     setAlgorithm('ed25519');
     setProtectedKey(true);
-    setManaged(false);
+    setPrivateText('');
     setAck(false);
     setError('');
     setBaseline(
@@ -150,7 +180,7 @@ export function KeyVault({
         path: key?.privatePath ?? '',
         algorithm: 'ed25519',
         protectedKey: true,
-        managed: false,
+        privateText: '',
         ack: false,
         identity: value,
       }),
@@ -177,6 +207,7 @@ export function KeyVault({
         ) {
           const file = e.payload.paths[0];
           setPath(file);
+          setPrivateText('');
           if (!label) setLabel(file.split(/[\\/]/).at(-1) ?? 'Key');
         }
       })
@@ -184,7 +215,7 @@ export function KeyVault({
         if (cancelled) fn();
         else stop = fn;
       })
-      .catch(() => setError('拖拽不可用，请使用文件选择或本机路径'));
+      .catch(() => setError('拖拽不可用，请使用文件选择器'));
     return () => {
       cancelled = true;
       stop?.();
@@ -193,6 +224,7 @@ export function KeyVault({
   const close = () =>
     guard.request(() => {
       setPending(null);
+      setPrivateText('');
       if (embedded) onBack?.();
       else setMode(null);
     });
@@ -228,11 +260,12 @@ export function KeyVault({
         const key =
           mode === 'generate'
             ? await backend.createVaultKey(label.trim(), algorithm)
-            : await backend.registerPrivateKey(
-                path,
-                label.trim(),
-                mode === 'import' && managed,
-              );
+            : mode === 'import' && privateText.trim()
+              ? await backend.importKeyText(
+                  privateText.trim() + '\n',
+                  label.trim(),
+                )
+              : await backend.registerPrivateKey(path, label.trim(), true);
         await load();
         setBaseline(snapshot);
         if (onPick) onPick(key);
@@ -259,11 +292,7 @@ export function KeyVault({
               : 'Import Key'
       }
       source={
-        mode === 'view'
-          ? selected?.source === 'managed'
-            ? 'Local · 托管文件（本机权限保护）'
-            : 'Local · 本地文件引用'
-          : 'Local Vault'
+        selected?.source === 'system' ? 'Local SSH · 只读' : 'Rovide Vault'
       }
       onClose={() => {
         if (!busy) close();
@@ -271,7 +300,7 @@ export function KeyVault({
       actions={
         <AnchoredPopover label="密钥操作" icon={<MoreHorizontal size={16} />}>
           <p className="key-help">
-            私钥不通过此面板读取或复制。当前仅本地保存，未启用云同步。
+            已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。
           </p>
           {selected && (
             <button
@@ -298,7 +327,8 @@ export function KeyVault({
               busy ||
               !!pending ||
               (!isIdentity && !label.trim()) ||
-              (mode === 'import' && !path.trim()) ||
+              (mode === 'import' && !path.trim() && !privateText.trim()) ||
+              (mode === 'view' && selected?.source === 'system') ||
               (mode === 'generate' && !protectedKey && !ack) ||
               (isIdentity &&
                 (!identity.name.trim() || !identity.username.trim()))
@@ -364,6 +394,7 @@ export function KeyVault({
               Label
               <input
                 value={label}
+                disabled={mode === 'view' && selected?.source === 'system'}
                 maxLength={120}
                 onChange={(e) => setLabel(e.target.value)}
               />
@@ -411,16 +442,46 @@ export function KeyVault({
             <section className="property-section">
               <h3>Import</h3>
               <label className="form-field">
-                Private key file
-                <input
-                  value={path}
-                  onChange={(e) => setPath(e.target.value)}
-                  placeholder="本机 IdentityFile 路径"
+                Private Key
+                <textarea
+                  aria-label="Private Key"
+                  rows={6}
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={privateText}
+                  placeholder={
+                    path
+                      ? '已选择密钥文件 · 私钥不会读入此框'
+                      : 'Paste an OpenSSH private key'
+                  }
+                  onChange={(e) => {
+                    setPrivateText(e.target.value);
+                    setPath('');
+                  }}
                 />
               </label>
+              <label className="form-field">
+                Public Key
+                <textarea
+                  aria-label="Import Public Key"
+                  rows={3}
+                  readOnly
+                  value={preview?.publicKey ?? ''}
+                  placeholder="从私钥解析公钥、算法及指纹"
+                />
+              </label>
+              {preview && (
+                <code className="key-fingerprint">
+                  {preview.algorithm} · {preview.fingerprint}
+                </code>
+              )}
               <div ref={drop} className="key-drop-zone">
                 <FileKey size={28} />
-                <p>Drag and drop a private key file to import</p>
+                <p>
+                  {path
+                    ? (path.split(/[\\/]/).at(-1) ?? 'Key selected')
+                    : 'Drag and drop a private key file to import'}
+                </p>
                 <Button
                   variant="outline"
                   onClick={() =>
@@ -429,27 +490,19 @@ export function KeyVault({
                       .then((file) => {
                         if (file) {
                           setPath(file);
+                          setPrivateText('');
                           if (!label)
                             setLabel(file.split(/[\\/]/).at(-1) ?? 'Key');
                         }
                       })
-                      .catch(() => setError('无法打开文件选择器，请粘贴路径'))
+                      .catch(() =>
+                        setError('无法打开文件选择器，请重试文件选择器'),
+                      )
                   }
                 >
                   Import from key file
                 </Button>
               </div>
-              <label className="credential-checkbox">
-                <input
-                  type="checkbox"
-                  checked={managed}
-                  onChange={(e) => setManaged(e.target.checked)}
-                />
-                复制到 Rovide 本机托管目录
-              </label>
-              <p className="key-help">
-                默认只登记引用，不移动或修改源文件。托管副本保留原有加密状态；本轮不上传云端。
-              </p>
             </section>
           )}
           {mode === 'view' && selected && (
@@ -459,10 +512,6 @@ export function KeyVault({
                 <div className="private-key-placeholder">
                   ••••••••••••••••<small>已保存的私钥不会载入前端</small>
                 </div>
-                <label className="form-field">
-                  IdentityFile
-                  <input readOnly value={path} />
-                </label>
                 {selected.encrypted && (
                   <p className="key-help">
                     此密钥已加密。连接时在 SSH 终端输入 Passphrase，Rovide
@@ -489,8 +538,8 @@ export function KeyVault({
                 <code className="key-fingerprint">{selected.fingerprint}</code>
               </section>
               {!embedded && (
-                <section className="property-section">
-                  <h3>Install public key</h3>
+                <section className="property-section key-export-section">
+                  <h3>Export to host</h3>
                   <Select
                     label="安装公钥的主机"
                     value={uploadHost}
@@ -597,28 +646,54 @@ export function KeyVault({
                   .includes(query.toLowerCase()),
               )
               .map((k) => (
-                <button
+                <VaultCard
                   key={k.privatePath}
-                  className={
-                    selected?.privatePath === k.privatePath && mode === 'view'
-                      ? 'selected'
-                      : ''
-                  }
-                  onClick={() => guard.request(() => begin('view', k))}
-                >
-                  <KeyRound size={22} />
-                  <span>
-                    <strong>{k.name}</strong>
-                    <small>
+                  title={k.name}
+                  icon={<KeyRound size={26} />}
+                  detail={
+                    <p>
                       {k.algorithm || k.publicKey.split(' ')[0]} ·{' '}
-                      {k.source === 'managed'
-                        ? 'Rovide Local'
-                        : k.source === 'system'
-                          ? 'SSH Config'
-                          : 'Local reference'}
-                    </small>
-                  </span>
-                </button>
+                      {k.source === 'system' ? 'SSH Config' : 'Rovide Vault'}
+                    </p>
+                  }
+                  selected={
+                    selected?.privatePath === k.privatePath && mode === 'view'
+                  }
+                  onSelect={() => guard.request(() => begin('view', k))}
+                  onOpen={() => guard.request(() => begin('view', k))}
+                  onEdit={() => guard.request(() => begin('view', k))}
+                  actions={[
+                    {
+                      label: 'Edit',
+                      action: () => guard.request(() => begin('view', k)),
+                    },
+                    {
+                      label: 'Export to host',
+                      action: () =>
+                        guard.request(() => {
+                          begin('view', k);
+                          setTimeout(
+                            () =>
+                              document
+                                .querySelector<HTMLElement>(
+                                  '.key-export-section',
+                                )
+                                ?.scrollIntoView({
+                                  block: 'nearest',
+                                  behavior: 'smooth',
+                                }),
+                            50,
+                          );
+                        }),
+                    },
+                    {
+                      label: 'Remove',
+                      action: () => guard.request(() => setRemoving(k)),
+                      disabled: k.source !== 'managed',
+                      danger: true,
+                    },
+                  ]}
+                />
               ))}
           </div>
           {!keys.length && (
@@ -635,24 +710,36 @@ export function KeyVault({
                   .includes(query.toLowerCase()),
               )
               .map((i) => (
-                <button
+                <VaultCard
                   key={i.id}
-                  className={
-                    identity.id === i.id && isIdentity ? 'selected' : ''
-                  }
-                  onClick={() =>
-                    guard.request(() => begin('editIdentity', undefined, i))
-                  }
-                >
-                  <UserRound size={22} />
-                  <span>
-                    <strong>{i.name}</strong>
-                    <small>
+                  title={i.name}
+                  icon={<UserRound size={26} />}
+                  detail={
+                    <p>
                       {i.username} ·{' '}
                       {i.identityFile ? 'SSH Key' : 'SSH Agent / Config'}
-                    </small>
-                  </span>
-                </button>
+                    </p>
+                  }
+                  selected={identity.id === i.id && isIdentity}
+                  onSelect={() =>
+                    guard.request(() => begin('editIdentity', undefined, i))
+                  }
+                  onOpen={() =>
+                    guard.request(() => begin('editIdentity', undefined, i))
+                  }
+                  onEdit={() =>
+                    guard.request(() => begin('editIdentity', undefined, i))
+                  }
+                  actions={[
+                    {
+                      label: 'Edit',
+                      action: () =>
+                        guard.request(() =>
+                          begin('editIdentity', undefined, i),
+                        ),
+                    },
+                  ]}
+                />
               ))}
           </div>
           {!identities.length && (
@@ -663,6 +750,38 @@ export function KeyVault({
       )}
       {panel}
       {guard.confirmation}
+      <Modal
+        open={!!removing}
+        title="Remove Key?"
+        description="仅删除 Rovide 托管密钥。正在被 Host 或 Identity 引用的密钥不能删除。"
+        onClose={() => setRemoving(null)}
+      >
+        <div className="dialog-actions">
+          <Button variant="outline" onClick={() => setRemoving(null)}>
+            取消
+          </Button>
+          <Button
+            onClick={() => {
+              if (removing?.id)
+                void backend
+                  .removeKey(removing.id)
+                  .then(async () => {
+                    setRemoving(null);
+                    setMode(null);
+                    await load();
+                  })
+                  .catch((e) => setError(String(e)));
+            }}
+          >
+            Remove
+          </Button>
+        </div>
+        {error && (
+          <div role="alert" className="inline-error">
+            {error}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

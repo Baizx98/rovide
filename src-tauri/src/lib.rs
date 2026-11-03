@@ -4,6 +4,7 @@ mod desktop;
 pub mod environment;
 pub mod files;
 pub mod key_vault;
+pub mod secure_store;
 pub mod sftp;
 pub mod ssh;
 pub mod terminal;

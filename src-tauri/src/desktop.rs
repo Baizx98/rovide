@@ -140,8 +140,39 @@ async fn list_hosts(config: tauri::State<'_, ConfigStore>) -> Result<HostInvento
     config.inventory()
 }
 #[tauri::command]
-async fn save_host(config: tauri::State<'_, ConfigStore>, host: Host) -> Result<Host, String> {
-    config.save(host)
+async fn save_host(
+    config: tauri::State<'_, ConfigStore>,
+    host: Host,
+    password: Option<String>,
+) -> Result<Host, String> {
+    if host.source == "system" {
+        return Err("SSH Config 为只读来源".into());
+    }
+    let previous = if host.id.is_empty() {
+        None
+    } else {
+        config
+            .inventory()?
+            .hosts
+            .into_iter()
+            .find(|h| h.id == host.id)
+    };
+    let saved = config.save(host)?;
+    if let Some(secret) = password.filter(|s| !s.is_empty()) {
+        if let Err(error) = crate::secure_store::save_password(&config, &saved.id, &secret) {
+            let rollback = if let Some(previous) = previous {
+                config.save(previous).map(|_| ())
+            } else {
+                config.remove(&saved.id)
+            };
+            return Err(if rollback.is_err() {
+                format!("{error}；主机配置回滚失败，请刷新检查")
+            } else {
+                error
+            });
+        }
+    }
+    Ok(saved)
 }
 #[tauri::command]
 async fn remove_host(config: tauri::State<'_, ConfigStore>, id: String) -> Result<(), String> {
@@ -159,7 +190,7 @@ async fn resolve_host(
 }
 #[tauri::command]
 async fn list_keys(config: tauri::State<'_, ConfigStore>) -> Result<Vec<ssh::PublicKey>, String> {
-    let config = ConfigStore::new(config.root.clone(), config.home.clone());
+    let config = config.inner().clone();
     tauri::async_runtime::spawn_blocking(move || ssh::list_keys(&config))
         .await
         .map_err(|e| e.to_string())?
@@ -175,16 +206,35 @@ async fn connect_ssh(
     on_event: Channel<TerminalEvent>,
 ) -> Result<String, String> {
     let host = config.host(&host_id)?;
+    let password = crate::secure_store::password(&config, &host_id)?;
     let terminals = terminals.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let marker = format!("rovide-{}", uuid::Uuid::new_v4());
+        let password = if let Some(password) = password {
+            let resolved = ssh::resolve(&host)?;
+            if host.proxy_jump.is_none()
+                && host.proxy_command.is_none()
+                && resolved.proxy_jump.is_none()
+                && resolved.proxy_command.is_none()
+            {
+                Some((
+                    password,
+                    format!("{}@{}\'s password:", resolved.username, resolved.hostname),
+                ))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let cmd = ssh::terminal_command(&host, directory.as_deref(), &marker)?;
-        terminals.open(
+        terminals.open_authenticated(
             cmd,
             cols,
             rows,
             std::sync::Arc::new(move |event| on_event.send(event).is_ok()),
             Some(marker),
+            password,
         )
     })
     .await
@@ -261,12 +311,19 @@ pub fn run() {
         .manage(Terminals::default())
         .setup(|app| {
             let home = app.path().home_dir()?;
-            let root = app.path().app_config_dir()?;
-            app.manage(ConfigStore::new(root, home));
+            let old = app.path().app_config_dir()?;
+            let root = home.join(".rovide");
+            let config = ConfigStore::new(root, home);
+            crate::secure_store::migrate_legacy(&config, &old).map_err(std::io::Error::other)?;
+            app.manage(config);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            read_ui_state,
+            read_webdav_settings,
+            save_webdav_settings,
+            write_ui_state,
             list_hosts,
             save_host,
             remove_host,
@@ -274,6 +331,9 @@ pub fn run() {
             list_keys,
             pick_private_key,
             register_private_key,
+            import_key_text,
+            preview_private_key,
+            remove_vault_key,
             create_vault_key,
             connect_ssh,
             generate_key,
@@ -313,7 +373,7 @@ async fn register_private_key(
     label: String,
     managed: bool,
 ) -> Result<ssh::PublicKey, String> {
-    let config = ConfigStore::new(config.root.clone(), config.home.clone());
+    let config = config.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         crate::key_vault::register(&config, std::path::Path::new(&path), &label, managed)
     })
@@ -326,10 +386,93 @@ async fn create_vault_key(
     name: String,
     algorithm: String,
 ) -> Result<ssh::PublicKey, String> {
-    let config = ConfigStore::new(config.root.clone(), config.home.clone());
+    let config = config.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         crate::key_vault::generate(&config, &name, &algorithm)
     })
     .await
     .map_err(|_| "密钥生成失败")?
+}
+
+#[tauri::command]
+fn read_ui_state(
+    config: tauri::State<'_, ConfigStore>,
+    key: String,
+) -> Result<Option<String>, String> {
+    config.ui_value(&key)
+}
+#[tauri::command]
+fn write_ui_state(
+    config: tauri::State<'_, ConfigStore>,
+    key: String,
+    value: Option<String>,
+) -> Result<(), String> {
+    config.save_ui_value(key, value)
+}
+
+#[tauri::command]
+async fn import_key_text(
+    config: tauri::State<'_, ConfigStore>,
+    text: String,
+    label: String,
+) -> Result<ssh::PublicKey, String> {
+    let config = config.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::key_vault::import_text(&config, &text, &label)
+    })
+    .await
+    .map_err(|_| "密钥导入失败")?
+}
+#[tauri::command]
+fn remove_vault_key(config: tauri::State<'_, ConfigStore>, id: String) -> Result<(), String> {
+    config.remove_key(&id)
+}
+
+#[tauri::command]
+async fn preview_private_key(
+    config: tauri::State<'_, ConfigStore>,
+    path: Option<String>,
+    text: Option<String>,
+) -> Result<ssh::PublicKey, String> {
+    let config = config.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::key_vault::preview(
+            &config,
+            path.as_deref().map(std::path::Path::new),
+            text.as_deref(),
+        )
+    })
+    .await
+    .map_err(|_| "密钥解析失败")?
+}
+
+#[tauri::command]
+fn read_webdav_settings(
+    config: tauri::State<'_, ConfigStore>,
+) -> Result<crate::secure_store::WebDavSettings, String> {
+    crate::secure_store::webdav_settings(&config)
+}
+#[tauri::command]
+fn save_webdav_settings(
+    config: tauri::State<'_, ConfigStore>,
+    endpoint: String,
+    username: String,
+    password: Option<String>,
+) -> Result<(), String> {
+    let url = tauri::Url::parse(endpoint.trim()).map_err(|_| "WebDAV 地址无效")?;
+    if !["https", "http"].contains(&url.scheme())
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("请填写不含账号、密码、查询参数或片段的 HTTP(S) WebDAV 地址".into());
+    }
+    crate::secure_store::save_webdav_settings(
+        &config,
+        url.to_string(),
+        username.trim().into(),
+        password,
+    )
 }

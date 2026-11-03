@@ -7,8 +7,14 @@ import {
   RefreshCw,
   SquareTerminal,
   Plus,
-  Pencil,
-  MoreHorizontal,
+  Check,
+  UserRound,
+  LockKeyhole,
+  Tag,
+  TextCursorInput,
+  Network,
+  ArrowLeft,
+  ArrowDown,
   Trash2,
 } from 'lucide-react';
 import {
@@ -28,6 +34,7 @@ import { PropertyPanel, useDiscardGuard } from './PropertyPanel';
 import { KeyVault, type KeyMode } from './KeyVault';
 import { HostIcon, HostSummary } from './HostIdentity';
 import { Modal } from './Modal';
+import { VaultCard } from './VaultCard';
 const blank: Host = {
   id: '',
   name: '',
@@ -209,36 +216,29 @@ function HostLibrary({
           className={`host-grid ${preferences.hostView === 'list' ? 'host-list' : ''}`}
         >
           {filtered.map((h) => (
-            <article
+            <VaultCard
               key={h.id}
-              className={`host-card ${editing?.id === h.id ? 'selected' : ''}`}
-              tabIndex={0}
-              aria-label={`SSH 主机 ${h.name}`}
-              onDoubleClick={() =>
-                onLaunch({ type: 'ssh', hostId: h.id }, h.name, h)
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && e.target === e.currentTarget)
-                  onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
-              }}
-            >
-              <span className="host-avatar">
-                <HostIcon host={h} size={26} />
-              </span>
-              <div className="host-card-copy">
-                <h2>{h.name}</h2>
-                <HostSummary host={h} />
-              </div>
-              <button
-                className="icon-button host-edit"
-                title="编辑主机"
-                aria-label={`编辑主机 ${h.name}`}
-                onDoubleClick={(e) => e.stopPropagation()}
-                onClick={() => open(h)}
-              >
-                <Pencil size={16} />
-              </button>
-            </article>
+              title={h.name}
+              icon={<HostIcon host={h} size={26} />}
+              detail={<HostSummary host={h} />}
+              selected={editing?.id === h.id}
+              onOpen={() => onLaunch({ type: 'ssh', hostId: h.id }, h.name, h)}
+              onEdit={() => open(h)}
+              actions={[
+                {
+                  label: 'Quick Connect',
+                  action: () =>
+                    onLaunch({ type: 'ssh', hostId: h.id }, h.name, h),
+                },
+                { label: 'Edit host details', action: () => open(h) },
+                {
+                  label: 'Remove',
+                  action: () => guard.request(() => setRemove(h)),
+                  disabled: h.source === 'system',
+                  danger: true,
+                },
+              ]}
+            />
           ))}
         </div>
         {!filtered.length && (
@@ -264,9 +264,6 @@ function HostLibrary({
               setDirty(false);
             })
           }
-          onRemove={() => {
-            setRemove(editing);
-          }}
           onSaved={async (host, connect) => {
             setDirty(false);
             await refresh();
@@ -314,7 +311,6 @@ function HostEditor({
   onClose,
   onSaved,
   onDirty,
-  onRemove,
   onReturn,
   onLaunch,
 }: {
@@ -323,7 +319,6 @@ function HostEditor({
   onClose: () => void;
   onSaved: (h: Host, connect: boolean) => Promise<void>;
   onDirty: (dirty: boolean) => void;
-  onRemove: () => void;
   onReturn?: () => void;
   onLaunch: (r: TerminalRequest, title: string) => string | void;
 }) {
@@ -339,6 +334,8 @@ function HostEditor({
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const readonly = host.source === 'system';
+  const [password, setPassword] = useState('');
+  const [chainPage, setChainPage] = useState(false);
   const load = () => {
     if (desktop)
       void Promise.all([backend.keys(), backend.identities()])
@@ -353,10 +350,11 @@ function HostEditor({
     () =>
       onDirty(
         nestedDirty ||
+          !!password ||
           JSON.stringify(value) !== JSON.stringify(host) ||
           port !== String(host.port ?? 22),
       ),
-    [value, port, host, nestedDirty],
+    [value, port, host, nestedDirty, password],
   );
   const set = (key: keyof Host, next: unknown) =>
     setValue((v) => ({ ...v, [key]: next }));
@@ -373,21 +371,21 @@ function HostEditor({
     setBusy(true);
     try {
       let result = host;
-      if (readonly) {
-        await backend.tags(host.id, [
-          ...new Set((value.tags ?? []).map((t) => t.trim()).filter(Boolean)),
-        ]);
-      } else
-        result = await backend.saveHost({
-          ...value,
-          name: value.name.trim() || value.target.trim(),
-          target: value.target.trim(),
-          port: +port,
-          group: value.group || '',
-          tags: [
-            ...new Set((value.tags ?? []).map((t) => t.trim()).filter(Boolean)),
-          ],
-        });
+      if (!readonly)
+        result = await backend.saveHost(
+          {
+            ...value,
+            name: value.name.trim() || value.target.trim(),
+            target: value.target.trim(),
+            port: +port,
+            tags: [
+              ...new Set(
+                (value.tags ?? []).map((t) => t.trim()).filter(Boolean),
+              ),
+            ],
+          },
+          password || undefined,
+        );
       await onSaved(result, connect);
     } catch (e) {
       setError(String(e));
@@ -433,54 +431,125 @@ function HostEditor({
         }}
       />
     );
+  if (chainPage)
+    return (
+      <PropertyPanel
+        title="Host Chaining"
+        source="Rovide Vault"
+        onClose={() => setChainPage(false)}
+        footer={<Button onClick={() => setChainPage(false)}>Done</Button>}
+      >
+        <button className="credential-add" onClick={() => setChainPage(false)}>
+          <ArrowLeft size={14} />
+          Host Properties
+        </button>
+        <p className="key-help">
+          依次经过以下主机到达目标。每个节点使用自己的 SSH Identity
+          和密钥；口令在终端提示中输入。
+        </p>
+        <div className="chain-nodes">
+          {(value.jumpHosts ?? []).map((id, i) => (
+            <div className="chain-node" key={i}>
+              <span>{i + 1}</span>
+              <Select
+                label={'跳板 ' + (i + 1)}
+                value={id}
+                options={(inventory?.hosts ?? [])
+                  .filter((h) => h.id !== host.id)
+                  .map((h) => ({ value: h.id, label: h.name }))}
+                onChange={(id) =>
+                  set(
+                    'jumpHosts',
+                    (value.jumpHosts ?? []).map((v, j) => (j === i ? id : v)),
+                  )
+                }
+              />
+              <button
+                className="icon-button"
+                aria-label="移除跳板"
+                onClick={() =>
+                  set(
+                    'jumpHosts',
+                    value.jumpHosts?.filter((_, j) => i !== j),
+                  )
+                }
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+          <button
+            className="chain-add"
+            onClick={() => {
+              const candidate = inventory?.hosts.find(
+                (h) => h.id !== host.id && !value.jumpHosts?.includes(h.id),
+              );
+              if (candidate) {
+                set('jumpHosts', [...(value.jumpHosts ?? []), candidate.id]);
+                set('proxyJump', null);
+              } else setError('请先在 Hosts 中创建可用的跳板主机');
+            }}
+          >
+            <Plus size={16} />
+            Add host
+          </button>
+          <ArrowDown size={18} />
+          <strong>{value.name || value.target || 'Destination'}</strong>
+        </div>
+        <label className="form-field">
+          SSH Config 中的跳板别名（可选）
+          <input
+            value={value.proxyJump ?? ''}
+            placeholder="user@jump-host:22"
+            onChange={(e) => {
+              set('proxyJump', e.target.value || null);
+              set('jumpHosts', []);
+            }}
+          />
+        </label>
+        {error && (
+          <div className="inline-error" role="alert">
+            {error}
+          </div>
+        )}
+      </PropertyPanel>
+    );
   return (
     <PropertyPanel
       title={host.id ? 'Host Properties' : 'New Host'}
       source={
         readonly
           ? `Local SSH Config · ${inventory?.systemConfigPath ?? ''}`
-          : 'Rovide · Local Vault'
+          : 'Rovide Vault'
       }
       onClose={() => {
         if (!busy) onClose();
       }}
       actions={
-        <AnchoredPopover label="主机操作" icon={<MoreHorizontal size={16} />}>
-          <p className="key-help">Host 只引用凭据，不保存私钥材料。</p>
-          {host.id && !readonly && (
-            <button
-              className="key-menu-action danger"
-              data-dismiss-popover
-              onClick={onRemove}
-            >
-              <Trash2 size={13} />
-              删除主机记录
-            </button>
-          )}
-        </AnchoredPopover>
-      }
-      footer={
-        <>
-          <Button
-            variant="outline"
-            disabled={busy}
+        !readonly && (
+          <button
+            className="icon-button"
+            title="Save Host"
+            aria-label="Save Host"
+            disabled={busy || !value.target.trim()}
             onClick={() => void save(false)}
           >
-            Save Host
-          </Button>
-          <Button
-            disabled={busy || !value.target.trim()}
-            onClick={() => void save(true)}
-          >
-            Connect
-          </Button>
-        </>
+            <Check size={18} />
+          </button>
+        )
+      }
+      footer={
+        <Button
+          className="host-connect-button"
+          disabled={busy || !value.target.trim()}
+          onClick={() => void save(true)}
+        >
+          Connect
+        </Button>
       }
     >
       {readonly && (
-        <p className="key-help">
-          连接参数由本机 SSH Config 管理。这里可编辑标签并连接，原文件保持不变。
-        </p>
+        <p className="key-help">本机 SSH Config 为只读来源，可查看并连接。</p>
       )}
       <section className="property-section property-address">
         <h3>Address</h3>
@@ -497,48 +566,66 @@ function HostEditor({
       </section>
       <section className="property-section">
         <h3>General</h3>
-        <label className="form-field">
-          Label
+        <label className="icon-field">
+          <TextCursorInput size={16} />
           <input
+            aria-label="Label"
             disabled={readonly}
             value={value.name}
-            placeholder="默认使用地址"
+            placeholder="Label"
             maxLength={120}
             onChange={(e) => set('name', e.target.value)}
           />
         </label>
-        <label className="form-field">
-          Tags
+        <label className="icon-field">
+          <Tag size={16} />
           <input
+            aria-label="Tags"
+            disabled={readonly}
             value={(value.tags ?? []).join(', ')}
-            placeholder="逗号分隔标签"
+            placeholder="Tags · 用逗号分隔"
             onChange={(e) => set('tags', e.target.value.split(/[,，]/))}
           />
         </label>
       </section>
       <section className="property-section">
         <h3>SSH & Credentials</h3>
-        <label className="form-field">
-          SSH Port
+        <label className="icon-field">
+          <Network size={16} />
           <input
+            aria-label="SSH Port"
             disabled={readonly}
             inputMode="numeric"
             value={port}
+            placeholder="SSH Port · 22"
             onChange={(e) => setPort(e.target.value)}
           />
         </label>
-        <label className="form-field">
-          Username
+        <label className="icon-field">
+          <UserRound size={16} />
           <input
+            aria-label="Username"
             disabled={readonly}
             value={value.username ?? ''}
-            placeholder="SSH Config / Identity"
+            placeholder="Username"
             onChange={(e) => set('username', e.target.value || null)}
           />
         </label>
-        <p className="key-help">
-          Password / Passphrase 在 SSH 终端中输入，不写入 Host 配置。
-        </p>
+        {!readonly && (
+          <label className="icon-field">
+            <LockKeyhole size={16} />
+            <input
+              aria-label="Password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              placeholder={
+                host.id ? 'Password · 留空保留已保存密码' : 'Password · 可选'
+              }
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+        )}
         <button
           className="credential-add"
           disabled={readonly}
@@ -606,31 +693,46 @@ function HostEditor({
         )}
       </section>
       {!readonly && (
-        <details className="property-section property-advanced">
-          <summary>Advanced</summary>
-          <label className="form-field">
-            Host Chaining · ProxyJump
+        <>
+          <section className="property-section">
+            <h3>Host Chaining</h3>
+            <button className="chain-entry" onClick={() => setChainPage(true)}>
+              <Network size={16} />
+              <span>
+                {value.jumpHosts?.length
+                  ? value.jumpHosts.length + ' 个跳板节点'
+                  : value.proxyJump || '通过跳板主机连接'}
+              </span>
+              <Plus size={15} />
+            </button>
+          </section>
+          <section className="property-section">
+            <h3>Proxy</h3>
             <input
-              value={value.proxyJump ?? ''}
-              placeholder="user@jump-host:22"
-              onChange={(e) => set('proxyJump', e.target.value || null)}
+              aria-label="ProxyCommand"
+              placeholder="ProxyCommand · 例如 nc -x proxy:1080 %h %p"
+              value={value.proxyCommand ?? ''}
+              onChange={(e) => set('proxyCommand', e.target.value || null)}
             />
-          </label>
-          <label className="form-field">
-            IdentityFile path
-            <input
-              value={value.identityFile ?? ''}
-              placeholder="可选 · 本机私钥路径"
-              onChange={(e) =>
-                setValue((v) => ({
-                  ...v,
-                  identityFile: e.target.value || null,
-                  identityId: null,
-                }))
-              }
+            <p className="key-help">
+              使用本机已安装的代理命令。与 Host Chaining 互斥。
+            </p>
+          </section>
+          <section className="property-section">
+            <h3>Environment Variables</h3>
+            <textarea
+              aria-label="Environment Variables"
+              rows={3}
+              placeholder={'NAME=value\n每行一个变量，需服务器 AcceptEnv 允许'}
+              value={value.environment ?? ''}
+              onChange={(e) => set('environment', e.target.value)}
             />
-          </label>
-        </details>
+          </section>
+          <section className="property-section">
+            <h3>Character Encoding</h3>
+            <input aria-label="Character Encoding" readOnly value="UTF-8" />
+          </section>
+        </>
       )}
       {error && (
         <div role="alert" className="inline-error">

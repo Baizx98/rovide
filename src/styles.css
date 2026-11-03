@@ -4224,7 +4224,7 @@ select {
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 12px;
 }
-.host-grid .host-card {
+.host-card.vault-card {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -4233,16 +4233,16 @@ select {
   padding: 18px 14px;
   position: relative;
 }
-.host-grid .host-avatar {
+.vault-card .host-avatar {
   flex: 0 0 40px;
   background: transparent;
   color: #7b89a0;
 }
-.host-grid .host-card-copy {
+.vault-card .host-card-copy {
   flex: 1;
   min-width: 0;
 }
-.host-grid .host-card h2 {
+.vault-card h2 {
   font-size: 17px;
   line-height: 1.4;
   margin: 0 0 5px;
@@ -4261,7 +4261,7 @@ select {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.host-grid .host-edit {
+.vault-card .host-edit {
   flex: 0 0 28px;
   opacity: 0;
   pointer-events: none;
@@ -4916,4 +4916,184 @@ body,
   min-height: 0;
   height: 100%;
   overflow: hidden;
+}
+
+/* Shared Vault cards and compact, accessible property inputs. */
+:root {
+  --icon-blue: #5485ca;
+}
+svg.lucide,
+.vault-card-menu svg {
+  color: var(--icon-blue);
+}
+.rovide-app .button-primary svg {
+  color: currentColor;
+}
+.vault-card-menu {
+  position: fixed;
+  z-index: 150;
+  width: 215px;
+  padding: 5px;
+  border: 1px solid #dfe4eb;
+  border-radius: 10px;
+  background: #fafbfd;
+  box-shadow: 0 6px 24px #24355012;
+}
+.vault-card-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #596579;
+}
+.vault-card-menu button:hover,
+.vault-card-menu button:focus-visible {
+  background: #edf2f8;
+  outline: none;
+}
+.vault-card-menu button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.vault-card-menu .danger {
+  color: #b86d73;
+}
+.icon-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #dfe4eb;
+  border-radius: 8px;
+  padding: 0 11px;
+  background: #fff;
+  margin: 10px 0;
+  min-width: 0;
+}
+.icon-field > svg {
+  flex-shrink: 0;
+}
+.property-section .icon-field > input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 10px 0;
+  outline: none;
+  box-shadow: none;
+}
+.icon-field:focus-within {
+  border-color: #8daed8;
+}
+.property-section .icon-field > input::placeholder {
+  color: #929eae;
+}
+.vault-property-panel footer:has(.host-connect-button) {
+  justify-content: center;
+}
+.host-connect-button {
+  width: min(260px, 100%);
+}
+.chain-entry {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  padding: 10px 0;
+}
+.chain-entry > span {
+  flex: 1;
+}
+.chain-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  padding: 25px 0;
+}
+.chain-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid #dfe4eb;
+  border-radius: 9px;
+  padding: 10px;
+}
+.chain-node > span {
+  font-size: 11px;
+  color: #93a0b1;
+}
+.chain-node .styled-select {
+  flex: 1;
+  min-width: 0;
+}
+.chain-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #5485ca;
+  padding: 12px;
+  border: 1px dashed #c6d3e4;
+  width: 100%;
+  border-radius: 9px;
+}
+.key-vault-grid .vault-card {
+  width: 100%;
+  min-width: 0;
+}
+.key-vault-grid .vault-card .host-card-copy p {
+  font-size: 10px;
+  color: #99a3b1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storage-error {
+  position: fixed;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  background: #fff4ed;
+  border: 1px solid #e1bdab;
+  border-radius: 8px;
+  z-index: 999;
+}
+
+.application-brand > svg {
+  color: var(--icon-blue);
+}
+
+.webdav-settings {
+  margin: 18px 0;
+  padding-top: 15px;
+  border-top: 1px solid #e2e6ec;
+}
+.webdav-settings h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.webdav-settings fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.webdav-settings .icon-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  padding: 10px 0;
+  font-size: 12px;
 }

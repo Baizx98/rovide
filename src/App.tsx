@@ -329,7 +329,10 @@ export default function App() {
             role="tab"
             aria-selected={page === 'vault'}
             title="SSH Vault · Ctrl+2"
-            onClick={() => navigate('vault')}
+            onClick={() => {
+              navigate('vault');
+              window.dispatchEvent(new Event('rovide:vault-home'));
+            }}
           >
             <Server size={14} />
             <span>SSH Vault</span>

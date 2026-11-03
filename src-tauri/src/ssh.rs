@@ -32,6 +32,31 @@ pub fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\"'\"'"))
 }
 
+pub fn environment_options(text: &str) -> Result<Vec<String>, String> {
+    if text.len() > 16384 {
+        return Err("环境变量过长".into());
+    }
+    let mut result = vec![];
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let (name, value) = line.split_once('=').ok_or("环境变量应为 NAME=value")?;
+        if name.is_empty()
+            || !name
+                .chars()
+                .enumerate()
+                .all(|(i, c)| c == '_' || c.is_ascii_alphabetic() || (i > 0 && c.is_ascii_digit()))
+            || value.chars().any(char::is_control)
+        {
+            return Err("环境变量名称或值无效".into());
+        }
+        result.push(format!(
+            "\"{}={}\"",
+            name,
+            value.replace('\\', "\\\\").replace('\"', "\\\"")
+        ));
+    }
+    Ok(result)
+}
+
 pub fn ssh_arguments(host: &Host) -> Result<Vec<String>, String> {
     validate_host(host)?;
     let mut args = vec![
@@ -44,6 +69,16 @@ pub fn ssh_arguments(host: &Host) -> Result<Vec<String>, String> {
         "-o".into(),
         "ServerAliveCountMax=3".into(),
     ];
+    if let Some(config) = &host.runtime_config {
+        args.extend(["-F".into(), config.clone()]);
+    }
+    if let Some(proxy) = &host.proxy_command {
+        args.extend(["-o".into(), format!("ProxyCommand={proxy}")]);
+    }
+    let env = environment_options(&host.environment)?;
+    if !env.is_empty() {
+        args.extend(["-o".into(), format!("SetEnv={}", env.join(" "))]);
+    }
     if let Some(user) = &host.username {
         args.extend(["-l".into(), user.clone()]);
     }
@@ -126,6 +161,8 @@ pub struct ResolvedHost {
     pub username: String,
     pub port: String,
     pub identity_files: Vec<String>,
+    pub proxy_jump: Option<String>,
+    pub proxy_command: Option<String>,
 }
 
 pub fn resolve(host: &Host) -> Result<ResolvedHost, String> {
@@ -140,6 +177,8 @@ pub fn resolve(host: &Host) -> Result<ResolvedHost, String> {
         username: String::new(),
         port: "22".into(),
         identity_files: vec![],
+        proxy_jump: None,
+        proxy_command: None,
     };
     for line in output.lines() {
         if let Some((key, value)) = line.split_once(' ') {
@@ -148,6 +187,8 @@ pub fn resolve(host: &Host) -> Result<ResolvedHost, String> {
                 "user" => result.username = value.into(),
                 "port" => result.port = value.into(),
                 "identityfile" => result.identity_files.push(value.into()),
+                "proxyjump" if value != "none" => result.proxy_jump = Some(value.into()),
+                "proxycommand" if value != "none" => result.proxy_command = Some(value.into()),
                 _ => {}
             }
         }

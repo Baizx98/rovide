@@ -1,3 +1,4 @@
+import { appStorage } from './app-storage';
 import { VAULT_TERMINALS } from './terminal-surface';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -517,7 +518,7 @@ export const useAppStore = create<State>()(
     {
       name: 'rovide:config',
       version: 4,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => appStorage),
       migrate: (value) => {
         const data = (value ?? {}) as Partial<State>;
         const workspaces = (

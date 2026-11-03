@@ -1,3 +1,4 @@
+import { appStorage } from './app-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
@@ -150,7 +151,7 @@ export const useVaultTabs = create<{
     }),
     {
       name: 'rovide:vault-tabs',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => appStorage),
       partialize: ({ scopes, active, initialized }) => ({
         scopes,
         active,

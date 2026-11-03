@@ -72,6 +72,14 @@ export function Vault({
   const visibleNow = useRef(visible);
   visibleNow.current = visible;
   const [section, setSection] = useState<Section>('hosts');
+  useEffect(() => {
+    const home = () => {
+      setSection('hosts');
+      useOperations.setState({ vaultActive: false });
+    };
+    window.addEventListener('rovide:vault-home', home);
+    return () => window.removeEventListener('rovide:vault-home', home);
+  }, []);
   const librarySection = useRef<Section>('hosts');
   if (section !== 'terminal') librarySection.current = section;
   const [active, setActive] = useState<string | null>(null);

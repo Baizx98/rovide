@@ -1,3 +1,4 @@
+import { appStorage } from './app-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { TerminalThemeMode } from './terminal-appearance';
@@ -34,7 +35,7 @@ export const usePreferences = create<Preferences>()(
     {
       name: 'rovide:preferences',
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => appStorage),
     },
   ),
 );
@@ -91,7 +92,7 @@ export const useVaultData = create<{
     {
       name: 'rovide:vault-data',
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => appStorage),
     },
   ),
 );

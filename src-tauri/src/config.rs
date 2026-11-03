@@ -3,7 +3,7 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,6 +20,14 @@ pub struct Host {
     #[serde(default)]
     pub proxy_jump: Option<String>,
     #[serde(default)]
+    pub jump_hosts: Vec<String>,
+    #[serde(default)]
+    pub proxy_command: Option<String>,
+    #[serde(default)]
+    pub environment: String,
+    #[serde(skip)]
+    pub runtime_config: Option<String>,
+    #[serde(default)]
     pub tags: Vec<String>,
     pub group: String,
     pub source: String,
@@ -31,10 +39,11 @@ pub struct HostDocument {
     pub hosts: Vec<Host>,
 }
 
+#[derive(Clone)]
 pub struct ConfigStore {
     pub root: PathBuf,
     pub home: PathBuf,
-    lock: Mutex<()>,
+    lock: Arc<Mutex<()>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,10 +112,53 @@ pub fn validate_host(host: &Host) -> Result<(), String> {
     {
         return Err("私钥路径无效".into());
     }
+    if host
+        .proxy_command
+        .as_ref()
+        .is_some_and(|v| v.len() > 4096 || v.contains(['\0', '\n', '\r']))
+    {
+        return Err("ProxyCommand 格式无效".into());
+    }
+    if host.proxy_command.is_some() && (host.proxy_jump.is_some() || !host.jump_hosts.is_empty()) {
+        return Err("Proxy 与 Host Chaining 不能同时设置".into());
+    }
+    if host.jump_hosts.len() > 8 || host.jump_hosts.iter().any(|id| id == &host.id) {
+        return Err("Host Chaining 最多 8 个节点，不能引用自身".into());
+    }
+    crate::ssh::environment_options(&host.environment)?;
     Ok(())
 }
 
 impl ConfigStore {
+    pub fn ui_value(&self, key: &str) -> Result<Option<String>, String> {
+        let values: std::collections::BTreeMap<String, String> = self.read_json("ui-state.json")?;
+        Ok(values.get(key).cloned())
+    }
+    pub fn save_ui_value(&self, key: String, value: Option<String>) -> Result<(), String> {
+        if ![
+            "rovide:preferences",
+            "rovide:vault-data",
+            "rovide:dock-layouts",
+            "rovide:vault-tabs",
+            "rovide:config",
+            "rovide:tools",
+        ]
+        .contains(&key.as_str())
+            || value.as_ref().is_some_and(|v| v.len() > 16 * 1024 * 1024)
+        {
+            return Err("界面配置键或大小无效".into());
+        }
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
+        let mut values: std::collections::BTreeMap<String, String> =
+            self.read_json("ui-state.json")?;
+        if let Some(v) = value {
+            values.insert(key, v);
+        } else {
+            values.remove(&key);
+        }
+        self.write_json("ui-state.json", &values)
+    }
+
     pub fn key_records(&self) -> Result<Vec<crate::ssh::PublicKey>, String> {
         self.read_json("key-references.json")
     }
@@ -126,14 +178,17 @@ impl ConfigStore {
         self.write_json("key-references.json", &keys)?;
         Ok(key)
     }
-    fn read_json<T: serde::de::DeserializeOwned + Default>(&self, name: &str) -> Result<T, String> {
+    pub(crate) fn read_json<T: serde::de::DeserializeOwned + Default>(
+        &self,
+        name: &str,
+    ) -> Result<T, String> {
         let p = self.root.join(name);
         if !p.exists() {
             return Ok(T::default());
         }
         serde_json::from_slice(&fs::read(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
-    fn write_json<T: Serialize>(&self, name: &str, value: &T) -> Result<(), String> {
+    pub(crate) fn write_json<T: Serialize>(&self, name: &str, value: &T) -> Result<(), String> {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let path = self.root.join(format!("{}.tmp", uuid::Uuid::new_v4()));
         let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
@@ -149,11 +204,46 @@ impl ConfigStore {
         drop(f);
         fs::rename(&path, self.root.join(name)).map_err(|e| e.to_string())
     }
+    pub fn remove_key(&self, id: &str) -> Result<(), String> {
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
+        let mut records = self.key_records()?;
+        let key = records
+            .iter()
+            .find(|k| k.id == id)
+            .cloned()
+            .ok_or("本机 SSH 密钥为只读来源")?;
+        let path = Path::new(&key.private_path);
+        if key.source != "managed" || !path.starts_with(self.key_dir()) {
+            return Err("本机密钥为只读来源".into());
+        }
+        let mut users: Vec<String> = self
+            .read()?
+            .into_iter()
+            .filter(|h| h.identity_file.as_deref() == Some(&key.private_path))
+            .map(|h| h.name)
+            .collect();
+        users.extend(
+            self.identities()?
+                .into_iter()
+                .filter(|i| i.identity_file.as_deref() == Some(&key.private_path))
+                .map(|i| format!("Identity: {}", i.name)),
+        );
+        if !users.is_empty() {
+            return Err(format!("密钥仍被引用，请先解除关联：{}", users.join(", ")));
+        }
+        records.retain(|k| k.id != id);
+        self.write_json("key-references.json", &records)?;
+        for p in [path.to_path_buf(), path.with_extension("pub")] {
+            if p.is_file() {
+                fs::remove_file(p).map_err(|_| "记录已移除，但密钥文件清理失败")?;
+            }
+        }
+        Ok(())
+    }
     pub fn identities(&self) -> Result<Vec<Identity>, String> {
         self.read_json("identities.json")
     }
     pub fn save_identity(&self, mut value: Identity) -> Result<Identity, String> {
-        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
         if value.name.trim().is_empty()
             || value.name.len() > 120
             || value.username.is_empty()
@@ -169,6 +259,24 @@ impl ConfigStore {
         {
             return Err("Identity 名称、用户名或密钥路径无效".into());
         }
+        if let Some(path) = value.identity_file.clone() {
+            if !Path::new(&path).starts_with(self.key_dir()) {
+                value.identity_file = Some(
+                    crate::key_vault::register(
+                        self,
+                        Path::new(&path),
+                        Path::new(&path)
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_str()
+                            .unwrap_or("Key"),
+                        true,
+                    )?
+                    .private_path,
+                );
+            }
+        }
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
         let mut values = self.identities()?;
         if value.id.is_empty() {
             value.id = uuid::Uuid::new_v4().to_string();
@@ -180,6 +288,9 @@ impl ConfigStore {
     }
     pub fn set_tags(&self, id: &str, tags: Vec<String>) -> Result<(), String> {
         let host = self.host(id)?;
+        if host.source == "system" {
+            return Err("本机 SSH Config 为只读来源".into());
+        }
         validate_host(&Host {
             tags: tags.clone(),
             ..host
@@ -200,7 +311,7 @@ impl ConfigStore {
         Self {
             root,
             home,
-            lock: Mutex::new(()),
+            lock: Arc::new(Mutex::new(())),
         }
     }
     pub fn path(&self) -> PathBuf {
@@ -285,6 +396,10 @@ impl ConfigStore {
             identity_file: None,
             identity_id: None,
             proxy_jump: None,
+            jump_hosts: vec![],
+            proxy_command: None,
+            environment: String::new(),
+            runtime_config: None,
             tags: vec![],
             group: "本机 SSH Config".into(),
             source: "system".into(),
@@ -305,7 +420,7 @@ impl ConfigStore {
         })
     }
 
-    pub fn host(&self, id: &str) -> Result<Host, String> {
+    fn raw_host(&self, id: &str) -> Result<Host, String> {
         let mut host = self
             .inventory()?
             .hosts
@@ -328,12 +443,86 @@ impl ConfigStore {
         Ok(host)
     }
 
+    pub fn host(&self, id: &str) -> Result<Host, String> {
+        let mut host = self.raw_host(id)?;
+        if !host.jump_hosts.is_empty() {
+            crate::key_vault::secure_dir(self)?;
+            let quote = |v: &str| format!("\"{}\"", v.replace('\\', "/").replace('\"', "\\\""));
+            let mut text = String::new();
+            let local = self.home.join(".ssh/config");
+
+            let mut aliases = vec![];
+            for (i, id) in host.jump_hosts.iter().enumerate() {
+                let jump = self.raw_host(id)?;
+                if !jump.jump_hosts.is_empty()
+                    || jump.proxy_jump.is_some()
+                    || jump.proxy_command.is_some()
+                {
+                    return Err("跳板节点自身包含代理或链；请将节点按顺序添加到同一条链".into());
+                }
+                let alias = format!("rovide-hop-{i}");
+                text.push_str(&format!("Host {alias}\n  StrictHostKeyChecking ask\n"));
+                // Resolve read-only SSH aliases first so HostName, User and keys keep working.
+                let resolved = crate::ssh::resolve(&jump)?;
+                text.push_str(&format!(
+                    "  HostName {}\n  User {}\n  Port {}\n",
+                    quote(&resolved.hostname),
+                    quote(&resolved.username),
+                    resolved.port
+                ));
+                for key in resolved.identity_files {
+                    text.push_str(&format!("  IdentityFile {}\n", quote(&key)));
+                }
+                aliases.push(alias);
+            }
+            text.push_str("Host *\n");
+            if local.is_file() {
+                text.push_str(&format!(
+                    "Include {}\n",
+                    quote(&local.display().to_string())
+                ));
+            }
+            let path = self.root.join(format!("chain-{}.conf", host.id));
+            // This file belongs to Rovide; the user's SSH Config remains untouched.
+            fs::write(&path, text).map_err(|_| "无法写入跳板配置")?;
+            host.runtime_config = Some(path.display().to_string());
+            host.proxy_jump = Some(aliases.join(","));
+        }
+        Ok(host)
+    }
+
     pub fn save(&self, mut host: Host) -> Result<Host, String> {
-        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
         validate_host(&host)?;
         if host.source == "system" || host.id.starts_with("system:") {
             return Err("SSH Config 是只读来源，请在原文件中编辑".into());
         }
+        for id in &host.jump_hosts {
+            let jump = self.raw_host(id)?;
+            if !jump.jump_hosts.is_empty()
+                || jump.proxy_jump.is_some()
+                || jump.proxy_command.is_some()
+            {
+                return Err("跳板节点自身包含代理或链；请按顺序添加节点".into());
+            }
+        }
+        if let Some(path) = host.identity_file.clone() {
+            if !Path::new(&path).starts_with(self.key_dir()) {
+                host.identity_file = Some(
+                    crate::key_vault::register(
+                        self,
+                        Path::new(&path),
+                        Path::new(&path)
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_str()
+                            .unwrap_or("Key"),
+                        true,
+                    )?
+                    .private_path,
+                );
+            }
+        }
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
         let mut hosts = self.read()?;
         if hosts.iter().any(|h| h.id != host.id && h.name == host.name) {
             return Err("应用中已有同名主机".into());
@@ -356,6 +545,14 @@ impl ConfigStore {
             return Err("不能从应用删除本机 SSH Config 条目".into());
         }
         let mut hosts = self.read()?;
+        let users: Vec<_> = hosts
+            .iter()
+            .filter(|h| h.jump_hosts.iter().any(|v| v == id))
+            .map(|h| h.name.as_str())
+            .collect();
+        if !users.is_empty() {
+            return Err(format!("主机仍被跳板链引用：{}", users.join(", ")));
+        }
         hosts.retain(|h| h.id != id);
         self.write(hosts)
     }
@@ -447,6 +644,37 @@ fn discover_aliases(
 mod tests {
     use super::*;
     #[test]
+    fn chain_and_environment_use_app_owned_config_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        fs::create_dir_all(home.join(".ssh")).unwrap();
+        let original = "Host hop-alias\n HostName 127.0.0.2\n User hopuser\n Port 2201\n";
+        fs::write(home.join(".ssh/config"), original).unwrap();
+        let store = ConfigStore::new(tmp.path().join(".rovide"), home.clone());
+        let jump:Host=serde_json::from_value(serde_json::json!({"id":"","name":"Hop","target":"127.0.0.2","username":"hopuser","port":2201,"identityFile":null,"group":"","source":"app"})).unwrap();
+        let jump = store.save(jump).unwrap();
+        let target:Host=serde_json::from_value(serde_json::json!({"id":"","name":"Target","target":"127.0.0.3","username":"testuser","port":22,"identityFile":null,"group":"","source":"app","jumpHosts":[jump.id],"environment":"EDITOR=vim\nROVIDE_TEST=two words"})).unwrap();
+        let target = store.save(target).unwrap();
+        let resolved = store.host(&target.id).unwrap();
+        assert!(crate::ssh::resolve(&resolved).is_ok());
+        let args = crate::ssh::ssh_arguments(&resolved).unwrap();
+        assert!(args
+            .windows(2)
+            .any(|a| a[0] == "-J" && a[1] == "rovide-hop-0"));
+        assert!(args
+            .iter()
+            .any(|a| a.contains("SetEnv=") && a.contains("two words")));
+        let path = resolved.runtime_config.unwrap();
+        assert!(Path::new(&path).starts_with(&store.root));
+        let generated = fs::read_to_string(path).unwrap();
+        assert!(generated.contains("Port 2201"));
+        assert_eq!(
+            fs::read_to_string(home.join(".ssh/config")).unwrap(),
+            original
+        );
+        assert!(crate::ssh::environment_options("-o=bad").is_err());
+    }
+    #[test]
     fn independent_hosts_and_includes() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
@@ -469,6 +697,10 @@ mod tests {
                 identity_file: None,
                 identity_id: None,
                 proxy_jump: None,
+                jump_hosts: vec![],
+                proxy_command: None,
+                environment: String::new(),
+                runtime_config: None,
                 tags: vec![],
                 group: "Research".into(),
                 source: "app".into(),
@@ -480,7 +712,7 @@ mod tests {
                 id: String::new(),
                 name: "Test identity".into(),
                 username: "developer".into(),
-                identity_file: Some("C:/keys/test".into()),
+                identity_file: None,
             })
             .unwrap();
         let mut configured = host.clone();
@@ -495,10 +727,9 @@ mod tests {
             .any(|v| v == ["-J", "jump-alias"]));
         store.set_tags(&host.id, vec!["lab".into()]).unwrap();
         assert_eq!(store.host(&host.id).unwrap().tags, vec!["lab"]);
-        store
+        assert!(store
             .set_tags("system:lab", vec!["imported".into()])
-            .unwrap();
-        assert_eq!(store.host("system:lab").unwrap().tags, vec!["imported"]);
+            .is_err());
         let mut unsafe_host = host.clone();
         unsafe_host.proxy_jump = Some("jump;echo bad".into());
         assert!(validate_host(&unsafe_host).is_err());
