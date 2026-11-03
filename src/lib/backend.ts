@@ -1,6 +1,13 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { useOperations } from './operations';
 export const desktop = isTauri();
+export interface HostProxy {
+  protocol: 'http' | 'socks5';
+  hostname: string;
+  port: number;
+  username: string;
+  hasPassword?: boolean;
+}
 export interface Host {
   id: string;
   name: string;
@@ -15,6 +22,7 @@ export interface Host {
   identityId?: string | null;
   jumpHosts?: string[];
   proxyCommand?: string | null;
+  proxy?: HostProxy | null;
   environment?: string;
 }
 export interface Identity {
@@ -147,8 +155,12 @@ export const backend = {
     };
   },
   hosts: () => call<HostInventory>('list_hosts'),
-  saveHost: (host: Host, password?: string) =>
-    call<Host>('save_host', { host, password: password ?? null }),
+  saveHost: (host: Host, password?: string, proxyPassword?: string) =>
+    call<Host>('save_host', {
+      host,
+      password: password ?? null,
+      proxyPassword: proxyPassword ?? null,
+    }),
   removeHost: (id: string) => call<void>('remove_host', { id }),
   resolveHost: (id: string) => call<ResolvedHost>('resolve_host', { id }),
   pickPrivateKey: () => call<string | null>('pick_private_key'),

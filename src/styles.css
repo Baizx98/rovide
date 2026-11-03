@@ -5879,3 +5879,135 @@ svg.lucide,
   border: 0;
   padding: 0;
 }
+.vault-property-panel > header:has(> .icon-button:first-child) > div {
+  flex: 1;
+  min-width: 0;
+}
+.vault-property-panel footer:has(.host-connect-button),
+.vault-property-panel footer:has(.host-option-clear) {
+  border-top: 0;
+}
+.host-option-clear {
+  width: 100%;
+}
+.host-option-save {
+  color: #fff;
+  background: #5485ca;
+}
+.host-chain-path {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.host-chain-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.host-chain-step > svg {
+  color: var(--text-muted);
+}
+.host-chain-card {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 16px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--terminal-fg) 3%, var(--terminal-bg));
+  border: 1px solid color-mix(in srgb, var(--terminal-border) 60%, transparent);
+}
+.host-chain-card > span {
+  flex: 1;
+  min-width: 0;
+}
+.host-chain-card strong,
+.chain-picker strong {
+  font-size: 13px;
+  font-weight: 500;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.host-chain-card .host-summary,
+.chain-picker .host-summary {
+  display: block;
+  margin-top: 5px;
+}
+.node-remove,
+.variable-remove {
+  opacity: 0;
+}
+.host-chain-card:hover .node-remove,
+.host-chain-card:focus-within .node-remove,
+.host-variable-card:hover .variable-remove,
+.host-variable-card:focus-within .variable-remove {
+  opacity: 1;
+}
+.chain-picker > button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+}
+.chain-picker > button > span {
+  flex: 1;
+  min-width: 0;
+}
+.chain-picker > button:hover {
+  color: #5485ca;
+}
+.chain-add:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.proxy-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.proxy-address-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.proxy-address-row > input:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.proxy-address-row > input:last-child {
+  width: 78px;
+  flex: 0 0 78px;
+}
+.host-variable-card {
+  position: relative;
+  padding-top: 34px;
+}
+.host-variable-card .variable-remove {
+  position: absolute;
+  right: 7px;
+  top: 3px;
+  width: 27px;
+  height: 27px;
+}
+.host-variable-card > input + input {
+  margin-top: 10px;
+}
+.field-hint {
+  font-size: 11px;
+  color: #8a94a3;
+  line-height: 1.6;
+}
+.vault-property-panel > header .host-option-save {
+  background: #5485ca;
+  color: white;
+  border: 0;
+  border-radius: 7px;
+  padding: 0 12px;
+}
+.vault-property-panel > header .host-option-save:disabled {
+  opacity: 0.4;
+}

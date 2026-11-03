@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
 export function useDiscardGuard(dirty: boolean) {
@@ -39,6 +39,7 @@ export function PropertyPanel({
   source,
   actions,
   onClose,
+  onBack,
   children,
   footer,
 }: {
@@ -46,8 +47,9 @@ export function PropertyPanel({
   source: string;
   actions?: ReactNode;
   onClose: () => void;
+  onBack?: () => void;
   children: ReactNode;
-  footer: ReactNode;
+  footer?: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -70,6 +72,15 @@ export function PropertyPanel({
       }}
     >
       <header>
+        {onBack && (
+          <button
+            className="icon-button"
+            aria-label="Back to Host"
+            onClick={onBack}
+          >
+            <ArrowLeft size={17} />
+          </button>
+        )}
         <div>
           <h2>{title}</h2>
           <small>{source}</small>
@@ -85,7 +96,7 @@ export function PropertyPanel({
         </button>
       </header>
       <div className="property-scroll">{children}</div>
-      <footer>{footer}</footer>
+      {footer && <footer>{footer}</footer>}
     </aside>
   );
 }

@@ -70,3 +70,15 @@ WebDAV 服务地址、账号、密码由用户在设置中填写，不硬编码�
 - 设置改为分类面板：通用、Terminal、SFTP、主题、账户与同步、关于。字体、字号、行高、光标、回滚、终端配色、Host 视图、SFTP 隐藏文件 / 文件夹优先 / 焦点跟随等已接入；更新检查、并行传输数和应用主题属于明确禁用的规划示例。偏好自动保存在 .rovide，WebDAV 账号仍需显式保存，且不发起同步请求。
 
 验证：71 项前端测试、16 项 Rust 测试、前端与 Windows 桌面构建通过；新增测试验证无可见终端时启动多个上传任务、Paste / Run 区别以及现有终端设置热更新。原生窗口检查工具栏、草稿卡片、设置导航及导出选主机页面。没有执行真实公钥安装或远端 Snippet 脚本，没有测试 WSL / 云同步，没有安装新依赖。普通终端进程仍不承诺跨应用重启恢复；关闭应用会结束尚未完成的上传 PTY。
+
+## Host 草稿与配置子页统一（2026-11-03）
+
+- 新建 Host 卡片实时映射草稿中的 Label、地址、用户名与端口；预览不查询空 Host ID，不持久化未保存草稿，密码不进入卡片或普通状态存储。
+- Host Chaining、Proxy、Environment Variables 共用 HostOptionFrame：顶部返回与 Save、统一滚动区、键盘 Escape 和未保存确认。子页 Save 更新父 Host 草稿，最终由 Host 页保存 / Connect 提交。Connect 底部不显示分隔横线。
+- 跳板页只按用户明确选择添加节点；节点与目标使用主机卡片、系统标识和连接摘要，箭头表达连接顺序。移除无意义的 SSH Config 别名输入和 Done，底部全宽 Clear 清空当前链路草稿，再由 Save 应用。
+- Proxy 改为 HTTP / SOCKS5、Hostname、Port、Username、Password 表单；用户名密码不附加“可选”提示。保存代理会移除互斥的跳板链，保存非空跳板链会移除代理。旧 ProxyCommand 不自动丢弃，只有显式保存新表单才替换。
+- 内置 stdio 代理进程复用 OpenSSH ProxyCommand 接口，支持 HTTP CONNECT（含 Basic 认证）和 SOCKS5（匿名或用户名密码认证）；无新依赖，无额外安装。参考 [RFC 9110 CONNECT](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.6)、[RFC 1928](https://www.rfc-editor.org/rfc/rfc1928)、[RFC 1929](https://www.rfc-editor.org/rfc/rfc1929)。不支持 HTTPS 代理、SOCKS4、HTTP Digest / NTLM。本机代理仍由用户自行提供。
+- 代理协议、地址和用户名随 Host 保存，代理密码单独经 Windows DPAPI 加密至 `.rovide/vault/<host-id>.proxy.credential`；不回传已保存密码，不写入命令参数、连接 JSON 或日志。更换代理地址 / 端口 / 协议 / 用户名时，不沿用旧账号密码；SSH 与代理凭据批量写入失败时回滚配置与已有凭据。非 Windows 仍拒绝明文密码存储。
+- 环境变量页提供接收条件说明、Add a variable 按钮和成对的 Variable / Value 卡片；删除按钮在悬浮或键盘聚焦时出现。保存验证名称、重复项与控制字符。
+
+验证：71 项前端测试、22 项 Rust 测试通过；新增本机代理握手、认证失败、IPv6、首段 SSH 数据保留、配置隔离和系统加密密码检查。Windows 桌面构建通过；原生子进程在临时配置及本地回环服务器完成 HTTP CONNECT 双向二进制传输，不会访问远端服务器。桌面验收实时地址预览、选择跳板及子页 Save 返回、代理字段、环境变量新增卡片。未保存测试 Host，没有修改用户 SSH Config，未测试实际远程代理网络、WSL 或云同步，未安装新东西。

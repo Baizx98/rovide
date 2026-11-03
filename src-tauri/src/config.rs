@@ -24,6 +24,8 @@ pub struct Host {
     #[serde(default)]
     pub proxy_command: Option<String>,
     #[serde(default)]
+    pub proxy: Option<crate::proxy::ProxySettings>,
+    #[serde(default)]
     pub environment: String,
     #[serde(skip)]
     pub runtime_config: Option<String>,
@@ -65,6 +67,13 @@ pub struct HostInventory {
 }
 
 pub fn validate_host(host: &Host) -> Result<(), String> {
+    if let Some(proxy) = &host.proxy {
+        proxy.validate()?;
+        if host.proxy_command.is_some() || host.proxy_jump.is_some() || !host.jump_hosts.is_empty()
+        {
+            return Err("Proxy 与 Host Chaining 不能同时设置".into());
+        }
+    }
     if host.name.trim().is_empty() || host.name.len() > 120 {
         return Err("主机名称需为 1–120 个字符".into());
     }
@@ -420,6 +429,7 @@ impl ConfigStore {
             proxy_jump: None,
             jump_hosts: vec![],
             proxy_command: None,
+            proxy: None,
             environment: String::new(),
             runtime_config: None,
             tags: vec![],
@@ -479,6 +489,7 @@ impl ConfigStore {
                 if !jump.jump_hosts.is_empty()
                     || jump.proxy_jump.is_some()
                     || jump.proxy_command.is_some()
+                    || jump.proxy.is_some()
                 {
                     return Err("跳板节点自身包含代理或链；请将节点按顺序添加到同一条链".into());
                 }
@@ -510,6 +521,10 @@ impl ConfigStore {
             host.runtime_config = Some(path.display().to_string());
             host.proxy_jump = Some(aliases.join(","));
         }
+        if host.proxy.is_some() {
+            host.proxy_command = Some(crate::proxy::command(self, &host.id)?);
+            host.proxy = None; // Runtime-only command; saved structured settings stay unchanged.
+        }
         Ok(host)
     }
 
@@ -523,6 +538,7 @@ impl ConfigStore {
             if !jump.jump_hosts.is_empty()
                 || jump.proxy_jump.is_some()
                 || jump.proxy_command.is_some()
+                || jump.proxy.is_some()
             {
                 return Err("跳板节点自身包含代理或链；请按顺序添加节点".into());
             }
@@ -762,6 +778,7 @@ mod tests {
                 proxy_jump: None,
                 jump_hosts: vec![],
                 proxy_command: None,
+                proxy: None,
                 environment: String::new(),
                 runtime_config: None,
                 tags: vec![],

@@ -88,7 +88,7 @@ export function HostSummary({ host }: { host?: Host }) {
   }>();
   useEffect(() => {
     let active = true;
-    if (host && desktop) {
+    if (host?.id && desktop) {
       let request = resolutions.get(host);
       if (!request) {
         request = backend.resolveHost(host.id);

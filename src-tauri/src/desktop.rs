@@ -156,8 +156,9 @@ async fn list_hosts(config: tauri::State<'_, ConfigStore>) -> Result<HostInvento
 #[tauri::command]
 async fn save_host(
     config: tauri::State<'_, ConfigStore>,
-    host: Host,
+    mut host: Host,
     password: Option<String>,
+    proxy_password: Option<String>,
 ) -> Result<Host, String> {
     if host.source == "system" {
         return Err("SSH Config 为只读来源".into());
@@ -171,9 +172,33 @@ async fn save_host(
             .into_iter()
             .find(|h| h.id == host.id)
     };
+    if let Some(proxy) = &mut host.proxy {
+        proxy.has_password = match proxy_password.as_ref() {
+            Some(secret) => !secret.is_empty(),
+            None => previous
+                .as_ref()
+                .and_then(|h| h.proxy.as_ref())
+                .is_some_and(|p| p.has_password && p.same_account(proxy)),
+        };
+        if proxy_password
+            .as_ref()
+            .is_some_and(|p| p.len() > 255 || p.chars().any(char::is_control))
+        {
+            return Err("代理密码格式无效".into());
+        }
+    }
     let saved = config.save(host)?;
-    if let Some(secret) = password.filter(|s| !s.is_empty()) {
-        if let Err(error) = crate::secure_store::save_password(&config, &saved.id, &secret) {
+    {
+        if let Err(error) = crate::secure_store::save_host_passwords(
+            &config,
+            &saved.id,
+            password.as_deref().filter(|s| !s.is_empty()),
+            if saved.proxy.is_some() {
+                proxy_password.as_deref()
+            } else {
+                None
+            },
+        ) {
             let rollback = if let Some(previous) = previous {
                 config.save(previous).map(|_| ())
             } else {

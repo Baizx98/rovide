@@ -99,6 +99,65 @@ pub fn password(store: &ConfigStore, id: &str) -> Result<Option<Vec<u8>>, String
     }
     crypt(&fs::read(path).map_err(|_| "无法读取受保护凭据")?, false).map(Some)
 }
+
+fn proxy_password_path(store: &ConfigStore, id: &str) -> Result<std::path::PathBuf, String> {
+    uuid::Uuid::parse_str(id).map_err(|_| "代理主机 ID 无效")?;
+    Ok(store
+        .root
+        .join("vault")
+        .join(format!("{id}.proxy.credential")))
+}
+pub fn proxy_password(store: &ConfigStore, id: &str) -> Result<Option<Vec<u8>>, String> {
+    let path = proxy_password_path(store, id)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    crypt(&fs::read(path).map_err(|_| "无法读取代理凭据")?, false).map(Some)
+}
+// Encrypt all new secrets before writing any of them, and restore encrypted backups on failure.
+pub fn save_host_passwords(
+    store: &ConfigStore,
+    id: &str,
+    password: Option<&str>,
+    proxy_password: Option<&str>,
+) -> Result<(), String> {
+    let mut changes = Vec::new();
+    for (path, secret) in [
+        (password_path(store, id)?, password),
+        (proxy_password_path(store, id)?, proxy_password),
+    ] {
+        if let Some(secret) = secret {
+            if secret.len() > 4096 || secret.contains(['\r', '\n', '\0']) {
+                return Err("密码格式无效".into());
+            }
+            // Preflight protection before an earlier credential can be changed.
+            crypt(secret.as_bytes(), true)?;
+            let previous = match fs::read(&path) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return Err("无法读取现有凭据".into()),
+            };
+            changes.push((path, secret, previous));
+        }
+    }
+    for (index, (path, secret, _)) in changes.iter().enumerate() {
+        if let Err(error) = write_protected(store, path.clone(), secret.as_bytes()) {
+            let mut restored = true;
+            for (path, _, previous) in &changes[..index] {
+                restored &= match previous {
+                    Some(bytes) => fs::write(path, bytes).is_ok(),
+                    None => fs::remove_file(path).is_ok(),
+                };
+            }
+            return Err(if restored {
+                error
+            } else {
+                format!("{error}；凭据回滚失败，请检查")
+            });
+        }
+    }
+    Ok(())
+}
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct WebDavAccount {
     endpoint: String,
@@ -320,6 +379,15 @@ mod tests {
         save_password(&s, &id, "fixture-only-secret").unwrap();
         let raw = fs::read(password_path(&s, &id).unwrap()).unwrap();
         assert!(!raw.windows(19).any(|w| w == b"fixture-only-secret"));
+        assert!(password(&s, &id).unwrap().unwrap() == b"fixture-only-secret");
+        save_host_passwords(&s, &id, None, Some("fixture-proxy-secret")).unwrap();
+        assert!(proxy_password(&s, &id).unwrap().unwrap() == b"fixture-proxy-secret");
+        let proxy_bytes = fs::read(proxy_password_path(&s, &id).unwrap()).unwrap();
+        assert!(!proxy_bytes
+            .windows(20)
+            .any(|w| w == b"fixture-proxy-secret"));
+        // Invalid second credential must not change the first one.
+        assert!(save_host_passwords(&s, &id, Some("changed-secret"), Some("bad\nsecret")).is_err());
         assert!(password(&s, &id).unwrap().unwrap() == b"fixture-only-secret");
     }
 }
