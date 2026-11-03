@@ -1,145 +1,11 @@
+import { VaultToolbar } from './VaultToolbar';
 import type { HostInventory } from '../lib/backend';
 import { HostIcon, HostSummary } from './HostIdentity';
 import { useState } from 'react';
-import {
-  Plus,
-  Copy,
-  Terminal,
-  Search,
-  FileClock,
-  ChevronDown,
-  ChevronRight,
-  Clock3,
-} from 'lucide-react';
-import { useVaultData, type Snippet } from '../lib/ui-store';
-import { useTerminalStatus, pasteSnippet } from '../lib/terminal-runtime';
-import { useAppStore } from '../lib/store';
-import { Modal } from './Modal';
-import { Button } from './ui/button';
+import { FileClock, ChevronDown, ChevronRight, Clock3 } from 'lucide-react';
+import { useVaultData } from '../lib/ui-store';
 import { Select } from './ui/Select';
-export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
-  const data = useVaultData(),
-    store = useAppStore(),
-    statuses = useTerminalStatus((s) => s.sessions);
-  const [editing, setEditing] = useState<Snippet | null>(null),
-    [target, setTarget] = useState(''),
-    [error, setError] = useState('');
-  const terminals = Object.values(store.layouts)
-    .flatMap((l) => l.tabs)
-    .filter(
-      (t) =>
-        t.kind === 'terminal' &&
-        ['connected', 'running'].includes(statuses[t.id]?.status),
-    );
-  return (
-    <div className="host-library">
-      <header className="library-heading">
-        <h1>Snippets</h1>
-        <Button
-          size="sm"
-          onClick={() =>
-            setEditing({ id: crypto.randomUUID(), name: '', command: '' })
-          }
-        >
-          <Plus size={14} />
-          新建 Snippet
-        </Button>
-      </header>
-      <div className="library-toolbar">
-        <Select
-          label="Snippet 目标终端"
-          value={target}
-          onChange={setTarget}
-          options={terminals.map((t) => ({ value: t.id, label: t.title }))}
-          placeholder="选择已连接终端"
-        />
-      </div>
-      <div className="snippet-grid">
-        {data.snippets.map((snippet) => (
-          <article className="snippet-card" key={snippet.id}>
-            <button
-              className="snippet-name"
-              onClick={() => setEditing({ ...snippet })}
-            >
-              {snippet.name}
-            </button>
-            <pre>{snippet.command}</pre>
-            <footer>
-              <button
-                onClick={() =>
-                  void navigator.clipboard
-                    .writeText(snippet.command)
-                    .catch((e) => setError(String(e)))
-                }
-              >
-                <Copy size={12} />
-                复制
-              </button>
-              <button
-                disabled={!target || !terminals.some((t) => t.id === target)}
-                onClick={() => {
-                  try {
-                    pasteSnippet(target, snippet.command);
-                    onSelect(target);
-                  } catch (e) {
-                    setError(String(e));
-                  }
-                }}
-              >
-                <Terminal size={12} />
-                插入终端
-              </button>
-            </footer>
-          </article>
-        ))}
-      </div>
-      {!data.snippets.length && (
-        <div className="quiet-empty">保存常用命令，按需插入终端</div>
-      )}
-      {error && <div className="inline-error">{error}</div>}
-      <Modal
-        title="Snippet"
-        description="片段按原文发送到所选终端；多行片段可能直接执行。"
-        open={!!editing}
-        onClose={() => setEditing(null)}
-      >
-        {editing && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              data.save(editing);
-              setEditing(null);
-            }}
-          >
-            <label className="form-field">
-              名称
-              <input
-                required
-                value={editing.name}
-                onChange={(e) =>
-                  setEditing({ ...editing, name: e.target.value })
-                }
-              />
-            </label>
-            <label className="form-field">
-              命令
-              <textarea
-                required
-                value={editing.command}
-                onChange={(e) =>
-                  setEditing({ ...editing, command: e.target.value })
-                }
-              />
-            </label>
-            <div className="dialog-actions">
-              <Button type="submit">保存</Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-    </div>
-  );
-}
+export { Snippets } from './Snippets';
 export function VaultLogs({ inventory }: { inventory?: HostInventory }) {
   const { logs } = useVaultData();
   const [filter, setFilter] = useState('');
@@ -176,29 +42,25 @@ export function VaultLogs({ inventory }: { inventory?: HostInventory }) {
             Math.floor((ms % 60000) / 1000) +
             's';
   return (
-    <div className="host-library vault-log-page">
-      <div className="library-toolbar">
-        <label className="library-search">
-          <Search size={15} />
-          <input
-            aria-label="搜索日志"
-            placeholder="Search connections, events, paths…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+    <div className="host-library vault-library-page vault-log-page">
+      <VaultToolbar
+        query={query}
+        onQuery={setQuery}
+        placeholder="Search logs"
+        actions={
+          <Select
+            label="日志类别"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: '', label: 'All events' },
+              { value: 'terminal', label: 'Terminal' },
+              { value: 'sftp', label: 'SFTP' },
+              { value: 'config', label: 'Configuration' },
+            ]}
           />
-        </label>
-        <Select
-          label="日志类别"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: '', label: 'All events' },
-            { value: 'terminal', label: 'Terminal' },
-            { value: 'sftp', label: 'SFTP' },
-            { value: 'config', label: 'Configuration' },
-          ]}
-        />
-      </div>
+        }
+      />
       <div className="log-summary">
         <span>
           <FileClock size={14} />

@@ -1,4 +1,4 @@
-import { WebDavSettings } from './WebDavSettings';
+import { SettingsPanel } from './SettingsPanel';
 import { terminalIds } from '../lib/terminal-surface';
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -20,7 +20,6 @@ import { useOperations } from '../lib/operations';
 import { useTerminalStatus } from '../lib/terminal-runtime';
 import { Modal } from './Modal';
 import { MonitorPopover } from './MonitorPopover';
-import { Button } from './ui/button';
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false),
     [error, setError] = useState('');
@@ -236,93 +235,16 @@ export function SettingsDialog({
   inventory?: HostInventory;
   onTerminalSpan: (wide: boolean) => void;
 }) {
-  const prefs = usePreferences();
   return (
-    <Modal
-      title="设置"
-      description="外观、布局与本机运行记录"
+    <SettingsPanel
       open={open}
       onClose={onClose}
-    >
-      <label className="form-field">
-        终端配色
-        <select
-          aria-label="终端配色"
-          value={prefs.terminalTheme}
-          onChange={(e) =>
-            prefs.set({
-              terminalTheme: e.target.value as 'auto' | 'light' | 'dark',
-            })
-          }
-        >
-          <option value="auto">跟随应用主题</option>
-          <option value="light">浅色</option>
-          <option value="dark">深色</option>
-        </select>
-      </label>
-      <label className="form-field">
-        终端字号
-        <select
-          value={prefs.fontSize}
-          onChange={(e) => prefs.set({ fontSize: Number(e.target.value) })}
-        >
-          {[11, 12, 13, 14, 15, 16, 18, 20].map((size) => (
-            <option key={size}>{size}</option>
-          ))}
-        </select>
-      </label>
-      <label className="form-field">
-        工作台底部终端宽度
-        <select
-          value={prefs.terminalWide ? 'wide' : 'chat'}
-          onChange={(e) => onTerminalSpan(e.target.value === 'wide')}
-        >
-          <option value="wide">聊天 + 文件区</option>
-          <option value="chat">仅聊天区</option>
-        </select>
-      </label>
-      <label className="checkbox-field">
-        <input
-          type="checkbox"
-          checked={prefs.logsEnabled}
-          onChange={(e) => prefs.set({ logsEnabled: e.target.checked })}
-        />
-        记录连接与 SFTP 事件
-      </label>
-      <p className="form-note">
-        Logs 记录状态和传输结果，不记录终端输出或密钥内容。
-      </p>
-      <label className="form-field">
-        主机展示
-        <select
-          value={prefs.hostView}
-          onChange={(e) =>
-            prefs.set({ hostView: e.target.value as 'grid' | 'list' })
-          }
-        >
-          <option value="grid">Grid</option>
-          <option value="list">List</option>
-        </select>
-      </label>
-      {open && <WebDavSettings />}
-      <div className="settings-config-path">
-        <Folder size={14} />
-        <span>{inventory?.appConfigPath ?? '本机配置（桌面应用）'}</span>
-      </div>
-      <div className="dialog-actions">
-        <Button
-          variant="outline"
-          onClick={() =>
-            prefs.set({ sidebarWidth: 246, vaultWidth: 220, sftpWidth: 300 })
-          }
-        >
-          重置侧栏宽度
-        </Button>
-        <Button onClick={onClose}>完成</Button>
-      </div>
-    </Modal>
+      inventory={inventory}
+      onTerminalSpan={onTerminalSpan}
+    />
   );
 }
+
 export function StatusBar({
   page,
   inventory,

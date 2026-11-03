@@ -11,7 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { backend, desktop, type Host, type SftpResult } from '../lib/backend';
-import { useVaultData } from '../lib/ui-store';
+import { useVaultData, usePreferences } from '../lib/ui-store';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
 import { Select } from './ui/Select';
@@ -38,6 +38,7 @@ export function SftpExplorer({
   terminalId?: string;
   focusRevision?: number;
 }) {
+  const preferences = usePreferences();
   const [cache, setCache] = useState<Record<string, SftpResult>>({}),
     [input, setInput] = useState(''),
     [error, setError] = useState(''),
@@ -256,29 +257,39 @@ export function SftpExplorer({
         </button>
       </div>
       <div className="sftp-entries">
-        {current?.entries.map((entry) => (
-          <button
-            className={selected === entry.path ? 'selected' : ''}
-            key={entry.path}
-            title={entry.path}
-            onClick={() =>
-              entry.directory ? void load(entry.path) : setSelected(entry.path)
-            }
-            onDoubleClick={() =>
-              entry.directory ? undefined : void open(entry.path)
-            }
-          >
-            {entry.directory ? <Folder size={14} /> : <File size={14} />}
-            <span>{entry.name}</span>
-            {!entry.directory && (
-              <small>
-                {entry.size < 1024
-                  ? `${entry.size} B`
-                  : `${(entry.size / 1024).toFixed(0)} K`}
-              </small>
-            )}
-          </button>
-        ))}
+        {current?.entries
+          .filter((e) => preferences.sftpShowHidden || !e.name.startsWith('.'))
+          .sort((a, b) =>
+            preferences.sftpDirectoriesFirst
+              ? Number(b.directory) - Number(a.directory) ||
+                a.name.localeCompare(b.name)
+              : a.name.localeCompare(b.name),
+          )
+          .map((entry) => (
+            <button
+              className={selected === entry.path ? 'selected' : ''}
+              key={entry.path}
+              title={entry.path}
+              onClick={() =>
+                entry.directory
+                  ? void load(entry.path)
+                  : setSelected(entry.path)
+              }
+              onDoubleClick={() =>
+                entry.directory ? undefined : void open(entry.path)
+              }
+            >
+              {entry.directory ? <Folder size={14} /> : <File size={14} />}
+              <span>{entry.name}</span>
+              {!entry.directory && (
+                <small>
+                  {entry.size < 1024
+                    ? `${entry.size} B`
+                    : `${(entry.size / 1024).toFixed(0)} K`}
+                </small>
+              )}
+            </button>
+          ))}
         {!hostId && <div className="empty-caption">从 Hosts 打开连接</div>}
         {busy && <div className="empty-caption">处理中…</div>}
       </div>

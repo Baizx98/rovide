@@ -1,6 +1,6 @@
+import { VaultToolbar } from './VaultToolbar';
 import { useEffect, useState } from 'react';
 import {
-  Search,
   Tags,
   Grid2X2,
   List,
@@ -51,6 +51,7 @@ const blank: Host = {
 };
 type Props = {
   section: 'hosts' | 'keys';
+  visible?: boolean;
   inventory?: HostInventory;
   error: string;
   refresh: () => Promise<void>;
@@ -60,7 +61,7 @@ type Props = {
 };
 export function HostManager(props: Props) {
   return (
-    <div className="vault-manager-pages">
+    <div className="vault-manager-pages" hidden={props.visible === false}>
       <div hidden={props.section !== 'hosts'}>
         <HostLibrary {...props} onReturn={() => props.onReturn?.('hosts')} />
       </div>
@@ -118,96 +119,100 @@ function HostLibrary({
     });
   return (
     <div className="host-editor-layout">
-      <main className="host-library">
-        <div className="library-toolbar host-unified-toolbar">
-          <label className="library-search">
-            <Search size={15} />
-            <input
-              aria-label="搜索主机"
-              placeholder="Search hosts"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <div className="host-toolbar-actions">
-            <AnchoredPopover
-              label="筛选标签"
-              icon={<Tags size={16} />}
-              active={!!tags.length}
-            >
-              <div className="tag-filter-heading">
-                <strong>标签</strong>
-                {!!tags.length && (
-                  <button onClick={() => setTags([])}>清除</button>
+      <main className="host-library vault-library-page">
+        <VaultToolbar
+          query={query}
+          onQuery={setQuery}
+          placeholder="Search hosts"
+          actions={
+            <div className="host-toolbar-actions">
+              <AnchoredPopover
+                label="筛选标签"
+                icon={<Tags size={16} />}
+                active={!!tags.length}
+              >
+                <div className="tag-filter-heading">
+                  <strong>标签</strong>
+                  {!!tags.length && (
+                    <button onClick={() => setTags([])}>清除</button>
+                  )}
+                </div>
+                {allTags.length ? (
+                  allTags.map((t) => (
+                    <label className="tag-filter-option" key={t}>
+                      <input
+                        type="checkbox"
+                        checked={tags.includes(t)}
+                        onChange={(e) =>
+                          setTags((s) =>
+                            e.target.checked
+                              ? [...s, t]
+                              : s.filter((v) => v !== t),
+                          )
+                        }
+                      />
+                      {t}
+                    </label>
+                  ))
+                ) : (
+                  <div className="tag-empty-state">
+                    <span>
+                      <Tag size={23} fill="currentColor" strokeWidth={1.2} />
+                    </span>
+                    <strong>Add tags</strong>
+                    <p>
+                      Tags help you filter your hosts.
+                      <br />
+                      You can add a tag when editing a host.
+                    </p>
+                  </div>
                 )}
+              </AnchoredPopover>
+              <div className="view-switch">
+                <button
+                  aria-label="网格展示"
+                  aria-pressed={preferences.hostView === 'grid'}
+                  onClick={() => preferences.set({ hostView: 'grid' })}
+                >
+                  <Grid2X2 size={15} />
+                </button>
+                <button
+                  aria-label="列表展示"
+                  aria-pressed={preferences.hostView === 'list'}
+                  onClick={() => preferences.set({ hostView: 'list' })}
+                >
+                  <List size={15} />
+                </button>
               </div>
-              {allTags.length ? (
-                allTags.map((t) => (
-                  <label className="tag-filter-option" key={t}>
-                    <input
-                      type="checkbox"
-                      checked={tags.includes(t)}
-                      onChange={(e) =>
-                        setTags((s) =>
-                          e.target.checked
-                            ? [...s, t]
-                            : s.filter((v) => v !== t),
-                        )
-                      }
-                    />
-                    {t}
-                  </label>
-                ))
-              ) : (
-                <p className="tag-filter-empty">
-                  暂无标签，可在主机编辑面板中添加。
-                </p>
-              )}
-            </AnchoredPopover>
-            <div className="view-switch">
               <button
-                aria-label="网格展示"
-                aria-pressed={preferences.hostView === 'grid'}
-                onClick={() => preferences.set({ hostView: 'grid' })}
+                className="icon-button"
+                aria-label="刷新主机"
+                title="刷新主机"
+                disabled={!desktop}
+                onClick={() => void refresh()}
               >
-                <Grid2X2 size={15} />
+                <RefreshCw size={15} />
               </button>
               <button
-                aria-label="列表展示"
-                aria-pressed={preferences.hostView === 'list'}
-                onClick={() => preferences.set({ hostView: 'list' })}
+                className="icon-button"
+                aria-label="打开本地终端"
+                title="打开本地终端"
+                disabled={!desktop}
+                onClick={() => onLaunch({ type: 'local' }, 'Local Terminal')}
               >
-                <List size={15} />
+                <SquareTerminal size={16} />
               </button>
+              <Button
+                size="sm"
+                disabled={!desktop}
+                onClick={() => open({ ...blank })}
+              >
+                <Plus size={14} />
+                New Host
+              </Button>
             </div>
-            <button
-              className="icon-button"
-              aria-label="刷新主机"
-              title="刷新主机"
-              disabled={!desktop}
-              onClick={() => void refresh()}
-            >
-              <RefreshCw size={15} />
-            </button>
-            <button
-              className="icon-button"
-              aria-label="打开本地终端"
-              title="打开本地终端"
-              disabled={!desktop}
-              onClick={() => onLaunch({ type: 'local' }, 'Local Terminal')}
-            >
-              <SquareTerminal size={16} />
-            </button>
-            <Button
-              size="sm"
-              disabled={!desktop}
-              onClick={() => open({ ...blank })}
-            >
-              <Plus size={14} />
-              New Host
-            </Button>
-          </div>
-        </div>
+          }
+        />
         {(error || actionError) && (
           <div role="alert" className="inline-error">
             {error || actionError}
@@ -216,6 +221,17 @@ function HostLibrary({
         <div
           className={`host-grid ${preferences.hostView === 'list' ? 'host-list' : ''}`}
         >
+          {editing && !editing.id && (
+            <VaultCard
+              title="New Host"
+              icon={<Plus size={26} />}
+              detail={<p>IP or Hostname</p>}
+              selected
+              onOpen={() => {}}
+              onEdit={() => {}}
+              actions={[]}
+            />
+          )}
           {filtered.map((h) => (
             <VaultCard
               key={h.id}

@@ -1,4 +1,6 @@
-import { useTerminalStatus } from '../lib/terminal-runtime';
+import { VaultToolbar } from './VaultToolbar';
+import { KeyExportPanel } from './KeyExportPanel';
+import { useTerminalStatus, type RuntimeStatus } from '../lib/terminal-runtime';
 import { useEffect, useRef, useState } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import {
@@ -13,7 +15,6 @@ import {
   Copy,
   Grid2X2,
   List,
-  Search,
   MoreHorizontal,
 } from 'lucide-react';
 import {
@@ -75,8 +76,14 @@ export function KeyVault({
     [view, setView] = useState<'grid' | 'list'>('grid'),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [uploadHost, setUploadHost] = useState(''),
     [baseline, setBaseline] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportResults, setExportResults] = useState<
+    Record<string, RuntimeStatus>
+  >({});
+  const [exportJobs, setExportJobs] = useState<
+    Record<string, Record<string, string>>
+  >({});
   const [preview, setPreview] = useState<PublicKey | null>(null);
   useEffect(() => {
     setPreview(null);
@@ -173,6 +180,7 @@ export function KeyVault({
     setPending(null);
     setIdentityPassword('');
     setMode(next);
+    setExporting(false);
     setSelected(key ?? null);
     setLabel(key?.name ?? '');
     setPath(key?.privatePath ?? '');
@@ -288,389 +296,401 @@ export function KeyVault({
     }
   };
   const isIdentity = mode === 'identity' || mode === 'editIdentity';
-  const panel = mode && (
-    <PropertyPanel
-      title={
-        isIdentity
-          ? identity.id
-            ? 'Identity'
-            : 'New Identity'
-          : mode === 'view'
-            ? (selected?.name ?? 'Key')
-            : mode === 'generate'
-              ? 'New Key'
-              : 'Import Key'
-      }
-      source={
-        selected?.source === 'system' ? 'Local SSH · 只读' : 'Rovide Vault'
-      }
-      onClose={() => {
-        if (!busy) close();
-      }}
-      actions={
-        <>
-          {isIdentity &&
-            identity.name.trim() &&
-            identity.username.trim() &&
-            dirty && (
-              <button
-                className="icon-button"
-                aria-label="Save Identity"
-                title="Save Identity"
-                disabled={busy}
-                onClick={() => void save()}
-              >
-                <Check size={18} />
-              </button>
-            )}
-          {!isIdentity && (
-            <AnchoredPopover
-              label="密钥操作"
-              icon={<MoreHorizontal size={16} />}
-            >
-              <p className="key-help">
-                已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。
-              </p>
-              {selected && (
+  const panel =
+    mode &&
+    (exporting && selected ? (
+      <KeyExportPanel
+        keyFile={selected}
+        inventory={inventory}
+        jobs={exportJobs[selected.privatePath] ?? {}}
+        results={exportResults}
+        onResults={(changes) => setExportResults((v) => ({ ...v, ...changes }))}
+        onJobs={(jobs) =>
+          setExportJobs((v) => ({ ...v, [selected.privatePath]: jobs }))
+        }
+        onLaunch={onLaunch}
+        onReturn={onReturn}
+        onBack={() => setExporting(false)}
+      />
+    ) : (
+      <PropertyPanel
+        title={
+          isIdentity
+            ? identity.id
+              ? 'Identity'
+              : 'New Identity'
+            : mode === 'view'
+              ? (selected?.name ?? 'Key')
+              : mode === 'generate'
+                ? 'New Key'
+                : 'Import Key'
+        }
+        source={
+          selected?.source === 'system' ? 'Local SSH · 只读' : 'Rovide Vault'
+        }
+        onClose={() => {
+          if (!busy) close();
+        }}
+        actions={
+          <>
+            {isIdentity &&
+              identity.name.trim() &&
+              identity.username.trim() &&
+              dirty && (
                 <button
-                  className="key-menu-action"
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(selected.fingerprint)
-                      .catch(() => setError('复制失败'))
-                  }
+                  className="icon-button"
+                  aria-label="Save Identity"
+                  title="Save Identity"
+                  disabled={busy}
+                  onClick={() => void save()}
                 >
-                  Copy fingerprint
+                  <Check size={18} />
                 </button>
               )}
-            </AnchoredPopover>
-          )}
-        </>
-      }
-      footer={
-        <>
-          <Button variant="outline" onClick={close} disabled={busy}>
-            返回
-          </Button>
-          {!isIdentity && (
-            <Button
-              onClick={() => void save()}
-              disabled={
-                busy ||
-                !!pending ||
-                (!isIdentity && !label.trim()) ||
-                (mode === 'import' && !path.trim() && !privateText.trim()) ||
-                (mode === 'view' && selected?.source === 'system') ||
-                (mode === 'generate' && !protectedKey && !ack) ||
-                (isIdentity &&
-                  (!identity.name.trim() || !identity.username.trim()))
-              }
-            >
-              {busy || pending
-                ? '处理中…'
-                : mode === 'generate'
-                  ? 'Generate'
-                  : mode === 'import'
-                    ? 'Import'
-                    : onPick
-                      ? '保存并使用'
-                      : 'Save'}
-            </Button>
-          )}
-        </>
-      }
-    >
-      {isIdentity ? (
-        <section className="property-section">
-          <h3>Identity</h3>
-          <label className="icon-field">
-            <TextCursorInput size={16} />
-            <input
-              aria-label="Identity Label"
-              placeholder="Label"
-              value={identity.name}
-              onChange={(e) =>
-                setIdentity({ ...identity, name: e.target.value })
-              }
-            />
-          </label>
-          <label className="icon-field">
-            <UserRound size={16} />
-            <input
-              aria-label="Identity Username"
-              placeholder="Username"
-              value={identity.username}
-              onChange={(e) =>
-                setIdentity({ ...identity, username: e.target.value })
-              }
-            />
-          </label>
-          <label className="icon-field">
-            <LockKeyhole size={16} />
-            <input
-              aria-label="Identity Password"
-              placeholder={
-                identity.id
-                  ? 'Password · 留空保留已保存密码'
-                  : 'Password · 可选'
-              }
-              type="password"
-              autoComplete="new-password"
-              value={identityPassword}
-              onChange={(e) => setIdentityPassword(e.target.value)}
-            />
-          </label>
-          <label className="icon-field identity-key-select">
-            <KeyRound size={16} />
-            <Select
-              label="Identity SSH Key"
-              value={identity.identityFile ?? ''}
-              onChange={(identityFile) =>
-                setIdentity({ ...identity, identityFile: identityFile || null })
-              }
-              options={[
-                { value: '', label: 'SSH Agent / Config' },
-                ...keys.map((k) => ({ value: k.privatePath, label: k.name })),
-              ]}
-            />
-          </label>
-          <p className="key-help">
-            用户名、受保护密码或托管密钥可被多个 Host
-            复用。已保存密码不会载入表单。
-          </p>
-        </section>
-      ) : (
-        <>
-          <section className="property-section">
-            <h3>General</h3>
-            <label className="form-field">
-              Label
-              <input
-                value={label}
-                disabled={mode === 'view' && selected?.source === 'system'}
-                maxLength={120}
-                onChange={(e) => setLabel(e.target.value)}
-              />
-            </label>
-            {mode === 'generate' && (
-              <>
-                <label className="form-field">
-                  Algorithm
-                  <Select
-                    label="密钥算法"
-                    value={algorithm}
-                    onChange={setAlgorithm}
-                    options={[
-                      { value: 'ed25519', label: 'Ed25519 · 推荐' },
-                      { value: 'rsa', label: 'RSA · 3072 bit' },
-                    ]}
-                  />
-                </label>
-                <label className="credential-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={protectedKey}
-                    onChange={(e) => setProtectedKey(e.target.checked)}
-                  />
-                  设置 Passphrase（推荐）
-                </label>
-                {!protectedKey && (
-                  <label className="credential-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={ack}
-                      onChange={(e) => setAck(e.target.checked)}
-                    />
-                    确认生成无口令密钥，仅保存在本机受保护目录
-                  </label>
-                )}
+            {!isIdentity && (
+              <AnchoredPopover
+                label="密钥操作"
+                icon={<MoreHorizontal size={16} />}
+              >
                 <p className="key-help">
-                  Passphrase 通过本机 OpenSSH
-                  终端提示输入，不进入表单状态、进程参数或日志。完成后自动返回此面板。
+                  已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。
                 </p>
-              </>
-            )}
-          </section>
-          {mode === 'import' && (
-            <section className="property-section">
-              <h3>Import</h3>
-              <label className="form-field">
-                Private Key
-                <textarea
-                  aria-label="Private Key"
-                  rows={6}
-                  spellCheck={false}
-                  autoComplete="off"
-                  value={privateText}
-                  placeholder={
-                    path
-                      ? '已选择密钥文件 · 私钥不会读入此框'
-                      : 'Paste an OpenSSH private key'
-                  }
-                  onChange={(e) => {
-                    setPrivateText(e.target.value);
-                    setPath('');
-                  }}
-                />
-              </label>
-              <label className="form-field">
-                Public Key
-                <textarea
-                  aria-label="Import Public Key"
-                  rows={3}
-                  readOnly
-                  value={preview?.publicKey ?? ''}
-                  placeholder="从私钥解析公钥、算法及指纹"
-                />
-              </label>
-              {preview && (
-                <code className="key-fingerprint">
-                  {preview.algorithm} · {preview.fingerprint}
-                </code>
-              )}
-              <div ref={drop} className="key-drop-zone">
-                <FileKey size={28} />
-                <p>
-                  {path
-                    ? (path.split(/[\\/]/).at(-1) ?? 'Key selected')
-                    : 'Drag and drop a private key file to import'}
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    void backend
-                      .pickPrivateKey()
-                      .then((file) => {
-                        if (file) {
-                          setPath(file);
-                          setPrivateText('');
-                          if (!label)
-                            setLabel(file.split(/[\\/]/).at(-1) ?? 'Key');
-                        }
-                      })
-                      .catch(() =>
-                        setError('无法打开文件选择器，请重试文件选择器'),
-                      )
-                  }
-                >
-                  Import from key file
-                </Button>
-              </div>
-            </section>
-          )}
-          {mode === 'view' && selected && (
-            <>
-              <section className="property-section">
-                <h3>Private Key</h3>
-                <div className="private-key-placeholder">
-                  ••••••••••••••••<small>已保存的私钥不会载入前端</small>
-                </div>
-                {selected.encrypted && (
-                  <p className="key-help">
-                    此密钥已加密。连接时在 SSH 终端输入 Passphrase，Rovide
-                    不保存口令。
-                  </p>
-                )}
-              </section>
-              <section className="property-section">
-                <h3>
-                  Public Key
+                {selected && (
                   <button
-                    className="icon-button"
-                    aria-label="复制公钥"
+                    className="key-menu-action"
                     onClick={() =>
                       void navigator.clipboard
-                        .writeText(selected.publicKey)
+                        .writeText(selected.fingerprint)
                         .catch(() => setError('复制失败'))
                     }
                   >
-                    <Copy size={14} />
+                    Copy fingerprint
                   </button>
-                </h3>
-                <textarea readOnly value={selected.publicKey} rows={5} />
-                <code className="key-fingerprint">{selected.fingerprint}</code>
-              </section>
-              {!embedded && (
-                <section className="property-section key-export-section">
-                  <h3>Export to host</h3>
-                  <Select
-                    label="安装公钥的主机"
-                    value={uploadHost}
-                    onChange={setUploadHost}
-                    options={[
-                      { value: '', label: '选择主机' },
-                      ...(inventory?.hosts ?? []).map((h) => ({
-                        value: h.id,
-                        label: h.name,
-                      })),
-                    ]}
+                )}
+              </AnchoredPopover>
+            )}
+          </>
+        }
+        footer={
+          <>
+            <Button variant="outline" onClick={close} disabled={busy}>
+              返回
+            </Button>
+            {!isIdentity && (
+              <Button
+                onClick={() => void save()}
+                disabled={
+                  busy ||
+                  !!pending ||
+                  (!isIdentity && !label.trim()) ||
+                  (mode === 'import' && !path.trim() && !privateText.trim()) ||
+                  (mode === 'view' && selected?.source === 'system') ||
+                  (mode === 'generate' && !protectedKey && !ack) ||
+                  (isIdentity &&
+                    (!identity.name.trim() || !identity.username.trim()))
+                }
+              >
+                {busy || pending
+                  ? '处理中…'
+                  : mode === 'generate'
+                    ? 'Generate'
+                    : mode === 'import'
+                      ? 'Import'
+                      : onPick
+                        ? '保存并使用'
+                        : 'Save'}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {isIdentity ? (
+          <section className="property-section">
+            <h3>Identity</h3>
+            <label className="icon-field">
+              <TextCursorInput size={16} />
+              <input
+                aria-label="Identity Label"
+                placeholder="Label"
+                value={identity.name}
+                onChange={(e) =>
+                  setIdentity({ ...identity, name: e.target.value })
+                }
+              />
+            </label>
+            <label className="icon-field">
+              <UserRound size={16} />
+              <input
+                aria-label="Identity Username"
+                placeholder="Username"
+                value={identity.username}
+                onChange={(e) =>
+                  setIdentity({ ...identity, username: e.target.value })
+                }
+              />
+            </label>
+            <label className="icon-field">
+              <LockKeyhole size={16} />
+              <input
+                aria-label="Identity Password"
+                placeholder={
+                  identity.id
+                    ? 'Password · 留空保留已保存密码'
+                    : 'Password · 可选'
+                }
+                type="password"
+                autoComplete="new-password"
+                value={identityPassword}
+                onChange={(e) => setIdentityPassword(e.target.value)}
+              />
+            </label>
+            <label className="icon-field identity-key-select">
+              <KeyRound size={16} />
+              <Select
+                label="Identity SSH Key"
+                value={identity.identityFile ?? ''}
+                onChange={(identityFile) =>
+                  setIdentity({
+                    ...identity,
+                    identityFile: identityFile || null,
+                  })
+                }
+                options={[
+                  { value: '', label: 'SSH Agent / Config' },
+                  ...keys.map((k) => ({ value: k.privatePath, label: k.name })),
+                ]}
+              />
+            </label>
+            <p className="key-help">
+              用户名、受保护密码或托管密钥可被多个 Host
+              复用。已保存密码不会载入表单。
+            </p>
+          </section>
+        ) : (
+          <>
+            <section className="property-section">
+              <h3>General</h3>
+              <label className="form-field">
+                Label
+                <input
+                  value={label}
+                  disabled={mode === 'view' && selected?.source === 'system'}
+                  maxLength={120}
+                  onChange={(e) => setLabel(e.target.value)}
+                />
+              </label>
+              {mode === 'generate' && (
+                <>
+                  <label className="form-field">
+                    Algorithm
+                    <Select
+                      label="密钥算法"
+                      value={algorithm}
+                      onChange={setAlgorithm}
+                      options={[
+                        { value: 'ed25519', label: 'Ed25519 · 推荐' },
+                        { value: 'rsa', label: 'RSA · 3072 bit' },
+                      ]}
+                    />
+                  </label>
+                  <label className="credential-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={protectedKey}
+                      onChange={(e) => setProtectedKey(e.target.checked)}
+                    />
+                    设置 Passphrase（推荐）
+                  </label>
+                  {!protectedKey && (
+                    <label className="credential-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={ack}
+                        onChange={(e) => setAck(e.target.checked)}
+                      />
+                      确认生成无口令密钥，仅保存在本机受保护目录
+                    </label>
+                  )}
+                  <p className="key-help">
+                    Passphrase 通过本机 OpenSSH
+                    终端提示输入，不进入表单状态、进程参数或日志。完成后自动返回此面板。
+                  </p>
+                </>
+              )}
+            </section>
+            {mode === 'import' && (
+              <section className="property-section">
+                <h3>Import</h3>
+                <label className="form-field">
+                  Private Key
+                  <textarea
+                    aria-label="Private Key"
+                    rows={6}
+                    spellCheck={false}
+                    autoComplete="off"
+                    value={privateText}
+                    placeholder={
+                      path
+                        ? '已选择密钥文件 · 私钥不会读入此框'
+                        : 'Paste an OpenSSH private key'
+                    }
+                    onChange={(e) => {
+                      setPrivateText(e.target.value);
+                      setPath('');
+                    }}
                   />
+                </label>
+                <label className="form-field">
+                  Public Key
+                  <textarea
+                    aria-label="Import Public Key"
+                    rows={3}
+                    readOnly
+                    value={preview?.publicKey ?? ''}
+                    placeholder="从私钥解析公钥、算法及指纹"
+                  />
+                </label>
+                {preview && (
+                  <code className="key-fingerprint">
+                    {preview.algorithm} · {preview.fingerprint}
+                  </code>
+                )}
+                <div ref={drop} className="key-drop-zone">
+                  <FileKey size={28} />
+                  <p>
+                    {path
+                      ? (path.split(/[\\/]/).at(-1) ?? 'Key selected')
+                      : 'Drag and drop a private key file to import'}
+                  </p>
                   <Button
                     variant="outline"
-                    disabled={!uploadHost}
                     onClick={() =>
-                      onLaunch(
-                        {
-                          type: 'upload',
-                          hostId: uploadHost,
-                          privatePath: selected.privatePath,
-                        },
-                        '安装公钥',
-                      )
+                      void backend
+                        .pickPrivateKey()
+                        .then((file) => {
+                          if (file) {
+                            setPath(file);
+                            setPrivateText('');
+                            if (!label)
+                              setLabel(file.split(/[\\/]/).at(-1) ?? 'Key');
+                          }
+                        })
+                        .catch(() =>
+                          setError('无法打开文件选择器，请重试文件选择器'),
+                        )
                     }
                   >
-                    上传公钥到主机
+                    Import from key file
                   </Button>
+                </div>
+              </section>
+            )}
+            {mode === 'view' && selected && (
+              <>
+                <section className="property-section">
+                  <h3>Private Key</h3>
+                  <div className="private-key-placeholder">
+                    ••••••••••••••••<small>已保存的私钥不会载入前端</small>
+                  </div>
+                  {selected.encrypted && (
+                    <p className="key-help">
+                      此密钥已加密。连接时在 SSH 终端输入 Passphrase，Rovide
+                      不保存口令。
+                    </p>
+                  )}
                 </section>
-              )}
-            </>
-          )}
-        </>
-      )}
-      {pending && (
-        <p className="key-help">
-          正在终端等待密钥生成完成。关闭面板不会结束已启动的终端。
-        </p>
-      )}
-      {error && (
-        <div className="inline-error" role="alert">
-          {error}
-        </div>
-      )}
-    </PropertyPanel>
-  );
+                <section className="property-section">
+                  <h3>
+                    Public Key
+                    <button
+                      className="icon-button"
+                      aria-label="复制公钥"
+                      onClick={() =>
+                        void navigator.clipboard
+                          .writeText(selected.publicKey)
+                          .catch(() => setError('复制失败'))
+                      }
+                    >
+                      <Copy size={14} />
+                    </button>
+                  </h3>
+                  <textarea readOnly value={selected.publicKey} rows={5} />
+                  <code className="key-fingerprint">
+                    {selected.fingerprint}
+                  </code>
+                </section>
+                {!embedded && (
+                  <section className="property-section key-export-section">
+                    <Button
+                      className="full-width-action"
+                      variant="outline"
+                      onClick={() => setExporting(true)}
+                    >
+                      Export to host
+                    </Button>
+                  </section>
+                )}
+              </>
+            )}
+          </>
+        )}
+        {pending && (
+          <p className="key-help">
+            正在终端等待密钥生成完成。关闭面板不会结束已启动的终端。
+          </p>
+        )}
+        {error && (
+          <div className="inline-error" role="alert">
+            {error}
+          </div>
+        )}
+      </PropertyPanel>
+    ));
   return (
     <div className={embedded ? 'embedded-key-vault' : 'key-vault-layout'}>
       {!embedded && (
-        <main className="key-vault-main">
-          {(loading || keys.length > 0 || identities.length > 0) && (
-            <div className="library-toolbar">
-              <label className="library-search">
-                <Search size={15} />
-                <input
-                  aria-label="搜索密钥或身份"
-                  placeholder="Search Keys & Identities"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+        <main className="key-vault-main vault-library-page">
+          <VaultToolbar
+            query={query}
+            onQuery={setQuery}
+            placeholder="Search keys & identities"
+            actions={
+              <>
+                <div className="view-switch">
+                  <button aria-label="密钥网格" onClick={() => setView('grid')}>
+                    <Grid2X2 size={15} />
+                  </button>
+                  <button aria-label="密钥列表" onClick={() => setView('list')}>
+                    <List size={15} />
+                  </button>
+                </div>
+                <NewCredentialMenu
+                  onSelect={(mode) => guard.request(() => begin(mode))}
                 />
-              </label>
-              <div className="view-switch">
-                <button aria-label="密钥网格" onClick={() => setView('grid')}>
-                  <Grid2X2 size={15} />
-                </button>
-                <button aria-label="密钥列表" onClick={() => setView('list')}>
-                  <List size={15} />
-                </button>
-              </div>
-              <NewCredentialMenu
-                onSelect={(mode) => guard.request(() => begin(mode))}
-              />
-            </div>
-          )}
+              </>
+            }
+          />
           {keys.length > 0 && <h3 className="key-section-title">Keys</h3>}
           <div
             className={`key-vault-grid ${view === 'list' ? 'key-vault-list' : ''}`}
           >
+            {mode && ['generate', 'import'].includes(mode) && (
+              <VaultCard
+                title={label || 'New Key'}
+                icon={<KeyRound size={26} />}
+                detail={
+                  <p>
+                    {mode === 'generate'
+                      ? 'Generate key'
+                      : 'Import private key'}
+                  </p>
+                }
+                selected
+                onOpen={() => {}}
+                onEdit={() => {}}
+                actions={[]}
+              />
+            )}
             {keys
               .filter((k) =>
                 (k.name + ' ' + k.algorithm)
@@ -704,18 +724,7 @@ export function KeyVault({
                       action: () =>
                         guard.request(() => {
                           begin('view', k);
-                          setTimeout(
-                            () =>
-                              document
-                                .querySelector<HTMLElement>(
-                                  '.key-export-section',
-                                )
-                                ?.scrollIntoView({
-                                  block: 'nearest',
-                                  behavior: 'smooth',
-                                }),
-                            50,
-                          );
+                          setExporting(true);
                         }),
                     },
                     {
@@ -732,6 +741,17 @@ export function KeyVault({
             <h3 className="key-section-title">Identities</h3>
           )}
           <div className="key-vault-grid">
+            {mode === 'identity' && !identity.id && (
+              <VaultCard
+                title={identity.name || 'New Identity'}
+                icon={<UserRound size={26} />}
+                detail={<p>{identity.username || 'Credentials'}</p>}
+                selected
+                onOpen={() => {}}
+                onEdit={() => {}}
+                actions={[]}
+              />
+            )}
             {identities
               .filter((i) =>
                 (i.name + ' ' + i.username)
@@ -775,9 +795,6 @@ export function KeyVault({
             <div className="vault-empty-state">
               <KeyRound size={32} />
               <h2>还没有密钥或身份</h2>
-              <NewCredentialMenu
-                onSelect={(mode) => guard.request(() => begin(mode))}
-              />
             </div>
           )}
           {loading && (

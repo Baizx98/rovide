@@ -84,7 +84,9 @@ export function Vault({
   if (section !== 'terminal') librarySection.current = section;
   const [active, setActive] = useState<string | null>(null);
   const [sftpHost, setSftpHost] = useState<string>();
-  const [follow, setFollow] = useState(true);
+  const [follow, setFollow] = useState(
+    usePreferences.getState().sftpFollowFocus,
+  );
   const [focusRevision, setFocusRevision] = useState(0);
   const [sftpOpen, setSftpOpen] = useState(false);
   const [tools, setTools] = useState(false);
@@ -101,6 +103,10 @@ export function Vault({
   const store = useAppStore(),
     dock = useDockStore(),
     preferences = usePreferences();
+  useEffect(
+    () => setFollow(preferences.sftpFollowFocus),
+    [preferences.sftpFollowFocus],
+  );
   const statuses = useTerminalStatus((s) => s.sessions);
   const usage = useVaultData((s) => s.hostUsage);
   const all = Object.entries(store.layouts).flatMap(([owner, l]) =>
@@ -653,24 +659,27 @@ export function Vault({
             topbar,
           )}
         <div className="vault-library-content" hidden={workspace}>
-          {librarySection.current === 'hosts' ||
-          librarySection.current === 'keys' ? (
-            <HostManager
-              section={librarySection.current as 'hosts' | 'keys'}
-              onReturn={(target) =>
-                setSection(target ?? librarySection.current)
-              }
-              inventory={inventory}
-              error={error}
-              groupFilter=""
-              refresh={refresh}
-              onLaunch={launch}
-            />
-          ) : librarySection.current === 'snippets' ? (
+          <HostManager
+            section={librarySection.current === 'keys' ? 'keys' : 'hosts'}
+            visible={
+              librarySection.current === 'hosts' ||
+              librarySection.current === 'keys'
+            }
+            onReturn={(target) => {
+              setSection(target ?? librarySection.current);
+              useOperations.setState({ vaultActive: false });
+            }}
+            inventory={inventory}
+            error={error}
+            groupFilter=""
+            refresh={refresh}
+            onLaunch={launch}
+          />
+          {librarySection.current === 'snippets' ? (
             <Snippets onSelect={select} />
-          ) : (
+          ) : librarySection.current === 'logs' ? (
             <VaultLogs inventory={inventory} />
-          )}
+          ) : null}
         </div>
         <div className="vault-session-workspace" hidden={!workspace}>
           <div className="vault-session-body">

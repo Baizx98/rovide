@@ -14,6 +14,13 @@ interface Preferences {
   fontSize: number;
   terminalTheme: TerminalThemeMode;
   logsEnabled: boolean;
+  cursorBlink: boolean;
+  lineHeight: number;
+  scrollback: number;
+  fontFamily: string;
+  sftpShowHidden: boolean;
+  sftpDirectoriesFirst: boolean;
+  sftpFollowFocus: boolean;
   set: (values: Partial<Omit<Preferences, 'set'>>) => void;
 }
 export const usePreferences = create<Preferences>()(
@@ -30,6 +37,14 @@ export const usePreferences = create<Preferences>()(
       fontSize: 13,
       terminalTheme: 'auto',
       logsEnabled: true,
+      cursorBlink: true,
+      lineHeight: 1.4,
+      scrollback: 5000,
+      fontFamily:
+        '"MesloLGS NF", "CaskaydiaCove Nerd Font", "JetBrainsMono Nerd Font", "Cascadia Mono", Consolas, monospace',
+      sftpShowHidden: true,
+      sftpDirectoriesFirst: true,
+      sftpFollowFocus: true,
       set: (values) => set(values),
     }),
     {
@@ -55,6 +70,8 @@ export interface Snippet {
   id: string;
   name: string;
   command: string;
+  package?: string;
+  description?: string;
 }
 export const useVaultData = create<{
   snippets: Snippet[];
@@ -64,6 +81,7 @@ export const useVaultData = create<{
   hostUsage: Record<string, { count: number; last: number }>;
   visit: (id: string) => void;
   save: (snippet: Snippet) => void;
+  removeSnippet: (id: string) => void;
   log: (event: Omit<EventLog, 'id' | 'at'>) => void;
 }>()(
   persist(
@@ -84,6 +102,8 @@ export const useVaultData = create<{
             },
           },
         })),
+      removeSnippet: (id) =>
+        set((s) => ({ snippets: s.snippets.filter((v) => v.id !== id) })),
       save: (snippet) =>
         set((s) => ({
           snippets: [...s.snippets.filter((v) => v.id !== snippet.id), snippet],

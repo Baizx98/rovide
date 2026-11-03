@@ -1,5 +1,5 @@
 import { useVaultData } from '../lib/ui-store';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { backend, desktop, type ResolvedHost } from '../lib/backend';
 import {
   Apple,
@@ -52,7 +52,25 @@ export function HostIcon({
           cloud: Cloud,
           server: Server,
         }[hostKind(host)];
-  return <Icon size={size} strokeWidth={1.6} aria-hidden="true" />;
+  const color = local
+    ? '#4b89b8'
+    : {
+        container: '#2496ed',
+        windows: '#0078d4',
+        mac: '#6d7685',
+        linux: '#c49229',
+        cloud: '#5d8cd6',
+        server: '#4c83b5',
+      }[hostKind(host)];
+  return (
+    <Icon
+      className="host-system-icon"
+      style={{ color }}
+      size={size}
+      strokeWidth={1.6}
+      aria-hidden="true"
+    />
+  );
 }
 export function hostSummary(host?: Host) {
   if (!host) return 'Local · System shell';
@@ -108,6 +126,26 @@ function DistroLogo({ os, size }: { os: string; size: number }) {
   return (
     <svg
       className="distro-logo"
+      style={
+        {
+          color: (
+            {
+              ubuntu: '#e95420',
+              debian: '#d70a53',
+              fedora: '#3c6eb4',
+              arch: '#1793d1',
+            } as Record<string, string>
+          )[os],
+          '--host-icon-color': (
+            {
+              ubuntu: '#e95420',
+              debian: '#d70a53',
+              fedora: '#3c6eb4',
+              arch: '#1793d1',
+            } as Record<string, string>
+          )[os],
+        } as CSSProperties
+      }
       width={size}
       height={size}
       viewBox="0 0 32 32"
@@ -124,8 +162,8 @@ function DistroLogo({ os, size }: { os: string; size: number }) {
             cx="16"
             cy="16"
             r="8.5"
-            strokeDasharray="12 5.8"
-            transform="rotate(-20 16 16)"
+            strokeDasharray="12.6 5.2"
+            transform="rotate(-72.5 16 16)"
           />
           <circle cx="16" cy="4.5" r="2.4" fill="currentColor" stroke="none" />
           <circle cx="6" cy="21.8" r="2.4" fill="currentColor" stroke="none" />

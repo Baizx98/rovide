@@ -76,14 +76,13 @@ function entryFor(id: string): Entry {
   let entry = entries.get(id);
   if (entry) return entry;
   const terminal = new Terminal({
-    fontFamily:
-      '"MesloLGS NF", "CaskaydiaCove Nerd Font", "JetBrainsMono Nerd Font", "Cascadia Mono", Consolas, monospace',
+    fontFamily: usePreferences.getState().fontFamily,
     fontSize: usePreferences.getState().fontSize,
-    lineHeight: 1.4,
+    lineHeight: usePreferences.getState().lineHeight,
     fontWeight: 400,
     fontWeightBold: 600,
-    cursorBlink: true,
-    scrollback: 5000,
+    cursorBlink: usePreferences.getState().cursorBlink,
+    scrollback: usePreferences.getState().scrollback,
     allowProposedApi: false,
     theme: {
       ...terminalPalettes[
@@ -268,7 +267,7 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
       entry.pendingAck = 0;
     }
     entry.resize(sessionId, entry.terminal.cols, entry.terminal.rows);
-    entry.terminal.focus();
+    if (entry.terminal.element) entry.terminal.focus();
   } catch (error) {
     if (entries.get(id) !== entry || entry.generation !== generation) return;
     entry.closed = true;
@@ -285,6 +284,13 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
   }
 }
 
+// Public-key exports must start even when their tab is not mounted.
+export async function startBackgroundUpload(id: string) {
+  const request = queued.get(id) ?? entries.get(id)?.request;
+  if (request?.type !== 'upload') throw Error('不是公钥上传任务');
+  const entry = entryFor(id);
+  await start(id, entry, request);
+}
 export function attachTerminal(id: string, container: HTMLElement) {
   const entry = entryFor(id);
   if (entry.terminal.element) container.appendChild(entry.terminal.element);
@@ -364,14 +370,43 @@ export function pasteSnippet(id: string, text: string) {
   const entry = entries.get(id);
   if (!entry || entry.closed || !entry.sessionId)
     throw Error('请先选择已连接的终端');
+  const clean = text.replace(/[\r\n]+$/, '');
+  if (/[\r\n]/.test(clean) && !entry.terminal.modes.bracketedPasteMode)
+    throw Error('此终端未启用括号粘贴；多行脚本请使用 Run。');
+  entry.terminal.paste(clean);
+  entry.terminal.focus();
+}
+export async function runSnippet(id: string, text: string) {
+  const entry = entries.get(id);
+  if (!entry || entry.closed || !entry.sessionId)
+    throw Error('请先选择已连接的终端');
+  const session = entry.sessionId,
+    generation = entry.generation;
   entry.terminal.paste(text.replace(/[\r\n]+$/, ''));
+  entry.input = entry.input.then(() => {
+    if (entry.closed || entry.generation !== generation)
+      throw Error('终端已断开');
+    if (useTerminalStatus.getState().sessions[id]?.status === 'error')
+      throw Error('终端输入失败，请检查连接后重试');
+    return backend.write(session, '\r');
+  });
+  await entry.input;
   entry.terminal.focus();
 }
 usePreferences.subscribe((value, previous) => {
   if (value.terminalTheme !== previous.terminalTheme) syncTerminalAppearance();
-  if (value.fontSize !== previous.fontSize)
+  if (
+    ['fontSize', 'fontFamily', 'lineHeight', 'scrollback', 'cursorBlink'].some(
+      (k) =>
+        value[k as keyof typeof value] !== previous[k as keyof typeof previous],
+    )
+  )
     for (const entry of entries.values()) {
       entry.terminal.options.fontSize = value.fontSize;
+      entry.terminal.options.fontFamily = value.fontFamily;
+      entry.terminal.options.lineHeight = value.lineHeight;
+      entry.terminal.options.scrollback = value.scrollback;
+      entry.terminal.options.cursorBlink = value.cursorBlink;
       try {
         entry.fit.fit();
       } catch {

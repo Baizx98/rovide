@@ -73,12 +73,22 @@ describe('terminal layout and vault records', () => {
     useVaultData.setState({ snippets: [], logs: [] });
     const data = useVaultData.getState();
     data.save({ id: 'cmd', name: 'List', command: 'ls' });
-    data.save({ id: 'cmd', name: 'List files', command: 'ls -la' });
+    data.save({
+      id: 'cmd',
+      name: 'List files',
+      command: 'ls -la',
+      package: 'Inspect',
+      description: 'List directory',
+    });
     expect(useVaultData.getState().snippets).toHaveLength(1);
     expect(
       JSON.parse(localStorage.getItem('rovide:vault-data')!).state.snippets[0]
         .command,
     ).toBe('ls -la');
+    expect(useVaultData.getState().snippets[0].package).toBe('Inspect');
+    data.save({ id: 'keep', name: 'Keep', command: 'pwd' });
+    data.removeSnippet('cmd');
+    expect(useVaultData.getState().snippets.map((s) => s.id)).toEqual(['keep']);
     for (let i = 0; i < 1002; i++)
       data.log({ category: 'sftp', target: 'test-host', event: `test ${i}` });
     expect(useVaultData.getState().logs).toHaveLength(1000);

@@ -11,7 +11,8 @@ const fake = vi.hoisted(() => {
   });
   return {
     terminals: [] as any[],
-    start: vi.fn(async () => 'pty-real-id'),
+    start: vi.fn(async (..._args: any[]) => 'pty-real-id'),
+    write: vi.fn(async (..._args: any[]) => {}),
     close: vi.fn(async () => {}),
     resize: vi.fn(async () => {}),
   };
@@ -22,7 +23,7 @@ vi.mock('./backend', () => ({
     close: fake.close,
     resize: fake.resize,
     ack: vi.fn(),
-    write: vi.fn(),
+    write: fake.write,
   },
 }));
 vi.mock('@xterm/xterm', () => ({
@@ -45,7 +46,14 @@ vi.mock('@xterm/xterm', () => ({
     onWriteParsed(callback: () => void) {
       this.parsed = callback;
     }
-    onData() {}
+    data?: (data: string) => void;
+    modes = { bracketedPasteMode: true };
+    onData(callback: (data: string) => void) {
+      this.data = callback;
+    }
+    paste(value: string) {
+      this.data?.(value);
+    }
     onResize() {}
     onScroll() {}
     open() {
@@ -67,6 +75,9 @@ import {
   restoreTerminal,
   queueTerminal,
   useTerminalStatus,
+  startBackgroundUpload,
+  pasteSnippet,
+  runSnippet,
 } from './terminal-runtime';
 import { usePreferences, useVaultData } from './ui-store';
 describe('live terminal theme switching', () => {
@@ -105,6 +116,23 @@ describe('live terminal theme switching', () => {
       expect(useVaultData.getState().hostSystems['authorized-host']).toBe(
         'ubuntu',
       );
+      usePreferences.getState().set({
+        fontSize: 14,
+        lineHeight: 1.6,
+        cursorBlink: false,
+        scrollback: 10000,
+      });
+      expect(terminal.options.fontSize).toBe(14);
+      expect(terminal.options.lineHeight).toBe(1.6);
+      expect(terminal.options.cursorBlink).toBe(false);
+      expect(terminal.options.scrollback).toBe(10000);
+      terminal.modes.bracketedPasteMode = false;
+      expect(() => pasteSnippet('theme-test', 'echo one\necho two')).toThrow(
+        '括号粘贴',
+      );
+      await runSnippet('theme-test', 'echo fixture');
+      expect(fake.write.mock.calls.at(-2)?.[1]).toBe('echo fixture');
+      expect(fake.write.mock.calls.at(-1)?.[1]).toBe('\r');
       expect(fake.start).toHaveBeenCalledTimes(1);
       expect(fake.close).not.toHaveBeenCalled();
       expect(terminal.reset).toHaveBeenCalledTimes(1);
@@ -216,4 +244,35 @@ it('restores saved tabs disconnected and reconnects without resetting an existin
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('starts each queued public-key upload without mounting a terminal view', async () => {
+  const before = fake.start.mock.calls.length;
+  queueTerminal('upload-a', {
+    type: 'upload',
+    hostId: 'fixture-a',
+    privatePath: 'fixture-key',
+  });
+  queueTerminal('upload-b', {
+    type: 'upload',
+    hostId: 'fixture-b',
+    privatePath: 'fixture-key',
+  });
+  await Promise.all([
+    startBackgroundUpload('upload-a'),
+    startBackgroundUpload('upload-b'),
+  ]);
+  const calls = fake.start.mock.calls.slice(before);
+  expect(calls.map((c) => c[0].hostId).sort()).toEqual([
+    'fixture-a',
+    'fixture-b',
+  ]);
+  expect(useTerminalStatus.getState().sessions['upload-a'].operation).toBe(
+    'upload',
+  );
+  expect(useTerminalStatus.getState().sessions['upload-b'].operation).toBe(
+    'upload',
+  );
+  disposeTerminal('upload-a');
+  disposeTerminal('upload-b');
 });
