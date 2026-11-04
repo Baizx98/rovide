@@ -82,7 +82,7 @@ export function TerminalTools({
           className={tab === 'snippets' ? 'selected' : ''}
           onClick={() => setTab('snippets')}
         >
-          Snippets
+          Saved
         </button>
         <button
           className={tab === 'history' ? 'selected' : ''}
@@ -107,7 +107,7 @@ export function TerminalTools({
           </button>
         </>
       )}
-      <p className="form-note">插入不会补回车；多行片段可能直接执行。</p>
+      <p className="form-note">插入后按 Enter 执行。</p>
       <div className="terminal-tool-items">
         {items.map((item, index) => (
           <article key={index}>

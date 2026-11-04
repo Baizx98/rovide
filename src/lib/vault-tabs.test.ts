@@ -11,6 +11,7 @@ vi.hoisted(() => {
   });
 });
 import {
+  boardName,
   useVaultTabs,
   panels,
   migrateVaultTree,
@@ -108,4 +109,18 @@ it('removes orphan terminal tabs while retaining New pickers and real sessions',
     picker = t.open('picker:new');
   t.prune(new Set(['real']));
   expect(useVaultTabs.getState().scopes).toEqual([real, picker]);
+});
+
+describe('Board names', () => {
+  it('uses spreadsheet-style letters after Z', () => {
+    expect([0, 1, 25, 26, 27, 51, 52].map(boardName)).toEqual([
+      'Board A',
+      'Board B',
+      'Board Z',
+      'Board AA',
+      'Board AB',
+      'Board AZ',
+      'Board BA',
+    ]);
+  });
 });

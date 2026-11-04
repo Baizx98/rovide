@@ -160,3 +160,14 @@ export const useVaultTabs = create<{
     },
   ),
 );
+
+export function boardName(index: number) {
+  let n = Math.max(0, index) + 1,
+    label = '';
+  while (n > 0) {
+    n--;
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26);
+  }
+  return 'Board ' + label;
+}

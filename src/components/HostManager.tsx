@@ -1,4 +1,4 @@
-import { useVaultTabs, panels } from '../lib/vault-tabs';
+import { useVaultTabs, panels, boardName } from '../lib/vault-tabs';
 import { useDockStore } from '../lib/dock-store';
 import { groups } from '../lib/dock';
 import { VaultToolbar } from './VaultToolbar';
@@ -336,7 +336,7 @@ function HostLibrary({
                         label: 'Add to Board',
                         action: () => {},
                         children: boards.map((scope, i) => ({
-                          label: 'Board ' + (i + 1),
+                          label: boardName(i),
                           action: () => {
                             const id = onLaunch(
                               { type: 'ssh', hostId: h.id },

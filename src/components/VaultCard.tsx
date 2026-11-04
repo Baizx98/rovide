@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil } from 'lucide-react';
+import { Pencil, ChevronRight, PanelsTopLeft } from 'lucide-react';
 export type CardAction = {
   label: string;
   action: () => void;
@@ -123,8 +123,18 @@ export function VaultCard({
             {actions.map((a) =>
               a.children ? (
                 <div className="vault-submenu" key={a.label} tabIndex={0}>
-                  <span>{a.label} ›</span>
-                  <div role="menu">
+                  <span>
+                    {a.label}
+                    <ChevronRight size={13} />
+                  </span>
+                  <div
+                    role="menu"
+                    style={
+                      menu.x > window.innerWidth - 450
+                        ? { left: 'auto', right: '100%' }
+                        : undefined
+                    }
+                  >
                     {a.children.map((child) => (
                       <button
                         role="menuitem"
@@ -134,6 +144,7 @@ export function VaultCard({
                           child.action();
                         }}
                       >
+                        <PanelsTopLeft size={14} />
                         {child.label}
                       </button>
                     ))}

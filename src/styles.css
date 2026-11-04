@@ -6301,3 +6301,263 @@ svg.lucide,
 .connection-actions .button:first-child:hover {
   background: #4779be;
 }
+.vault-global-tab > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-global-tab .global-tab-close {
+  flex: 0 0 20px;
+  margin-left: auto;
+}
+.vault-terminal-dock .dock-separator {
+  width: 6px;
+  flex: 0 0 6px;
+}
+.vault-terminal-dock .dock-split.vertical > .dock-separator {
+  height: 6px;
+  width: 100%;
+  flex: 0 0 6px;
+}
+.vault-terminal-dock .dock-separator:after {
+  inset: 2px;
+}
+.vault-submenu {
+  border-radius: 6px;
+  cursor: default;
+}
+.vault-submenu > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.vault-submenu:hover,
+.vault-submenu:focus-within {
+  background: color-mix(in srgb, var(--terminal-fg) 6%, var(--terminal-bg));
+}
+.vault-submenu > div {
+  min-width: 172px;
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: 0 5px 18px #25344a0d;
+}
+.vault-submenu > div button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.vault-submenu > div button:hover,
+.vault-submenu > div button:focus-visible {
+  background: color-mix(in srgb, var(--terminal-fg) 6%, var(--terminal-bg));
+  outline: none;
+}
+.vault-sftp-wrap {
+  flex-direction: column;
+}
+.vault-sidebar-nav {
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+}
+.vault-sidebar-nav button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: var(--terminal-fg);
+  font-size: 12px;
+}
+.vault-sidebar-nav button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--terminal-fg) 7%, var(--terminal-bg));
+}
+.vault-sidebar-nav .sidebar-close {
+  margin-left: auto;
+  padding: 7px;
+}
+.vault-sidebar-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.vault-sidebar-body .terminal-tools-sidebar {
+  width: 100%;
+  max-width: none;
+  border: 0;
+  background: var(--terminal-bg);
+}
+.vault-sidebar-body .terminal-tools-sidebar > header {
+  display: none;
+}
+.vault-sidebar-toggle {
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+}
+.vault-sidebar-toggle[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--terminal-fg) 7%, var(--terminal-bg));
+}
+.terminal-live-shell {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  width: 100%;
+}
+.connection-card-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  width: min(480px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  border: 1px solid var(--terminal-border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--terminal-fg) 2%, var(--terminal-bg));
+  animation: connection-arrive 0.25s ease-out;
+}
+.connection-card-shell .connection-progress {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 22px;
+  margin: 0;
+  animation: none;
+}
+.connection-card-heading {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.connection-card-heading > div {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.connection-card-heading h3 {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connection-card-heading .host-summary {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+}
+.connection-log-toggle {
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--terminal-fg) 7%, var(--terminal-bg));
+}
+.connection-route {
+  position: relative;
+  overflow: hidden;
+  height: 4px;
+  width: 100%;
+  margin: 18px 0 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--terminal-fg) 12%, var(--terminal-bg));
+}
+.connection-route > span {
+  display: block;
+  height: 100%;
+  width: 35%;
+  background: #5485ca;
+  border-radius: 4px;
+  animation: connection-travel 1.8s ease-in-out infinite;
+}
+.connection-route.ended > span {
+  width: 100%;
+  animation: none;
+  background: #b7a28f;
+}
+.connection-error-detail {
+  width: 100%;
+  text-align: left !important;
+  color: #ae7855;
+}
+.connection-actions {
+  width: 100%;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.connection-card-shell .connection-actions .button {
+  color: var(--terminal-fg);
+  background: color-mix(in srgb, var(--terminal-fg) 6%, var(--terminal-bg));
+  border: 0;
+}
+.connection-card-shell
+  .connection-actions
+  .button:last-child:not(:first-child) {
+  background: #5485ca;
+  color: white;
+}
+.terminal-view.connection-layout .terminal-screen {
+  width: 100%;
+  max-height: 220px;
+  flex: 1 1 180px;
+  border: 0;
+  border-radius: 0;
+  padding: 10px 12px 12px;
+}
+@keyframes connection-travel {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(390%);
+  }
+}
+@media (max-width: 950px) {
+  .rovide-app .page-switcher {
+    padding-right: 31px;
+  }
+  .rovide-app .page-switcher > button:last-of-type,
+  .rovide-app .page-switcher > button[aria-selected='true']:last-of-type {
+    width: 40px;
+    min-width: 40px;
+    margin-right: 0;
+    padding-right: 0;
+  }
+  .rovide-app .vault-menu-slot {
+    right: 4px;
+    width: 24px;
+  }
+  .rovide-app .vault-menu-slot .anchored-trigger {
+    width: 24px;
+    min-width: 24px;
+    padding: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connection-route > span {
+    animation: none;
+    width: 100%;
+    opacity: 0.55;
+  }
+}
+.vault-sidebar-body .sftp-explorer > header > span,
+.vault-sidebar-body .sftp-explorer > header button[aria-label='关闭 SFTP'] {
+  display: none;
+}
+.vault-sidebar-body .sftp-explorer > header {
+  justify-content: flex-end;
+}

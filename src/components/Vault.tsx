@@ -12,12 +12,17 @@ import {
   KeyRound,
   Server,
   SquareTerminal,
-  History,
+  PanelRight,
   Search,
   Plus,
   X,
 } from 'lucide-react';
-import { useVaultTabs, panels, dragNeighbor } from '../lib/vault-tabs';
+import {
+  useVaultTabs,
+  panels,
+  dragNeighbor,
+  boardName,
+} from '../lib/vault-tabs';
 import { dockEdge, useDockDrag } from '../lib/dock-drag';
 import { useOperations } from '../lib/operations';
 import { HostManager } from './HostManager';
@@ -526,11 +531,11 @@ export function Vault({
                   const title = ps[0]?.startsWith('picker:')
                     ? 'New'
                     : ps.length > 1
-                      ? 'Board ' +
-                        (tabs.scopes
-                          .filter((id) => panels(dock.layouts[id]).length > 1)
-                          .indexOf(scope) +
-                          1)
+                      ? boardName(
+                          tabs.scopes
+                            .filter((id) => panels(dock.layouts[id]).length > 1)
+                            .indexOf(scope),
+                        )
                       : describe(ps[0] ?? '').title;
                   const tabHost = inventory?.hosts.find(
                     (h) =>
@@ -699,14 +704,20 @@ export function Vault({
               >
                 <Plus size={16} />
               </button>
-              {workspace && !sftpOpen && (
+              {workspace && (
                 <button
-                  className="vault-sftp-reopen"
-                  aria-label="打开 SFTP"
-                  title="打开 SFTP"
-                  onClick={() => setSftpOpen(true)}
+                  className="vault-sidebar-toggle"
+                  aria-label="切换侧边栏"
+                  title="Sidebar"
+                  aria-pressed={sftpOpen || tools}
+                  onClick={() => {
+                    if (sftpOpen || tools) {
+                      setSftpOpen(false);
+                      setTools(false);
+                    } else setSftpOpen(true);
+                  }}
                 >
-                  <FolderOpen size={16} />
+                  <PanelRight size={16} />
                 </button>
               )}
             </div>,
@@ -766,7 +777,7 @@ export function Vault({
                 />
               )}
             </div>
-            {sftpOpen && (
+            {(sftpOpen || tools) && (
               <ResizeHandle
                 measureSibling
                 value={preferences.sftpWidth}
@@ -781,44 +792,70 @@ export function Vault({
               className="vault-sftp-wrap"
               style={{
                 width: `min(${preferences.sftpWidth}px, 38%)`,
-                display: sftpOpen ? 'flex' : 'none',
+                display: sftpOpen || tools ? 'flex' : 'none',
               }}
             >
-              <SftpExplorer
-                onClose={() => setSftpOpen(false)}
-                hosts={sftpHosts}
-                hostId={sftpHost}
-                visible={visible && workspace && sftpOpen}
-                follow={follow}
-                focusRevision={focusRevision}
-                cwd={follow ? activeStatus?.cwd : undefined}
-                terminalId={follow ? (active ?? undefined) : undefined}
-                onFollow={() => {
-                  setFollow(!follow);
-                  if (!follow) setSftpHost(selected?.tab.hostId);
-                }}
-                onHost={(id) => {
-                  setSftpHost(id);
-                  setFollow(false);
-                }}
-              />
-            </div>
-            {tools && (
-              <TerminalTools
-                hostId={selected?.tab.hostId}
-                terminalId={active ?? undefined}
-                onClose={() => setTools(false)}
-              />
-            )}
-            <div className="vault-tools-rail">
-              <button
-                aria-label="历史命令与 Snippets"
-                title="历史命令与 Snippets"
-                aria-pressed={tools}
-                onClick={() => setTools(!tools)}
-              >
-                <History size={17} />
-              </button>
+              <nav className="vault-sidebar-nav">
+                <button
+                  aria-pressed={sftpOpen}
+                  onClick={() => {
+                    setSftpOpen(true);
+                    setTools(false);
+                  }}
+                >
+                  <FolderOpen size={15} />
+                  SFTP
+                </button>
+                <button
+                  aria-pressed={tools}
+                  onClick={() => {
+                    setTools(true);
+                    setSftpOpen(false);
+                  }}
+                >
+                  <Braces size={15} />
+                  Snippets
+                </button>
+                <button
+                  className="sidebar-close"
+                  aria-label="Close sidebar"
+                  onClick={() => {
+                    setSftpOpen(false);
+                    setTools(false);
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              </nav>
+              <div className="vault-sidebar-body" hidden={!sftpOpen}>
+                <SftpExplorer
+                  onClose={() => setSftpOpen(false)}
+                  hosts={sftpHosts}
+                  hostId={sftpHost}
+                  visible={visible && workspace && sftpOpen}
+                  follow={follow}
+                  focusRevision={focusRevision}
+                  cwd={follow ? activeStatus?.cwd : undefined}
+                  terminalId={follow ? (active ?? undefined) : undefined}
+                  onFollow={() => {
+                    setFollow(!follow);
+                    if (!follow) setSftpHost(selected?.tab.hostId);
+                  }}
+                  onHost={(id) => {
+                    setSftpHost(id);
+                    setFollow(false);
+                  }}
+                />
+              </div>
+              {tools && (
+                <div className="vault-sidebar-body">
+                  <TerminalTools
+                    hostId={selected?.tab.hostId}
+                    terminalId={active ?? undefined}
+                    onClose={() => setTools(false)}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

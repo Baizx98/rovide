@@ -1,5 +1,6 @@
+import { HostIcon, HostSummary } from './HostIdentity';
 import { useEffect, useRef, useState } from 'react';
-import { Power, RotateCw, LoaderCircle, AlertCircle } from 'lucide-react';
+import { Power, RotateCw, LoaderCircle } from 'lucide-react';
 import { backend, desktop, type Host } from '../lib/backend';
 import {
   attachTerminal,
@@ -124,6 +125,11 @@ export function TerminalView(
 ) {
   const { tab, host, visible, embeddedHeader } = props;
   const { status, initialized, running, connect } = useTerminalControls(props);
+  const [showLogs, setShowLogs] = useState(false);
+  useEffect(() => {
+    if (status?.status === 'error') setShowLogs(true);
+    if (status?.status === 'connecting') setShowLogs(false);
+  }, [status?.status]);
   const [everConnected, setEverConnected] = useState(false);
   useEffect(() => {
     if (status?.status === 'connected' || status?.status === 'running')
@@ -221,52 +227,72 @@ export function TerminalView(
           </div>
         </div>
       )}
-      {progress && (
-        <div className="connection-progress">
-          <div className={'connection-emblem ' + (ended ? 'failed' : '')}>
-            {ended ? (
-              <AlertCircle size={28} />
-            ) : (
-              <LoaderCircle className="spin" size={28} />
+      <div
+        className={progress ? 'connection-card-shell' : 'terminal-live-shell'}
+      >
+        {progress && (
+          <div className="connection-progress">
+            <header className="connection-card-heading">
+              <HostIcon host={host} size={32} />
+              <div>
+                <h3>{host?.name}</h3>
+                <HostSummary host={host} />
+              </div>
+              <button
+                className="connection-log-toggle"
+                onClick={() => setShowLogs((v) => !v)}
+                aria-expanded={showLogs}
+              >
+                {showLogs ? 'Hide logs' : 'Show logs'}
+              </button>
+            </header>
+            <div
+              className={'connection-route ' + (ended ? 'ended' : '')}
+              role="progressbar"
+              aria-label={ended ? 'Connection ended' : 'Connecting'}
+            >
+              <span />
+              <i />
+            </div>
+            <strong>
+              {status?.status === 'connecting'
+                ? 'Connecting…'
+                : status?.status === 'closed'
+                  ? 'Disconnected'
+                  : 'Connection failed'}
+            </strong>
+            {ended && status?.message && (
+              <p className="connection-error-detail">{status.message}</p>
+            )}
+            {ended && (
+              <div className="connection-actions">
+                <Button variant="outline" onClick={props.onClose}>
+                  Close
+                </Button>
+                <Button variant="outline" onClick={props.onEdit}>
+                  Edit Host
+                </Button>
+                <Button onClick={connect}>Start over</Button>
+              </div>
+            )}
+            {!ended && (
+              <div className="connection-actions">
+                <Button variant="outline" onClick={props.onClose}>
+                  Close
+                </Button>
+              </div>
             )}
           </div>
-          <h3>{host?.name}</h3>
-          <small>
-            {host?.username ? host.username + '@' : ''}
-            {host?.target}:{host?.port ?? 22}
-          </small>
-          <div className="connection-path" />
-          <strong>
-            {status?.status === 'connecting'
-              ? 'Connecting…'
-              : status?.status === 'closed'
-                ? '已断开'
-                : '连接失败'}
-          </strong>
-          {status?.message && <p>{status.message}</p>}
-          {ended && (
-            <div className="connection-actions">
-              <Button onClick={connect}>重新连接</Button>
-              <Button variant="outline" onClick={props.onEdit}>
-                编辑 Host
-              </Button>
-              <Button variant="outline" onClick={props.onClose}>
-                关闭
-              </Button>
-            </div>
-          )}
-          {status?.hasOutput && <small>Connection log · Authentication</small>}
-        </div>
-      )}
-      <div
-        className="terminal-screen"
-        ref={ref}
-        style={{
-          display:
-            initialized && (!progress || status?.hasOutput) ? 'block' : 'none',
-        }}
-        aria-label={`${tab.title} 交互终端`}
-      />
+        )}
+        <div
+          className="terminal-screen"
+          ref={ref}
+          style={{
+            display: initialized && (!progress || showLogs) ? 'block' : 'none',
+          }}
+          aria-label={`${tab.title} 交互终端`}
+        />
+      </div>
       {props.compactConnection && status?.status === 'connecting' && (
         <div className="compact-connecting">
           <LoaderCircle className="spin" size={13} />
