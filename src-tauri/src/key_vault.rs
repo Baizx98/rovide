@@ -21,7 +21,11 @@ pub(crate) fn secure_dir(store: &ConfigStore) -> Result<(), String> {
     {
         let mut who = Command::new("whoami.exe");
         who.args(["/user", "/fo", "csv", "/nh"]);
-        let text = ssh::bounded_output(who)?;
+        let bytes = ssh::bounded_bytes(who)?;
+        let text = crate::utf8::decode(
+            bytes.rsplit(|b| *b == b',').next().unwrap_or(&[]),
+            "用户 SID",
+        )?;
         let sid = text
             .split(',')
             .last()
@@ -38,7 +42,7 @@ pub(crate) fn secure_dir(store: &ConfigStore) -> Result<(), String> {
         let mut acl = Command::new("icacls.exe");
         acl.arg(&store.root)
             .args(["/inheritance:r", "/grant:r", &format!("*{sid}:(OI)(CI)F")]);
-        ssh::bounded_output(acl).map_err(|_| "无法保护密钥目录 ACL")?;
+        ssh::bounded_bytes(acl).map_err(|_| "无法保护密钥目录 ACL")?;
     }
     Ok(())
 }
@@ -53,7 +57,7 @@ pub(crate) fn secure_file(path: &Path) -> Result<(), String> {
     {
         let mut command = Command::new("icacls.exe");
         command.arg(path).arg("/reset");
-        ssh::bounded_output(command).map_err(|_| "无法保护密钥文件 ACL")?;
+        ssh::bounded_bytes(command).map_err(|_| "无法保护密钥文件 ACL")?;
     }
     Ok(())
 }
@@ -247,8 +251,7 @@ pub fn pick_file() -> Result<Option<String>, String> {
     if !output.status.success() {
         return Ok(None);
     }
-    let text = String::from_utf8_lossy(&output.stdout)
-        .trim_start_matches('\u{feff}')
+    let text = crate::utf8::decode(&output.stdout, "文件选择器输出")?
         .trim()
         .to_string();
     Ok((!text.is_empty()).then_some(text))

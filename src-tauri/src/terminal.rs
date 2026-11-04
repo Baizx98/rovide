@@ -127,7 +127,7 @@ impl Terminals {
             let mut buffer = [0_u8; 8192];
             let mut filter =
                 MarkerFilter::new(marker.map(|m| format!("\x1b]777;{m}\x07").into_bytes()));
-            let mut auth_tail = String::new();
+            let mut auth_tail = Vec::new();
             let mut authenticated = false;
             loop {
                 match reader.read(&mut buffer) {
@@ -141,21 +141,13 @@ impl Terminals {
                             }
                         }
                         if !authenticated && password.is_some() {
-                            auth_tail.push_str(&String::from_utf8_lossy(&data));
-                            if auth_tail.len() > 512 {
-                                auth_tail = auth_tail
-                                    .chars()
-                                    .rev()
-                                    .take(256)
-                                    .collect::<String>()
-                                    .chars()
-                                    .rev()
-                                    .collect();
+                            auth_tail.extend_from_slice(&data);
+                            if auth_tail.len() > 1024 {
+                                auth_tail.drain(..auth_tail.len() - 512);
                             }
-                            if password
-                                .as_ref()
-                                .is_some_and(|(_, prompt)| auth_tail.trim_end().ends_with(prompt))
-                            {
+                            if password.as_ref().is_some_and(|(_, prompt)| {
+                                crate::utf8::prompt_matches(&auth_tail, prompt)
+                            }) {
                                 if let Some((mut p, _)) = password.take() {
                                     p.push(b'\r');
                                     if let Ok(mut writer) = reading.writer.lock() {

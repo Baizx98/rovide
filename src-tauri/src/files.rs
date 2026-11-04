@@ -18,12 +18,12 @@ if action=='list':
   for item in scan:
    if len(entries)>=2000: raise ValueError('Directory contains more than 2000 entries')
    entries.append({'name':item.name,'path':os.path.relpath(item.path,root),'directory':item.is_dir(follow_symlinks=True)})
- print(json.dumps({'entries':sorted(entries,key=lambda e:(not e['directory'],e['name'].lower()))},ensure_ascii=False))
+ print(json.dumps({'entries':sorted(entries,key=lambda e:(not e['directory'],e['name'].lower()))},ensure_ascii=True))
 else:
  with open(target,'rb') as f: content=f.read(524289)
  if len(content)>524288: raise ValueError('Preview is limited to 512 KiB')
  if b'\x00' in content: raise ValueError('Binary file cannot be previewed')
- print(json.dumps({'content':content.decode('utf-8'),'path':os.path.relpath(target,root)},ensure_ascii=False))
+ print(json.dumps({'content':content.decode('utf-8-sig'),'path':os.path.relpath(target,root)},ensure_ascii=True))
 "#;
 fn validate(root: &str, path: &str, action: &str) -> Result<(), String> {
     if root.contains(['\0', '\r', '\n'])
@@ -127,10 +127,7 @@ pub fn read_local(root: &str, path: &str, action: &str) -> Result<ProjectFileRes
         if bytes.len() > 524288 {
             return Err("文件预览限制为 512 KiB".into());
         }
-        if bytes.contains(&0) {
-            return Err("不支持预览二进制文件".into());
-        }
-        let content = String::from_utf8(bytes).map_err(|_| "文件不是 UTF-8 文本")?;
+        let content = crate::utf8::preview(&bytes)?;
         serde_json::json!({"content":content,"path":path})
     };
     Ok(ProjectFileResult {

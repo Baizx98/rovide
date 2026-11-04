@@ -195,7 +195,10 @@ impl ConfigStore {
         if !p.exists() {
             return Ok(T::default());
         }
-        serde_json::from_slice(&fs::read(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        serde_json::from_slice(crate::utf8::without_bom(
+            &fs::read(p).map_err(|e| e.to_string())?,
+        ))
+        .map_err(|e| e.to_string())
     }
     pub(crate) fn write_json<T: Serialize>(&self, name: &str, value: &T) -> Result<(), String> {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
@@ -357,9 +360,10 @@ impl ConfigStore {
         if !path.exists() {
             return Ok(vec![]);
         }
-        let doc: HostDocument =
-            serde_json::from_slice(&fs::read(path).map_err(|e| format!("读取主机配置失败：{e}"))?)
-                .map_err(|e| format!("主机配置 JSON 损坏，未覆盖原文件：{e}"))?;
+        let doc: HostDocument = serde_json::from_slice(crate::utf8::without_bom(
+            &fs::read(path).map_err(|e| format!("读取主机配置失败：{e}"))?,
+        ))
+        .map_err(|e| format!("主机配置 JSON 损坏，未覆盖原文件：{e}"))?;
         if doc.version != 1 {
             return Err(format!("不支持主机配置版本 {}", doc.version));
         }
@@ -622,7 +626,7 @@ fn discover_aliases(
         return;
     }
     let text = match fs::read_to_string(path) {
-        Ok(s) => s,
+        Ok(s) => s.trim_start_matches('\u{feff}').to_owned(),
         Err(e) => {
             warnings.push(format!("{}: {e}", path.display()));
             return;

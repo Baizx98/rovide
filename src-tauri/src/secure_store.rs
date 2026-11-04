@@ -312,7 +312,7 @@ pub fn test_webdav(
         if !output.status.success() {
             return Err("无法连接，请检查地址、网络或证书".into());
         }
-        match String::from_utf8_lossy(&output.stdout).trim() {
+        match crate::utf8::decode(&output.stdout, "WebDAV 状态")?.trim() {
             "207" => Ok("连接成功 · WebDAV 可读取".into()),
             "401" | "403" => Err("认证失败或无访问权限".into()),
             "301" | "302" | "307" | "308" => Err("地址发生重定向，请填写最终 WebDAV 地址".into()),

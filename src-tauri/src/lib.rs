@@ -9,6 +9,7 @@ pub mod secure_store;
 pub mod sftp;
 pub mod ssh;
 pub mod terminal;
+pub mod utf8;
 
 #[cfg(feature = "desktop")]
 pub use desktop::run;

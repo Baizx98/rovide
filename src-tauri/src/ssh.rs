@@ -196,7 +196,11 @@ pub fn resolve(host: &Host) -> Result<ResolvedHost, String> {
     Ok(result)
 }
 
-pub fn bounded_output(mut command: Command) -> Result<String, String> {
+pub fn bounded_output(command: Command) -> Result<String, String> {
+    let bytes = bounded_bytes(command)?;
+    Ok(crate::utf8::decode(&bytes, "命令输出")?.to_owned())
+}
+pub fn bounded_bytes(mut command: Command) -> Result<Vec<u8>, String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -233,9 +237,9 @@ pub fn bounded_output(mut command: Command) -> Result<String, String> {
     let errors = err.join().unwrap_or_default();
     let status = status.ok_or("OpenSSH 配置解析超时")?;
     if !status.success() {
-        return Err(String::from_utf8_lossy(&errors).into_owned());
+        return Err(crate::utf8::decode(&errors, "OpenSSH 错误信息")?.to_owned());
     }
-    Ok(String::from_utf8_lossy(&output).into_owned())
+    Ok(output)
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]

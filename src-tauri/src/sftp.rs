@@ -47,7 +47,7 @@ fn status(mut r: Reply) -> Result<(), String> {
         return Err("SFTP 响应类型错误".into());
     }
     let code = u32v(&mut r.body)?;
-    let message = String::from_utf8_lossy(&string(&mut r.body)?).into_owned();
+    let message = crate::utf8::decode(&string(&mut r.body)?, "SFTP 错误信息")?.to_owned();
     if code == 0 {
         Ok(())
     } else {
@@ -372,12 +372,8 @@ pub fn operation(
             match action.as_str() {
                 "read" => {
                     let bytes = c.read_file(&path, 524288)?;
-                    if bytes.contains(&0) {
-                        return Err("二进制文件请下载查看".into());
-                    }
                     result.bytes = bytes.len();
-                    result.content =
-                        Some(String::from_utf8(bytes).map_err(|_| "文件不是 UTF-8 文本")?);
+                    result.content = Some(crate::utf8::preview(&bytes)?.to_owned());
                 }
                 "download" => {
                     let local = local.ok_or("缺少本地文件路径")?;
