@@ -324,9 +324,11 @@ export function TerminalView(
           </div>
           {ended && (
             <>
-              <button className="inline-edit" onClick={props.onEdit}>
-                Edit Host
-              </button>
+              {props.onEdit && (
+                <button className="inline-edit" onClick={props.onEdit}>
+                  Edit Host
+                </button>
+              )}
               <Button
                 variant="outline"
                 disabled={!desktop || !visible}

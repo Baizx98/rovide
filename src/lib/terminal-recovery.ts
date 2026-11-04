@@ -14,9 +14,10 @@ export function recoveryNotice(
     return {
       phase: status.status === 'error' && retried ? 'failed' : 'disconnected',
       label: status.status === 'error' && retried ? '重连失败' : '已断连',
-      detail: status.message
-        ? status.message + ' · 重连将新建 Shell，原 PTY 不会恢复'
-        : '重连将新建 Shell，原 PTY 不会恢复',
+      detail:
+        status.status === 'error' && status.message
+          ? status.message + ' · 重连将新建 Shell，原 PTY 不会恢复'
+          : '重连将新建 Shell，原 PTY 不会恢复',
     };
   if (retried && ['connected', 'running'].includes(status.status))
     return {
