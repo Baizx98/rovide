@@ -962,3 +962,37 @@ function HostEditor({
     </PropertyPanel>
   );
 }
+
+export function TerminalHostEditor({
+  host,
+  inventory,
+  onClose,
+  onSaved,
+  onLaunch,
+}: {
+  host: Host;
+  inventory?: HostInventory;
+  onClose: () => void;
+  onSaved: (host: Host, connect: boolean) => Promise<void>;
+  onLaunch: Props['onLaunch'];
+}) {
+  const [dirty, setDirty] = useState(false);
+  const guard = useDiscardGuard(dirty);
+  const collapseAction = useRef<() => boolean>(() => false);
+  return (
+    <>
+      <HostEditor
+        key={host.id}
+        host={host}
+        inventory={inventory}
+        onClose={() => guard.request(onClose)}
+        onSaved={onSaved}
+        onDirty={setDirty}
+        onDraft={() => {}}
+        collapseAction={collapseAction}
+        onLaunch={onLaunch}
+      />
+      {guard.confirmation}
+    </>
+  );
+}

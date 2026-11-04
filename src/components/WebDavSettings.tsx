@@ -63,113 +63,126 @@ export function WebDavSettings() {
         disabled={!desktop || !ready || busy}
         onChange={() => setVerified('')}
       >
-        <Select
-          label="WebDAV preset"
-          value={preset}
-          options={[
-            { value: 'custom', label: 'Custom WebDAV' },
-            { value: 'nutstore', label: '坚果云' },
-            { value: 'nextcloud', label: 'Nextcloud' },
-          ]}
-          onChange={(v) => {
-            setPreset(v);
-            setVerified('');
-            setSaved(false);
-            if (v === 'nutstore')
-              setEndpoint('https://dav.jianguoyun.com/dav/');
-            else if (v === 'nextcloud')
-              setEndpoint('https://your-server/remote.php/dav/files/');
-          }}
-        />
-        <Select
-          label="WebDAV protocol"
-          value={endpoint.startsWith('http://') ? 'http' : 'https'}
-          options={[
-            { value: 'https', label: 'HTTPS' },
-            { value: 'http', label: 'HTTP' },
-          ]}
-          onChange={(v) => {
-            setEndpoint(v + '://' + endpoint.replace(/^https?:\/\//, ''));
-            setVerified('');
-            setSaved(false);
-          }}
-        />
-        <label className="icon-field">
-          <Link size={15} />
-          <input
-            aria-label="WebDAV 服务地址"
-            placeholder="WebDAV URL · https://…/dav/"
-            value={endpoint}
-            onChange={(e) => {
-              setEndpoint(e.target.value);
+        <div className="webdav-endpoint-row">
+          <Select
+            label="WebDAV preset"
+            value={preset}
+            options={[
+              { value: 'custom', label: 'Custom WebDAV' },
+              { value: 'nutstore', label: '坚果云' },
+              { value: 'nextcloud', label: 'Nextcloud' },
+            ]}
+            onChange={(v) => {
+              setPreset(v);
+              setVerified('');
+              setSaved(false);
+              if (v === 'nutstore')
+                setEndpoint('https://dav.jianguoyun.com/dav/');
+              else if (v === 'nextcloud')
+                setEndpoint('https://your-server/remote.php/dav/files/');
+            }}
+          />
+          <Select
+            label="WebDAV protocol"
+            value={endpoint.startsWith('http://') ? 'http' : 'https'}
+            options={[
+              { value: 'https', label: 'HTTPS' },
+              { value: 'http', label: 'HTTP' },
+            ]}
+            onChange={(v) => {
+              setEndpoint(v + '://' + endpoint.replace(/^https?:\/\//, ''));
+              setVerified('');
               setSaved(false);
             }}
           />
-        </label>
-        <label className="icon-field">
-          <UserRound size={15} />
-          <input
-            aria-label="WebDAV 账号"
-            placeholder="WebDAV account"
-            autoComplete="off"
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              setSaved(false);
-            }}
-          />
-        </label>
-        <label className="icon-field">
-          <LockKeyhole size={15} />
-          <input
-            aria-label="WebDAV 密码"
-            placeholder={
-              hasPassword
-                ? 'Password · 留空保留已保存密码'
-                : 'Password / App password'
+          <label className="icon-field">
+            <Link size={15} />
+            <input
+              aria-label="WebDAV 服务地址"
+              placeholder="WebDAV URL · https://…/dav/"
+              value={endpoint}
+              onChange={(e) => {
+                setEndpoint(e.target.value);
+                setSaved(false);
+              }}
+            />
+          </label>
+        </div>
+        <div className="webdav-account-card">
+          <label className="icon-field">
+            <UserRound size={15} />
+            <input
+              aria-label="WebDAV 账号"
+              placeholder="WebDAV account"
+              autoComplete="off"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setSaved(false);
+              }}
+            />
+          </label>
+          <label className="icon-field">
+            <LockKeyhole size={15} />
+            <input
+              aria-label="WebDAV 密码"
+              placeholder={
+                hasPassword
+                  ? 'Password · 留空保留已保存密码'
+                  : 'Password / App password'
+              }
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setSaved(false);
+              }}
+            />
+          </label>
+        </div>
+        <div className="webdav-action-row">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={
+              !endpoint.trim() ||
+              !username.trim() ||
+              (!password && !hasPassword)
             }
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setSaved(false);
+            onClick={async () => {
+              setBusy(true);
+              setError('');
+              setVerified('');
+              try {
+                setVerified(
+                  await backend.testWebdav(endpoint, username, password),
+                );
+              } catch (e) {
+                setError(String(e));
+              } finally {
+                setBusy(false);
+              }
             }}
-          />
-        </label>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={
-            !endpoint.trim() || !username.trim() || (!password && !hasPassword)
-          }
-          onClick={async () => {
-            setBusy(true);
-            setError('');
-            setVerified('');
-            try {
-              setVerified(
-                await backend.testWebdav(endpoint, username, password),
-              );
-            } catch (e) {
-              setError(String(e));
-            } finally {
-              setBusy(false);
+          >
+            {busy ? '处理中…' : '验证连接'}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={
+              !endpoint.trim() ||
+              !username.trim() ||
+              (!password && !hasPassword)
             }
-          }}
-        >
-          {busy ? '处理中…' : '验证连接'}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={
-            !endpoint.trim() || !username.trim() || (!password && !hasPassword)
-          }
-          onClick={() => void save()}
-        >
-          {busy ? '保存中…' : '保存账号'}
-        </Button>
+            onClick={() => void save()}
+          >
+            {busy ? '保存中…' : '保存账号'}
+          </Button>
+          <Button disabled title="同步功能尚未接入">
+            同步
+          </Button>
+        </div>
       </fieldset>
       {endpoint.startsWith('http://') && (
         <p className="form-note">HTTP 不提供传输加密，建议配置 HTTPS 服务。</p>

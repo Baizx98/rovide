@@ -1,6 +1,7 @@
+import { recoveryNotice } from '../lib/terminal-recovery';
 import { HostIcon, HostSummary } from './HostIdentity';
 import { useEffect, useRef, useState } from 'react';
-import { Power, RotateCw, LoaderCircle } from 'lucide-react';
+import { Power, RotateCw, LoaderCircle, Unplug } from 'lucide-react';
 import { backend, desktop, type Host } from '../lib/backend';
 import {
   attachTerminal,
@@ -124,7 +125,18 @@ export function TerminalView(
   },
 ) {
   const { tab, host, visible, embeddedHeader } = props;
-  const { status, initialized, running, connect } = useTerminalControls(props);
+  const {
+    status,
+    initialized,
+    running,
+    connect: connectCore,
+  } = useTerminalControls(props);
+  const [retried, setRetried] = useState(false);
+  const connect = () => {
+    setRetried(true);
+    connectCore();
+  };
+  const recovery = recoveryNotice(status, retried);
   const [showLogs, setShowLogs] = useState(false);
   useEffect(() => {
     if (status?.status === 'error') setShowLogs(true);
@@ -175,6 +187,7 @@ export function TerminalView(
       onKeyDownCapture={(e) => {
         if (
           !visible ||
+          !!(e.target as HTMLElement).closest('button') ||
           !ended ||
           e.nativeEvent.isComposing ||
           e.ctrlKey ||
@@ -299,35 +312,38 @@ export function TerminalView(
           Connecting…
         </div>
       )}
-      {ended && !progress ? (
-        <div className="terminal-end-notice" role="status">
-          <span title={status?.message}>
-            {status?.status === 'error' ? '连接失败' : '已断连'}
-            {status?.message ? ' · ' + status.message : ''}
-          </span>
+      {!progress && recovery && (
+        <div
+          className={'terminal-inline-notice ' + recovery.phase}
+          role="status"
+        >
+          <Unplug size={14} />
           <div>
-            <Button
-              variant="outline"
-              disabled={!desktop || !visible}
-              onClick={connect}
-            >
-              Enter 重连
-            </Button>
-            <Button variant="outline" onClick={props.onClose}>
-              Esc 关闭
-            </Button>
+            <strong>{recovery.label}</strong>
+            <small>{recovery.detail}</small>
           </div>
+          {ended && (
+            <>
+              <button className="inline-edit" onClick={props.onEdit}>
+                Edit Host
+              </button>
+              <Button
+                variant="outline"
+                disabled={!desktop || !visible}
+                onClick={connect}
+              >
+                重新连接
+              </Button>
+              <button
+                className="inline-close"
+                aria-label="关闭终端"
+                onClick={props.onClose}
+              >
+                关闭
+              </button>
+            </>
+          )}
         </div>
-      ) : (
-        !progress &&
-        status?.message && (
-          <div
-            className={`terminal-message ${status.status === 'error' ? 'error' : ''}`}
-            role={status.status === 'error' ? 'alert' : 'status'}
-          >
-            {status.message}
-          </div>
-        )
       )}
     </div>
   );

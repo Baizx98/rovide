@@ -172,7 +172,14 @@ export function SftpExplorer({
   return (
     <aside className="sftp-explorer">
       <header>
-        <span>SFTP</span>
+        <Select
+          label="SFTP 连接"
+          value={hostId ?? ''}
+          onChange={onHost}
+          options={hosts.map((h) => ({ value: h.id, label: h.name }))}
+          placeholder="选择连接"
+        />
+
         <button
           className={`icon-button ${follow ? 'enabled' : ''}`}
           title="跟随终端焦点"
@@ -201,13 +208,6 @@ export function SftpExplorer({
           </button>
         )}
       </header>
-      <Select
-        label="SFTP 连接"
-        value={hostId ?? ''}
-        onChange={onHost}
-        options={hosts.map((h) => ({ value: h.id, label: h.name }))}
-        placeholder="选择连接"
-      />
       <div className="sftp-path">
         <button
           className="icon-button"

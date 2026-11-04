@@ -239,8 +239,26 @@ it('restores saved tabs disconnected and reconnects without resetting an existin
     for (let i = 0; i < 12; i++) await Promise.resolve();
     expect(terminal.reset).toHaveBeenCalledTimes(1);
     expect(fake.start).toHaveBeenCalledTimes(initialStarts + 2);
+    disconnectTerminal('restored');
+    expect(terminal.options.disableStdin).toBe(true);
+    fake.start.mockRejectedValueOnce(new Error('fixture refused'));
+    queueTerminal('restored', { type: 'ssh', hostId: 'host' });
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(useTerminalStatus.getState().sessions.restored.status).toBe('error');
+    expect(terminal.options.disableStdin).toBe(true);
+    expect(terminal.reset).toHaveBeenCalledTimes(1);
+    queueTerminal('restored', { type: 'ssh', hostId: 'host' });
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    fake.start.mock.calls.at(-1)?.[1]({ type: 'connected' });
+    expect(useTerminalStatus.getState().sessions.restored.status).toBe(
+      'connected',
+    );
+    expect(terminal.options.disableStdin).toBe(false);
+    expect(terminal.reset).toHaveBeenCalledTimes(1);
+
     detach();
     disposeTerminal('restored');
+    expect(useTerminalStatus.getState().sessions.restored).toBeUndefined();
   } finally {
     vi.unstubAllGlobals();
   }

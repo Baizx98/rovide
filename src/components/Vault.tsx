@@ -25,7 +25,7 @@ import {
 } from '../lib/vault-tabs';
 import { dockEdge, useDockDrag } from '../lib/dock-drag';
 import { useOperations } from '../lib/operations';
-import { HostManager } from './HostManager';
+import { HostManager, TerminalHostEditor } from './HostManager';
 import { TerminalView } from './TerminalView';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
@@ -44,7 +44,11 @@ import {
   type Edge,
 } from '../lib/dock';
 import { usePreferences, useVaultData } from '../lib/ui-store';
-import { disposeTerminal, useTerminalStatus } from '../lib/terminal-runtime';
+import {
+  disposeTerminal,
+  queueTerminal,
+  useTerminalStatus,
+} from '../lib/terminal-runtime';
 import { rankedHosts } from '../lib/terminal-context';
 import {
   desktop,
@@ -95,6 +99,8 @@ export function Vault({
   const [focusRevision, setFocusRevision] = useState(0);
   const [sftpOpen, setSftpOpen] = useState(false);
   const [tools, setTools] = useState(false);
+  const [editingHost, setEditingHost] = useState<Host>();
+  const [editingTerminal, setEditingTerminal] = useState<string>();
   const [menu, setMenu] = useState<{
     panel: string;
     x: number;
@@ -400,13 +406,13 @@ export function Vault({
               embeddedHeader
               compactConnection={!!tree && panels(tree).length > 1}
               onEdit={() => {
-                setSection('hosts');
-                useOperations.setState({ vaultActive: false });
-                window.dispatchEvent(
-                  new CustomEvent('rovide:edit-host', {
-                    detail: found.tab.hostId,
-                  }),
+                const h = inventory?.hosts.find(
+                  (h) => h.id === found.tab.hostId,
                 );
+                if (h) {
+                  setEditingTerminal(found.tab.id);
+                  setEditingHost(h);
+                }
               }}
               onClose={() => closePanel(panel)}
               tab={found.tab}
@@ -434,6 +440,10 @@ export function Vault({
         };
   };
   const activeStatus = active ? statuses[active] : undefined;
+  const toolsAvailable =
+    !editingHost &&
+    !!activeStatus &&
+    ['connected', 'running'].includes(activeStatus.status);
   const sftpHosts = (inventory?.hosts ?? []).filter(
     (h) => h.id === sftpHost || all.some(({ tab }) => tab.hostId === h.id),
   );
@@ -552,6 +562,9 @@ export function Vault({
                   });
                   return (
                     <div
+                      data-connection={
+                        statuses[ps[0]?.replace(/^terminal:/, '')]?.status
+                      }
                       className={`vault-global-tab ${visible && workspace && SCOPE === scope ? 'active' : ''}`}
                       key={scope}
                       role="tab"
@@ -704,7 +717,7 @@ export function Vault({
               >
                 <Plus size={16} />
               </button>
-              {workspace && (
+              {workspace && toolsAvailable && (
                 <button
                   className="vault-sidebar-toggle"
                   aria-label="切换侧边栏"
@@ -777,7 +790,7 @@ export function Vault({
                 />
               )}
             </div>
-            {(sftpOpen || tools) && (
+            {toolsAvailable && (sftpOpen || tools) && (
               <ResizeHandle
                 measureSibling
                 value={preferences.sftpWidth}
@@ -792,7 +805,8 @@ export function Vault({
               className="vault-sftp-wrap"
               style={{
                 width: `min(${preferences.sftpWidth}px, 38%)`,
-                display: sftpOpen || tools ? 'flex' : 'none',
+                display:
+                  toolsAvailable && (sftpOpen || tools) ? 'flex' : 'none',
               }}
             >
               <nav className="vault-sidebar-nav">
@@ -832,7 +846,7 @@ export function Vault({
                   onClose={() => setSftpOpen(false)}
                   hosts={sftpHosts}
                   hostId={sftpHost}
-                  visible={visible && workspace && sftpOpen}
+                  visible={visible && workspace && toolsAvailable && sftpOpen}
                   follow={follow}
                   focusRevision={focusRevision}
                   cwd={follow ? activeStatus?.cwd : undefined}
@@ -853,6 +867,23 @@ export function Vault({
                 </div>
               )}
             </div>
+            {editingHost && (
+              <TerminalHostEditor
+                host={editingHost}
+                inventory={inventory}
+                onClose={() => setEditingHost(undefined)}
+                onLaunch={launch}
+                onSaved={async (h, connect) => {
+                  await refresh();
+                  setEditingHost(undefined);
+                  if (connect && editingTerminal)
+                    queueTerminal(editingTerminal, {
+                      type: 'ssh',
+                      hostId: h.id,
+                    });
+                }}
+              />
+            )}
           </div>
         </div>
       </main>

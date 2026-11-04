@@ -6598,3 +6598,227 @@ svg.lucide,
 .snippet-notice > button {
   flex-shrink: 0;
 }
+.sftp-explorer > header {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 8px;
+  min-height: 48px;
+}
+.sftp-explorer > header .styled-select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.sftp-explorer > header .styled-select > button {
+  min-width: 0;
+  width: 100%;
+}
+.sftp-explorer > header > .icon-button {
+  flex-shrink: 0;
+}
+.snippet-sidebar .snippet-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--terminal-border) 50%, transparent);
+}
+.snippet-toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--terminal-fg) 4%, var(--terminal-bg));
+  font-size: 12px;
+}
+.snippet-sidebar .terminal-tool-items {
+  padding: 8px;
+}
+.snippet-sidebar .terminal-tool-items .snippet-row {
+  padding: 11px 10px;
+  margin: 3px 0 9px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+.snippet-sidebar .snippet-row:hover,
+.snippet-sidebar .snippet-row:focus-within {
+  background: color-mix(in srgb, var(--terminal-fg) 5%, var(--terminal-bg));
+}
+.snippet-row-top {
+  display: flex !important;
+  align-items: center;
+  gap: 7px !important;
+}
+.snippet-row-top > strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+.snippet-row-actions {
+  display: flex;
+  gap: 5px;
+  opacity: 0;
+}
+.snippet-row:hover .snippet-row-actions,
+.snippet-row:focus-within .snippet-row-actions {
+  opacity: 1;
+}
+.snippet-row-actions button {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--terminal-fg) 6%, var(--terminal-bg));
+  font-size: 11px;
+}
+.snippet-sidebar .snippet-row pre {
+  margin: 7px 0 0;
+  padding: 0;
+  background: none;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--terminal-muted);
+}
+.snippet-search {
+  margin: 8px;
+  width: calc(100% - 16px);
+}
+.snippet-inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+}
+.snippet-inline-editor input,
+.snippet-inline-editor textarea {
+  width: 100%;
+  border: 1px solid var(--terminal-border);
+  border-radius: 6px;
+  padding: 7px;
+  font-size: 12px;
+}
+.snippet-inline-editor > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.terminal-inline-notice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  flex-shrink: 0;
+  padding: 7px 12px;
+  background: color-mix(in srgb, var(--terminal-fg) 3%, var(--terminal-bg));
+  border: 0;
+  color: var(--terminal-fg);
+}
+.terminal-inline-notice > svg {
+  color: #94a2b4;
+  flex-shrink: 0;
+}
+.terminal-inline-notice > div {
+  flex: 1;
+  min-width: 0;
+}
+.terminal-inline-notice strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+.terminal-inline-notice small {
+  display: block;
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--terminal-muted);
+  margin-top: 3px;
+}
+.terminal-inline-notice .button,
+.terminal-inline-notice > button {
+  height: 28px;
+  padding: 4px 8px;
+  font-size: 11px;
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+.terminal-inline-notice.failed > svg {
+  color: #b49a81;
+}
+.terminal-inline-notice.recovered > svg {
+  color: #809d8d;
+}
+.vault-global-tab[data-connection='closed'],
+.vault-global-tab[data-connection='error'] {
+  color: #83909d;
+}
+.connection-actions .button:first-child {
+  margin-right: auto;
+}
+.connection-card-shell .connection-actions .button:first-child {
+  color: #b56665;
+  background: #b5666510;
+}
+.webdav-endpoint-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+}
+.webdav-endpoint-row > .styled-select:first-child {
+  flex: 0 0 138px;
+}
+.webdav-endpoint-row > .styled-select:nth-child(2) {
+  flex: 0 0 92px;
+}
+.webdav-endpoint-row > .icon-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.webdav-account-card {
+  width: min(400px, 100%);
+  margin: 26px auto 20px;
+  padding: 22px;
+  border: 1px solid var(--terminal-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--terminal-fg) 2%, var(--terminal-bg));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.webdav-account-card .icon-field {
+  margin: 0;
+}
+.webdav-action-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.webdav-action-row .button {
+  min-width: 104px;
+  height: 40px;
+  font-size: 13px;
+}
+.webdav-settings fieldset {
+  display: block;
+}
+@media (max-width: 800px) {
+  .webdav-endpoint-row {
+    flex-wrap: wrap;
+  }
+  .webdav-endpoint-row > .icon-field {
+    flex-basis: 100%;
+  }
+  .terminal-inline-notice .inline-edit {
+    display: none;
+  }
+}
