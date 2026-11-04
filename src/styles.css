@@ -6287,3 +6287,17 @@ svg.lucide,
     transition: none !important;
   }
 }
+.connection-actions .button {
+  min-width: 84px;
+  height: 34px;
+  border-radius: 8px;
+  padding: 0 12px;
+}
+.connection-actions .button:first-child {
+  background: #5485ca;
+  color: white;
+  border: 1px solid #5485ca;
+}
+.connection-actions .button:first-child:hover {
+  background: #4779be;
+}

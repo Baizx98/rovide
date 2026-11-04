@@ -237,7 +237,11 @@ export function TerminalView(
           </small>
           <div className="connection-path" />
           <strong>
-            {status?.status === 'connecting' ? 'Connecting…' : '连接失败'}
+            {status?.status === 'connecting'
+              ? 'Connecting…'
+              : status?.status === 'closed'
+                ? '已断开'
+                : '连接失败'}
           </strong>
           {status?.message && <p>{status.message}</p>}
           {ended && (
@@ -251,13 +255,16 @@ export function TerminalView(
               </Button>
             </div>
           )}
-          <small>Connection log · Authentication</small>
+          {status?.hasOutput && <small>Connection log · Authentication</small>}
         </div>
       )}
       <div
         className="terminal-screen"
         ref={ref}
-        style={{ display: initialized ? 'block' : 'none' }}
+        style={{
+          display:
+            initialized && (!progress || status?.hasOutput) ? 'block' : 'none',
+        }}
         aria-label={`${tab.title} 交互终端`}
       />
       {props.compactConnection && status?.status === 'connecting' && (
