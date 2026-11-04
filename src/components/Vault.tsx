@@ -1,3 +1,5 @@
+import { useDiscardGuard } from './PropertyPanel';
+import { VaultCard } from './VaultCard';
 import { terminalSurface } from '../lib/terminal-surface';
 import { createPortal } from 'react-dom';
 import { AnchoredPopover } from './ui/AnchoredPopover';
@@ -99,6 +101,8 @@ export function Vault({
   const [focusRevision, setFocusRevision] = useState(0);
   const [sftpOpen, setSftpOpen] = useState(false);
   const [tools, setTools] = useState(false);
+  const [snippetDirty, setSnippetDirty] = useState(false);
+  const snippetGuard = useDiscardGuard(snippetDirty);
   const [editingHost, setEditingHost] = useState<Host>();
   const [editingTerminal, setEditingTerminal] = useState<string>();
   const [menu, setMenu] = useState<{
@@ -346,7 +350,6 @@ export function Vault({
         icon: Server,
         content: () => (
           <div className="terminal-host-picker">
-            <h2>连接到主机</h2>
             <div className="picker-search">
               <Search size={16} />
               <input
@@ -356,7 +359,9 @@ export function Vault({
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <div className="picker-hosts">
+            <div
+              className={`host-grid ${preferences.hostView === 'list' ? 'host-list' : ''}`}
+            >
               {rankedHosts(inventory?.hosts ?? [], usage)
                 .filter((h) =>
                   `${h.name} ${h.target} ${(h.tags ?? []).join(' ')}`
@@ -364,25 +369,43 @@ export function Vault({
                     .includes(query.toLowerCase()),
                 )
                 .map((h) => (
-                  <button
-                    disabled={!desktop}
+                  <VaultCard
                     key={h.id}
-                    onClick={() =>
-                      launch({ type: 'ssh', hostId: h.id }, h.name, h, panel)
-                    }
-                  >
-                    <Server size={20} />
-                    <span>
-                      <strong>{h.name}</strong>
-                      <small>
-                        {h.username ? `${h.username}@` : ''}
-                        {h.target}
-                      </small>
-                    </span>
-                    {!!usage[h.id]?.count && (
-                      <small>常用 · {usage[h.id].count}</small>
-                    )}
-                  </button>
+                    title={h.name}
+                    icon={<HostIcon host={h} size={26} />}
+                    detail={<HostSummary host={h} />}
+                    onOpen={() => {
+                      if (desktop)
+                        launch({ type: 'ssh', hostId: h.id }, h.name, h, panel);
+                    }}
+                    onSelect={() => {
+                      if (desktop)
+                        launch({ type: 'ssh', hostId: h.id }, h.name, h, panel);
+                    }}
+                    onEdit={() => {
+                      setEditingTerminal(undefined);
+                      setEditingHost(h);
+                    }}
+                    actions={[
+                      {
+                        label: 'Quick Connect',
+                        action: () =>
+                          launch(
+                            { type: 'ssh', hostId: h.id },
+                            h.name,
+                            h,
+                            panel,
+                          ),
+                      },
+                      {
+                        label: 'Edit host details',
+                        action: () => {
+                          setEditingTerminal(undefined);
+                          setEditingHost(h);
+                        },
+                      },
+                    ]}
+                  />
                 ))}
             </div>
             {!inventory?.hosts.length && (
@@ -725,8 +748,10 @@ export function Vault({
                   aria-pressed={sftpOpen || tools}
                   onClick={() => {
                     if (sftpOpen || tools) {
-                      setSftpOpen(false);
-                      setTools(false);
+                      snippetGuard.request(() => {
+                        setSftpOpen(false);
+                        setTools(false);
+                      });
                     } else setSftpOpen(true);
                   }}
                 >
@@ -813,8 +838,10 @@ export function Vault({
                 <button
                   aria-pressed={sftpOpen}
                   onClick={() => {
-                    setSftpOpen(true);
-                    setTools(false);
+                    snippetGuard.request(() => {
+                      setSftpOpen(true);
+                      setTools(false);
+                    });
                   }}
                 >
                   <FolderOpen size={15} />
@@ -834,8 +861,10 @@ export function Vault({
                   className="sidebar-close"
                   aria-label="Close sidebar"
                   onClick={() => {
-                    setSftpOpen(false);
-                    setTools(false);
+                    snippetGuard.request(() => {
+                      setSftpOpen(false);
+                      setTools(false);
+                    });
                   }}
                 >
                   <X size={15} />
@@ -863,7 +892,10 @@ export function Vault({
               </div>
               {tools && (
                 <div className="vault-sidebar-body">
-                  <TerminalTools terminalId={active ?? undefined} />
+                  <TerminalTools
+                    terminalId={active ?? undefined}
+                    onDirty={setSnippetDirty}
+                  />
                 </div>
               )}
             </div>
@@ -881,12 +913,15 @@ export function Vault({
                       type: 'ssh',
                       hostId: h.id,
                     });
+                  else if (connect)
+                    launch({ type: 'ssh', hostId: h.id }, h.name, h);
                 }}
               />
             )}
           </div>
         </div>
       </main>
+      {snippetGuard.confirmation}
       {menu && (
         <>
           <button

@@ -73,11 +73,7 @@ export function PropertyPanel({
     >
       <header>
         {onBack && (
-          <button
-            className="icon-button"
-            aria-label="Back to Host"
-            onClick={onBack}
-          >
+          <button className="icon-button" aria-label="Back" onClick={onBack}>
             <ArrowLeft size={17} />
           </button>
         )}

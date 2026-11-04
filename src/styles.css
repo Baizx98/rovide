@@ -6822,3 +6822,102 @@ svg.lucide,
     display: none;
   }
 }
+button,
+[role='button'],
+[role='menu'],
+[role='menuitem'],
+[role='tab'],
+[role='option'],
+label,
+nav,
+header,
+footer,
+h1,
+h2,
+h3,
+.form-note {
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea,
+[contenteditable='true'],
+pre,
+code {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.terminal-host-picker .host-grid {
+  margin-top: 20px;
+}
+.terminal-host-picker .vault-card .host-edit {
+  width: 30px;
+  height: 30px;
+  background: transparent;
+}
+.webdav-settings {
+  width: min(520px, 100%);
+  margin: 0 auto;
+}
+.webdav-endpoint-row {
+  display: grid;
+  grid-template-columns: 1fr 110px;
+  gap: 12px;
+}
+.webdav-endpoint-row > .styled-select:first-child,
+.webdav-endpoint-row > .styled-select:nth-child(2) {
+  width: 100%;
+}
+.webdav-account-card {
+  width: 100%;
+  margin: 12px 0 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  gap: 12px;
+}
+.webdav-action-row {
+  justify-content: space-between;
+  margin-top: 20px;
+}
+.password-visibility {
+  flex-shrink: 0;
+  padding: 3px;
+  color: var(--terminal-muted);
+}
+.snippet-toolbar.searching {
+  gap: 5px;
+}
+.snippet-toolbar.searching .snippet-search {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  animation: snippet-search-in 0.22s ease-out;
+}
+.snippet-sidebar > .vault-property-panel {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+}
+.snippet-sidebar .property-section textarea {
+  resize: vertical;
+  min-height: 180px;
+  font-family: var(--font-mono);
+}
+@keyframes snippet-search-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snippet-search {
+    animation: none !important;
+  }
+}

@@ -1,3 +1,4 @@
+import { formatElapsed } from '../lib/ui-format';
 import { SettingsPanel } from './SettingsPanel';
 import { terminalIds } from '../lib/terminal-surface';
 import { useEffect, useState } from 'react';
@@ -347,8 +348,7 @@ export function StatusBar({
           title="当前终端运行时长（含连接等待）；不是 Agent 任务耗时"
           onClick={() => setPanel('connection')}
         >
-          终端 {Math.floor(elapsed / 60)}:
-          {String(elapsed % 60).padStart(2, '0')}
+          终端 {formatElapsed(elapsed)}
         </button>
       )}
       <button

@@ -1,6 +1,6 @@
 import { Select } from './ui/Select';
 import { useEffect, useState } from 'react';
-import { Cloud, Link, LockKeyhole, UserRound } from 'lucide-react';
+import { Cloud, Link, LockKeyhole, UserRound, Eye, EyeOff } from 'lucide-react';
 import { backend, desktop } from '../lib/backend';
 import { Button } from './ui/button';
 
@@ -11,6 +11,7 @@ export function WebDavSettings() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [hasPassword, setHasPassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
@@ -95,6 +96,8 @@ export function WebDavSettings() {
               setSaved(false);
             }}
           />
+        </div>
+        <div className="webdav-account-card">
           <label className="icon-field">
             <Link size={15} />
             <input
@@ -107,8 +110,6 @@ export function WebDavSettings() {
               }}
             />
           </label>
-        </div>
-        <div className="webdav-account-card">
           <label className="icon-field">
             <UserRound size={15} />
             <input
@@ -131,7 +132,7 @@ export function WebDavSettings() {
                   ? 'Password · 留空保留已保存密码'
                   : 'Password / App password'
               }
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
               value={password}
               onChange={(e) => {
@@ -139,6 +140,15 @@ export function WebDavSettings() {
                 setSaved(false);
               }}
             />
+            <button
+              type="button"
+              className="password-visibility"
+              aria-label={showPassword ? '隐藏密码' : '显示密码'}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((v) => !v)}
+            >
+              {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
           </label>
         </div>
         <div className="webdav-action-row">
@@ -178,9 +188,6 @@ export function WebDavSettings() {
             onClick={() => void save()}
           >
             {busy ? '保存中…' : '保存账号'}
-          </Button>
-          <Button disabled title="同步功能尚未接入">
-            同步
           </Button>
         </div>
       </fieldset>

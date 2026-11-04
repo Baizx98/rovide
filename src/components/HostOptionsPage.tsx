@@ -7,8 +7,9 @@ import { Button } from './ui/button';
 import { Select } from './ui/Select';
 
 // These pages edit a local draft. Only Save applies it to the parent Host form.
-function HostOptionFrame({
+export function HostOptionFrame({
   title,
+  source = 'Host Properties',
   dirty,
   valid,
   onDirty,
@@ -18,6 +19,7 @@ function HostOptionFrame({
   footer,
 }: {
   title: string;
+  source?: string;
   dirty: boolean;
   valid: boolean;
   onDirty: (dirty: boolean) => void;
@@ -36,7 +38,7 @@ function HostOptionFrame({
     <>
       <PropertyPanel
         title={title}
-        source="Host Properties"
+        source={source}
         onClose={back}
         onBack={back}
         actions={
