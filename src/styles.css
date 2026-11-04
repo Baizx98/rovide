@@ -6921,3 +6921,7 @@ code {
     animation: none !important;
   }
 }
+.webdav-endpoint-row > .styled-select {
+  margin: 0;
+  min-width: 0;
+}
