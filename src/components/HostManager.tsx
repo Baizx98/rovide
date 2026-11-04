@@ -950,10 +950,6 @@ function HostEditor({
             <Globe size={16} />
             <select aria-label="Character Encoding" defaultValue="utf-8">
               <option value="utf-8">UTF-8</option>
-              <option disabled>GB18030 · 未支持</option>
-              <option disabled>Big5 · 未支持</option>
-              <option disabled>Shift_JIS · 未支持</option>
-              <option disabled>ISO-8859-1 · 未支持</option>
             </select>
           </label>
         </section>

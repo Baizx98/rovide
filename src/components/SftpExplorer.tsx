@@ -305,6 +305,9 @@ export function SftpExplorer({
       {error && (
         <div className="sftp-error" role="alert">
           <span>{error}</span>
+          <button aria-label="关闭错误提示" onClick={() => setError('')}>
+            关闭
+          </button>
           <button onClick={() => void load(current?.path ?? '.')}>重试</button>
         </div>
       )}

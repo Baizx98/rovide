@@ -6561,3 +6561,40 @@ svg.lucide,
 .vault-sidebar-body .sftp-explorer > header {
   justify-content: flex-end;
 }
+.vault-terminal-dock .dock-split.vertical > .dock-separator::after {
+  inset: 2px;
+}
+.vault-terminal-dock .dock-separator:hover,
+.vault-terminal-dock .dock-separator:focus-visible {
+  background: transparent;
+}
+.vault-tab-scroll {
+  flex: 0 1 auto;
+  width: max-content;
+}
+.vault-sidebar-toggle {
+  margin-left: auto;
+}
+.vault-card,
+.vault-card * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.snippet-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--terminal-fg) 5%, var(--terminal-bg));
+  font-size: 11px;
+}
+.snippet-notice > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.snippet-notice > button {
+  flex-shrink: 0;
+}

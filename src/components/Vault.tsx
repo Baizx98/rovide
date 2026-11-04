@@ -849,11 +849,7 @@ export function Vault({
               </div>
               {tools && (
                 <div className="vault-sidebar-body">
-                  <TerminalTools
-                    hostId={selected?.tab.hostId}
-                    terminalId={active ?? undefined}
-                    onClose={() => setTools(false)}
-                  />
+                  <TerminalTools terminalId={active ?? undefined} />
                 </div>
               )}
             </div>
