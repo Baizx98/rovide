@@ -217,6 +217,115 @@ pub fn save_webdav_settings(
     bytes.fill(0);
     result
 }
+pub fn test_webdav(
+    store: &ConfigStore,
+    endpoint: String,
+    username: String,
+    password: Option<String>,
+) -> Result<String, String> {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+        time::Duration,
+    };
+    use wait_timeout::ChildExt;
+    let old = webdav_account(store)?;
+    let mut secret = match password.filter(|p| !p.is_empty()) {
+        Some(p) => p,
+        None if old.endpoint == endpoint && old.username == username => old.password,
+        _ => return Err("请输入密码".into()),
+    };
+    if username.is_empty()
+        || username.contains(':')
+        || username.chars().any(char::is_control)
+        || secret.is_empty()
+        || secret.chars().any(char::is_control)
+    {
+        return Err("账号或密码无效".into());
+    }
+    let quote = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut config = format!(
+        "url = \"{}\"\nuser = \"{}:{}\"\n",
+        quote(&endpoint),
+        quote(&username),
+        quote(&secret)
+    )
+    .into_bytes();
+    // Credentials go through stdin, never process arguments or logs. Redirects are not followed.
+    let program = if cfg!(windows) {
+        std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()))
+            .join("System32/curl.exe")
+    } else {
+        "curl".into()
+    };
+    let mut command = Command::new(program);
+    command.args([
+        "-q",
+        "--config",
+        "-",
+        "--silent",
+        "--request",
+        "PROPFIND",
+        "--header",
+        "Depth: 0",
+        "--connect-timeout",
+        "8",
+        "--max-time",
+        "15",
+        "--max-filesize",
+        "1048576",
+        "--proto",
+        "=http,https",
+        "--output",
+        if cfg!(windows) { "NUL" } else { "/dev/null" },
+        "--write-out",
+        "%{http_code}",
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let result = (|| {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| "无法启动系统 curl")?;
+        let sent = child.stdin.take().unwrap().write_all(&config);
+        if sent.is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("无法发送验证请求".into());
+        }
+        if child
+            .wait_timeout(Duration::from_secs(18))
+            .map_err(|_| "验证失败")?
+            .is_none()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("连接超时".into());
+        }
+        let output = child.wait_with_output().map_err(|_| "验证失败")?;
+        if !output.status.success() {
+            return Err("无法连接，请检查地址、网络或证书".into());
+        }
+        match String::from_utf8_lossy(&output.stdout).trim() {
+            "207" => Ok("连接成功 · WebDAV 可读取".into()),
+            "401" | "403" => Err("认证失败或无访问权限".into()),
+            "301" | "302" | "307" | "308" => Err("地址发生重定向，请填写最终 WebDAV 地址".into()),
+            "404" => Err("WebDAV 路径不存在".into()),
+            _ => Err("服务未返回有效的 WebDAV 响应".into()),
+        }
+    })();
+    config.fill(0);
+    unsafe {
+        secret.as_bytes_mut().fill(0);
+    }
+    result
+}
 pub fn migrate_legacy(store: &ConfigStore, old: &Path) -> Result<(), String> {
     crate::key_vault::secure_dir(store)?;
     if store.root.join("storage-v2.json").exists() {
@@ -389,5 +498,48 @@ mod tests {
         // Invalid second credential must not change the first one.
         assert!(save_host_passwords(&s, &id, Some("changed-secret"), Some("bad\nsecret")).is_err());
         assert!(password(&s, &id).unwrap().unwrap() == b"fixture-only-secret");
+    }
+    #[cfg(windows)]
+    #[test]
+    fn webdav_probe_checks_real_http_status_without_writing_remote_data() {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+        };
+        for (code, success) in [(207, true), (401, false), (200, false), (302, false)] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                    .unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    let mut b = [0];
+                    stream.read_exact(&mut b).unwrap();
+                    request.push(b[0]);
+                }
+                let text = String::from_utf8(request).unwrap();
+                assert!(text.starts_with("PROPFIND /dav/ HTTP/1.1"));
+                assert!(text.to_lowercase().contains("depth: 0"));
+                write!(
+                    stream,
+                    "HTTP/1.1 {code} Fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+                .unwrap();
+            });
+            let temp = tempfile::tempdir().unwrap();
+            let store = ConfigStore::new(temp.path().join("app"), temp.path().join("home"));
+            let result = test_webdav(
+                &store,
+                format!("http://{address}/dav/"),
+                "fixture".into(),
+                Some("fixture-only".into()),
+            );
+            assert_eq!(result.is_ok(), success);
+            server.join().unwrap();
+            assert!(!store.root.join("vault/webdav.credential").exists());
+        }
     }
 }

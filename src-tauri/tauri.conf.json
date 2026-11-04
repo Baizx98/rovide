@@ -15,7 +15,7 @@
         "title": "Rovide",
         "width": 1440,
         "height": 940,
-        "minWidth": 1000,
+        "minWidth": 680,
         "minHeight": 720,
         "decorations": false,
         "dragDropEnabled": true,

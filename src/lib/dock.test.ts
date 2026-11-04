@@ -79,6 +79,16 @@ describe('panel docking', () => {
     let tree = group(['chat', 'files']);
     const split = movePanel(tree, 'files', tree.id, 'right');
     expect(groups(split)).toHaveLength(2);
+    const vertical = movePanel(
+      group(['terminal:a', 'terminal:b']),
+      'terminal:b',
+      'missing',
+      'bottom',
+    );
+    const original = group(['terminal:a', 'terminal:b']);
+    const equal = movePanel(original, 'terminal:b', original.id, 'bottom');
+    expect(equal.type === 'split' && equal.ratio).toBe(0.5);
+    expect(validDock(vertical)).toBe(true);
     tree = group(['chat']);
     expect(movePanel(tree, 'chat', tree.id, 'bottom')).toEqual(tree);
   });

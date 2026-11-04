@@ -167,7 +167,7 @@ export function movePanel(
       type: 'split',
       id: crypto.randomUUID(),
       axis: edge === 'left' || edge === 'right' ? 'horizontal' : 'vertical',
-      ratio: edge === 'bottom' ? 0.72 : 0.5,
+      ratio: 0.5,
       first: before ? added : g,
       second: before ? g : added,
     };

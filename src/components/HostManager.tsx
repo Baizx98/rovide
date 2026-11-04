@@ -1,6 +1,9 @@
+import { useVaultTabs, panels } from '../lib/vault-tabs';
+import { useDockStore } from '../lib/dock-store';
+import { groups } from '../lib/dock';
 import { VaultToolbar } from './VaultToolbar';
 import { HostOptionsPage } from './HostOptionsPage';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   Tags,
   Grid2X2,
@@ -27,7 +30,7 @@ import {
   type Identity,
   type ResolvedHost,
 } from '../lib/backend';
-import { usePreferences } from '../lib/ui-store';
+import { useVaultData, usePreferences } from '../lib/ui-store';
 import { Button } from './ui/button';
 import { Select } from './ui/Select';
 import { AnchoredPopover } from './ui/AnchoredPopover';
@@ -92,7 +95,18 @@ function HostLibrary({
   groupFilter,
   onReturn,
 }: Props) {
+  const collapseAction = useRef<() => boolean>(() => false);
+  const [draftId, setDraftId] = useState<string>();
   const preferences = usePreferences();
+  const draftCards = useVaultData((s) => s.hostDrafts);
+  const boardTabs = useVaultTabs();
+  const boardLayouts = useDockStore((s) => s.layouts);
+  const boards = boardTabs.scopes.filter(
+    (id) => panels(boardLayouts[id]).length > 1,
+  );
+  const [usernameHost, setUsernameHost] = useState<Host | null>(null);
+  const [username, setUsername] = useState('');
+  const [emptyDiscard, setEmptyDiscard] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
   const [query, setQuery] = useState(''),
     [tags, setTags] = useState<string[]>([]),
@@ -116,12 +130,64 @@ function HostLibrary({
     guard.request(() => {
       setDirty(false);
       setEditorRevision((v) => v + 1);
-      setEditing({ ...host });
-      setPreview({ ...host });
+      setDraftId(host.id.startsWith('draft:') ? host.id : undefined);
+      const next = { ...host, id: host.id.startsWith('draft:') ? '' : host.id };
+      setEditing(next);
+      setPreview(next);
     });
+  const connectHost = (h: Host) => {
+    if (h.id.startsWith('draft:') && !h.target) {
+      open(h);
+      return;
+    }
+    if (h.source === 'app' && !h.username && !h.identityId) {
+      setUsernameHost(h);
+      setUsername('');
+      return;
+    }
+    if (h.id.startsWith('draft:')) {
+      open(h);
+      return;
+    }
+    onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
+  };
+  useEffect(() => {
+    const edit = (e: Event) => {
+      const h = hosts.find((h) => h.id === (e as CustomEvent).detail);
+      if (h) open(h);
+    };
+    window.addEventListener('rovide:edit-host', edit);
+    return () => window.removeEventListener('rovide:edit-host', edit);
+  });
+  const collapseDraft = () => {
+    if (!editing || editing.id) return;
+    if (!preview?.name.trim() && !preview?.target.trim()) {
+      setEmptyDiscard(true);
+      return;
+    }
+    if (collapseAction.current()) return;
+    const id = draftId ?? 'draft:' + crypto.randomUUID();
+    useVaultData.setState((s) => ({
+      hostDrafts: [
+        ...s.hostDrafts.filter((d) => d.id !== id),
+        { ...preview!, id },
+      ],
+    }));
+    setEditing(null);
+    setDirty(false);
+  };
   return (
     <div className="host-editor-layout">
-      <main className="host-library vault-library-page">
+      <main
+        className="host-library vault-library-page"
+        onClick={(e) => {
+          if (
+            e.target === e.currentTarget ||
+            (e.target as HTMLElement).classList.contains('host-grid')
+          )
+            collapseDraft();
+        }}
+      >
         <VaultToolbar
           query={query}
           onQuery={setQuery}
@@ -234,6 +300,19 @@ function HostLibrary({
               actions={[]}
             />
           )}
+          {draftCards
+            .filter((h) => h.id !== draftId || !editing)
+            .map((h) => (
+              <VaultCard
+                key={h.id}
+                title={h.name || h.target}
+                icon={<HostIcon host={h} size={26} />}
+                detail={<p>Draft · {h.target}</p>}
+                onOpen={() => connectHost(h)}
+                onEdit={() => open(h)}
+                actions={[]}
+              />
+            ))}
           {filtered.map((h) => (
             <VaultCard
               key={h.id}
@@ -241,7 +320,7 @@ function HostLibrary({
               icon={<HostIcon host={h} size={26} />}
               detail={<HostSummary host={h} />}
               selected={editing?.id === h.id}
-              onOpen={() => onLaunch({ type: 'ssh', hostId: h.id }, h.name, h)}
+              onOpen={() => connectHost(h)}
               onEdit={() => open(h)}
               onSelect={
                 editing
@@ -251,10 +330,38 @@ function HostLibrary({
                   : undefined
               }
               actions={[
+                ...(boards.length
+                  ? [
+                      {
+                        label: 'Add to Board',
+                        action: () => {},
+                        children: boards.map((scope, i) => ({
+                          label: 'Board ' + (i + 1),
+                          action: () => {
+                            const id = onLaunch(
+                              { type: 'ssh', hostId: h.id },
+                              h.name,
+                              h,
+                            );
+                            if (typeof id !== 'string') return;
+                            const source = useVaultTabs.getState().active;
+                            const tree = useDockStore.getState().layouts[scope];
+                            if (source && tree)
+                              boardTabs.merge(
+                                source,
+                                'terminal:' + id,
+                                scope,
+                                groups(tree).at(-1)!.id,
+                                'right',
+                              );
+                          },
+                        })),
+                      },
+                    ]
+                  : []),
                 {
                   label: 'Quick Connect',
-                  action: () =>
-                    onLaunch({ type: 'ssh', hostId: h.id }, h.name, h),
+                  action: () => connectHost(h),
                 },
                 { label: 'Edit host details', action: () => open(h) },
                 {
@@ -283,6 +390,7 @@ function HostLibrary({
           inventory={inventory}
           onDirty={setDirty}
           onDraft={setPreview}
+          collapseAction={collapseAction}
           onReturn={onReturn}
           onLaunch={onLaunch}
           onClose={() =>
@@ -292,6 +400,10 @@ function HostLibrary({
             })
           }
           onSaved={async (host, connect) => {
+            if (draftId)
+              useVaultData.setState((s) => ({
+                hostDrafts: s.hostDrafts.filter((d) => d.id !== draftId),
+              }));
             setDirty(false);
             await refresh();
             setEditing(null);
@@ -300,6 +412,68 @@ function HostLibrary({
           }}
         />
       )}
+      <Modal
+        title="放弃编辑？"
+        description="尚未填写主机名称或地址。"
+        open={emptyDiscard}
+        onClose={() => setEmptyDiscard(false)}
+      >
+        <div className="dialog-actions">
+          <Button variant="outline" onClick={() => setEmptyDiscard(false)}>
+            返回
+          </Button>
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setDirty(false);
+              setEmptyDiscard(false);
+            }}
+          >
+            Discard
+          </Button>
+        </div>
+      </Modal>
+      <Modal
+        title="Username"
+        description={usernameHost?.name ?? ''}
+        open={!!usernameHost}
+        onClose={() => setUsernameHost(null)}
+      >
+        <input
+          aria-label="SSH Username"
+          placeholder="Username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+        <div className="dialog-actions">
+          <Button variant="outline" onClick={() => setUsernameHost(null)}>
+            关闭
+          </Button>
+          <Button
+            disabled={!username.trim()}
+            onClick={() => {
+              if (!usernameHost) return;
+              void backend
+                .saveHost({
+                  ...usernameHost,
+                  id: usernameHost.id.startsWith('draft:')
+                    ? ''
+                    : usernameHost.id,
+                  name: usernameHost.name || usernameHost.target,
+                  username: username.trim(),
+                })
+                .then(async (h) => {
+                  await refresh();
+                  setUsernameHost(null);
+                  onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
+                })
+                .catch((e) => setActionError(String(e)));
+            }}
+          >
+            继续并保存
+          </Button>
+        </div>
+      </Modal>
       {guard.confirmation}
       <Modal
         title="删除主机？"
@@ -339,6 +513,7 @@ function HostEditor({
   onSaved,
   onDirty,
   onDraft,
+  collapseAction,
   onReturn,
   onLaunch,
 }: {
@@ -348,6 +523,7 @@ function HostEditor({
   onSaved: (h: Host, connect: boolean) => Promise<void>;
   onDirty: (dirty: boolean) => void;
   onDraft: (host: Host) => void;
+  collapseAction: { current: () => boolean };
   onReturn?: () => void;
   onLaunch: (r: TerminalRequest, title: string) => string | void;
 }) {
@@ -446,6 +622,17 @@ function HostEditor({
     } finally {
       setBusy(false);
     }
+  };
+  collapseAction.current = () => {
+    if (value.target.trim()) {
+      void save(false);
+      return true;
+    }
+    if (password || proxyPassword) {
+      setError('请输入地址以保存凭据');
+      return true;
+    }
+    return false;
   };
   if (nested)
     return (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Power, RotateCw } from 'lucide-react';
+import { Power, RotateCw, LoaderCircle, AlertCircle } from 'lucide-react';
 import { backend, desktop, type Host } from '../lib/backend';
 import {
   attachTerminal,
@@ -115,10 +115,27 @@ export function TerminalTabInfo(props: TerminalProps) {
   );
 }
 export function TerminalView(
-  props: TerminalProps & { embeddedHeader?: boolean; onClose?: () => void },
+  props: TerminalProps & {
+    embeddedHeader?: boolean;
+    compactConnection?: boolean;
+    onClose?: () => void;
+    onEdit?: () => void;
+  },
 ) {
   const { tab, host, visible, embeddedHeader } = props;
   const { status, initialized, running, connect } = useTerminalControls(props);
+  const [everConnected, setEverConnected] = useState(false);
+  useEffect(() => {
+    if (status?.status === 'connected' || status?.status === 'running')
+      setEverConnected(true);
+  }, [status?.status]);
+  const progress =
+    !props.compactConnection &&
+    !!host &&
+    !everConnected &&
+    !status?.wasConnected &&
+    !!status &&
+    ['connecting', 'error', 'closed'].includes(status.status);
   const ref = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const ended =
@@ -143,7 +160,7 @@ export function TerminalView(
   }, [tab.id, initialized, visible]);
   return (
     <div
-      className="terminal-view"
+      className={'terminal-view ' + (progress ? 'connection-layout' : '')}
       ref={root}
       tabIndex={-1}
       onPointerDown={() => {
@@ -204,13 +221,52 @@ export function TerminalView(
           </div>
         </div>
       )}
+      {progress && (
+        <div className="connection-progress">
+          <div className={'connection-emblem ' + (ended ? 'failed' : '')}>
+            {ended ? (
+              <AlertCircle size={28} />
+            ) : (
+              <LoaderCircle className="spin" size={28} />
+            )}
+          </div>
+          <h3>{host?.name}</h3>
+          <small>
+            {host?.username ? host.username + '@' : ''}
+            {host?.target}:{host?.port ?? 22}
+          </small>
+          <div className="connection-path" />
+          <strong>
+            {status?.status === 'connecting' ? 'Connecting…' : '连接失败'}
+          </strong>
+          {status?.message && <p>{status.message}</p>}
+          {ended && (
+            <div className="connection-actions">
+              <Button onClick={connect}>重新连接</Button>
+              <Button variant="outline" onClick={props.onEdit}>
+                编辑 Host
+              </Button>
+              <Button variant="outline" onClick={props.onClose}>
+                关闭
+              </Button>
+            </div>
+          )}
+          <small>Connection log · Authentication</small>
+        </div>
+      )}
       <div
         className="terminal-screen"
         ref={ref}
         style={{ display: initialized ? 'block' : 'none' }}
         aria-label={`${tab.title} 交互终端`}
       />
-      {ended ? (
+      {props.compactConnection && status?.status === 'connecting' && (
+        <div className="compact-connecting">
+          <LoaderCircle className="spin" size={13} />
+          Connecting…
+        </div>
+      )}
+      {ended && !progress ? (
         <div className="terminal-end-notice" role="status">
           <span title={status?.message}>
             {status?.status === 'error' ? '连接失败' : '已断连'}
@@ -230,6 +286,7 @@ export function TerminalView(
           </div>
         </div>
       ) : (
+        !progress &&
         status?.message && (
           <div
             className={`terminal-message ${status.status === 'error' ? 'error' : ''}`}

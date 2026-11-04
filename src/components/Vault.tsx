@@ -24,7 +24,7 @@ import { HostManager } from './HostManager';
 import { TerminalView } from './TerminalView';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
-import { DockLayout, type PanelDescriptor } from './DockLayout';
+import { DockLayout, PANEL_DRAG, type PanelDescriptor } from './DockLayout';
 import { ResizeHandle } from './ResizeHandle';
 import { SftpExplorer } from './SftpExplorer';
 import { Snippets, VaultLogs } from './VaultTools';
@@ -237,6 +237,11 @@ export function Vault({
     }
     return id;
   };
+  useEffect(() => {
+    topbar
+      ?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tabs.active, topbar]);
   const addPicker = () => {
     const id = `picker:${crypto.randomUUID()}`;
     tabs.open(id);
@@ -388,6 +393,16 @@ export function Vault({
           content: (shown) => (
             <TerminalView
               embeddedHeader
+              compactConnection={!!tree && panels(tree).length > 1}
+              onEdit={() => {
+                setSection('hosts');
+                useOperations.setState({ vaultActive: false });
+                window.dispatchEvent(
+                  new CustomEvent('rovide:edit-host', {
+                    detail: found.tab.hostId,
+                  }),
+                );
+              }}
               onClose={() => closePanel(panel)}
               tab={found.tab}
               host={inventory?.hosts.find((h) => h.id === found.tab.hostId)}
@@ -472,172 +487,211 @@ export function Vault({
           createPortal(
             <div
               className="vault-global-tabs"
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes(PANEL_DRAG))
+                  e.preventDefault();
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                try {
+                  const payload = JSON.parse(
+                    e.dataTransfer.getData(PANEL_DRAG),
+                  );
+                  if (
+                    payload.scope?.startsWith('vault-tab:') &&
+                    panels(
+                      useDockStore.getState().layouts[payload.scope],
+                    ).includes(payload.panel)
+                  ) {
+                    tabs.restore(payload.scope, payload.panel);
+                    focus(payload.panel.replace(/^terminal:/, ''));
+                    showWorkspace();
+                  }
+                } catch {}
+              }}
               role="tablist"
               aria-label="SSH 终端标签"
             >
-              {tabs.scopes.map((scope) => {
-                const ps = panels(dock.layouts[scope]);
-                const title = ps[0]?.startsWith('picker:')
-                  ? 'New'
-                  : ps.length > 1
-                    ? 'Workspace'
-                    : describe(ps[0] ?? '').title;
-                const tabHost = inventory?.hosts.find(
-                  (h) =>
-                    h.id ===
-                    all.find(({ tab }) => 'terminal:' + tab.id === ps[0])?.tab
-                      .hostId,
-                );
-                const backgroundActive = ps.some((p) => {
-                  const status = statuses[p.replace(/^terminal:/, '')];
-                  return (
-                    status?.alternateScreen &&
-                    ['connected', 'running'].includes(status.status)
+              <div
+                className="vault-tab-scroll"
+                onWheel={(e) => {
+                  if (e.deltaY || e.deltaX) {
+                    e.currentTarget.scrollLeft += e.deltaX || e.deltaY;
+                    e.preventDefault();
+                  }
+                }}
+              >
+                {tabs.scopes.map((scope) => {
+                  const ps = panels(dock.layouts[scope]);
+                  const title = ps[0]?.startsWith('picker:')
+                    ? 'New'
+                    : ps.length > 1
+                      ? 'Board ' +
+                        (tabs.scopes
+                          .filter((id) => panels(dock.layouts[id]).length > 1)
+                          .indexOf(scope) +
+                          1)
+                      : describe(ps[0] ?? '').title;
+                  const tabHost = inventory?.hosts.find(
+                    (h) =>
+                      h.id ===
+                      all.find(({ tab }) => 'terminal:' + tab.id === ps[0])?.tab
+                        .hostId,
                   );
-                });
-                return (
-                  <div
-                    className={`vault-global-tab ${visible && workspace && SCOPE === scope ? 'active' : ''}`}
-                    key={scope}
-                    role="tab"
-                    tabIndex={0}
-                    aria-selected={workspace && SCOPE === scope}
-                    onKeyDown={(e) => {
-                      if (
-                        e.target === e.currentTarget &&
-                        (e.key === 'Enter' || e.key === ' ')
-                      ) {
-                        e.preventDefault();
-                        tabs.activate(scope);
-                        showWorkspace();
-                        focus(ps[0]?.replace(/^terminal:/, '') ?? '');
-                      }
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      tabs.activate(scope);
-                      setMenu({ panel: ps[0], x: e.clientX, y: e.clientY });
-                    }}
-                    onPointerDown={(e) => {
-                      if (
-                        e.button !== 0 ||
-                        (e.target as HTMLElement).closest('.global-tab-close')
-                      )
-                        return;
-                      const x = e.clientX,
-                        y = e.clientY;
-                      let moved = false;
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      const move = (ev: PointerEvent) => {
-                        if (tabs.scopes.length < 2) return;
+                  const backgroundActive = ps.some((p) => {
+                    const status = statuses[p.replace(/^terminal:/, '')];
+                    return (
+                      status?.alternateScreen &&
+                      ['connected', 'running'].includes(status.status)
+                    );
+                  });
+                  return (
+                    <div
+                      className={`vault-global-tab ${visible && workspace && SCOPE === scope ? 'active' : ''}`}
+                      key={scope}
+                      role="tab"
+                      tabIndex={0}
+                      aria-selected={workspace && SCOPE === scope}
+                      onKeyDown={(e) => {
                         if (
-                          Math.hypot(ev.clientX - x, ev.clientY - y) < 8 &&
-                          !moved
-                        )
-                          return;
-                        if (!moved && ps.length === 1) {
-                          const neighbor = dragNeighbor(
-                            tabs.scopes,
-                            scope,
-                            useDockStore.getState().layouts,
-                          );
-                          if (neighbor)
-                            flushSync(() => {
-                              tabs.activate(neighbor);
-                              showWorkspace();
-                              focus(
-                                panels(
-                                  useDockStore.getState().layouts[neighbor],
-                                )[0].replace(/^terminal:/, ''),
-                              );
-                            });
-                        }
-                        if (
-                          !dragNeighbor(
-                            tabs.scopes,
-                            scope,
-                            useDockStore.getState().layouts,
-                          ) &&
-                          ps.length === 1
-                        )
-                          return;
-                        moved = true;
-                        const el = document
-                          .elementFromPoint(ev.clientX, ev.clientY)
-                          ?.closest<HTMLElement>('[data-dock-group]');
-                        useDockDrag.setState({
-                          drag: el
-                            ? {
-                                scope: el.dataset.dockScope!,
-                                target: el.dataset.dockGroup!,
-                                panel: ps[0],
-                                edge: dockEdge(
-                                  el.getBoundingClientRect(),
-                                  ev.clientX,
-                                  ev.clientY,
-                                ),
-                              }
-                            : undefined,
-                        });
-                      };
-                      const up = () => {
-                        window.removeEventListener('pointermove', move);
-                        window.removeEventListener('pointerup', up);
-                        window.removeEventListener('pointercancel', cancel);
-                        window.removeEventListener('blur', cancel);
-                        const dest = useDockDrag.getState().drag;
-                        if (moved && dest && ps.length === 1) {
-                          tabs.merge(
-                            scope,
-                            ps[0],
-                            dest.scope,
-                            dest.target,
-                            dest.edge,
-                          );
-                          focus(ps[0].replace(/^terminal:/, ''));
-                        } else {
+                          e.target === e.currentTarget &&
+                          (e.key === 'Enter' || e.key === ' ')
+                        ) {
+                          e.preventDefault();
                           tabs.activate(scope);
                           showWorkspace();
                           focus(ps[0]?.replace(/^terminal:/, '') ?? '');
                         }
-                        useDockDrag.setState({ drag: undefined });
-                      };
-                      const cancel = () => {
-                        window.removeEventListener('pointermove', move);
-                        window.removeEventListener('pointerup', up);
-                        window.removeEventListener('pointercancel', cancel);
-                        window.removeEventListener('blur', cancel);
-                        useDockDrag.setState({ drag: undefined });
-                      };
-                      window.addEventListener('pointermove', move);
-                      window.addEventListener('pointerup', up, { once: true });
-                      window.addEventListener('pointercancel', cancel, {
-                        once: true,
-                      });
-                      window.addEventListener('blur', cancel, { once: true });
-                    }}
-                  >
-                    <span className="terminal-tab-icon">
-                      <HostIcon
-                        host={tabHost}
-                        local={!tabHost && !ps[0]?.startsWith('picker:')}
-                        size={15}
-                      />
-                      {backgroundActive && !(workspace && SCOPE === scope) && (
-                        <i className="terminal-activity-dot" />
-                      )}
-                    </span>
-                    <span>{title}</span>
-                    <button
-                      className="global-tab-close"
-                      aria-label={`关闭 ${title}`}
-                      onClick={() => ps.forEach(closePanel)}
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        tabs.activate(scope);
+                        setMenu({ panel: ps[0], x: e.clientX, y: e.clientY });
+                      }}
+                      onPointerDown={(e) => {
+                        if (
+                          e.button !== 0 ||
+                          (e.target as HTMLElement).closest('.global-tab-close')
+                        )
+                          return;
+                        const x = e.clientX,
+                          y = e.clientY;
+                        let moved = false;
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        const move = (ev: PointerEvent) => {
+                          if (tabs.scopes.length < 2) return;
+                          if (
+                            Math.hypot(ev.clientX - x, ev.clientY - y) < 8 &&
+                            !moved
+                          )
+                            return;
+                          if (!moved && ps.length === 1) {
+                            const neighbor = dragNeighbor(
+                              tabs.scopes,
+                              scope,
+                              useDockStore.getState().layouts,
+                            );
+                            if (neighbor)
+                              flushSync(() => {
+                                tabs.activate(neighbor);
+                                showWorkspace();
+                                focus(
+                                  panels(
+                                    useDockStore.getState().layouts[neighbor],
+                                  )[0].replace(/^terminal:/, ''),
+                                );
+                              });
+                          }
+                          if (
+                            !dragNeighbor(
+                              tabs.scopes,
+                              scope,
+                              useDockStore.getState().layouts,
+                            ) &&
+                            ps.length === 1
+                          )
+                            return;
+                          moved = true;
+                          const el = document
+                            .elementFromPoint(ev.clientX, ev.clientY)
+                            ?.closest<HTMLElement>('[data-dock-group]');
+                          useDockDrag.setState({
+                            drag: el
+                              ? {
+                                  scope: el.dataset.dockScope!,
+                                  target: el.dataset.dockGroup!,
+                                  panel: ps[0],
+                                  edge: dockEdge(
+                                    el.getBoundingClientRect(),
+                                    ev.clientX,
+                                    ev.clientY,
+                                  ),
+                                }
+                              : undefined,
+                          });
+                        };
+                        const up = () => {
+                          window.removeEventListener('pointermove', move);
+                          window.removeEventListener('pointerup', up);
+                          window.removeEventListener('pointercancel', cancel);
+                          window.removeEventListener('blur', cancel);
+                          const dest = useDockDrag.getState().drag;
+                          if (moved && dest && ps.length === 1) {
+                            tabs.merge(
+                              scope,
+                              ps[0],
+                              dest.scope,
+                              dest.target,
+                              dest.edge,
+                            );
+                            focus(ps[0].replace(/^terminal:/, ''));
+                          } else {
+                            tabs.activate(scope);
+                            showWorkspace();
+                            focus(ps[0]?.replace(/^terminal:/, '') ?? '');
+                          }
+                          useDockDrag.setState({ drag: undefined });
+                        };
+                        const cancel = () => {
+                          window.removeEventListener('pointermove', move);
+                          window.removeEventListener('pointerup', up);
+                          window.removeEventListener('pointercancel', cancel);
+                          window.removeEventListener('blur', cancel);
+                          useDockDrag.setState({ drag: undefined });
+                        };
+                        window.addEventListener('pointermove', move);
+                        window.addEventListener('pointerup', up, {
+                          once: true,
+                        });
+                        window.addEventListener('pointercancel', cancel, {
+                          once: true,
+                        });
+                        window.addEventListener('blur', cancel, { once: true });
+                      }}
                     >
-                      <X size={12} />
-                    </button>
-                  </div>
-                );
-              })}
+                      <span className="terminal-tab-icon">
+                        <HostIcon
+                          host={tabHost}
+                          local={!tabHost && !ps[0]?.startsWith('picker:')}
+                          size={15}
+                        />
+                        {backgroundActive &&
+                          !(workspace && SCOPE === scope) && (
+                            <i className="terminal-activity-dot" />
+                          )}
+                      </span>
+                      <span>{title}</span>
+                      <button
+                        className="global-tab-close"
+                        aria-label={`关闭 ${title}`}
+                        onClick={() => ps.forEach(closePanel)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
               <button
                 className="vault-global-add"
                 aria-label="新建 New 标签"

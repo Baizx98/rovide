@@ -92,6 +92,12 @@ export const backend = {
     call<{ endpoint: string; username: string; hasPassword: boolean }>(
       'read_webdav_settings',
     ),
+  testWebdav: (endpoint: string, username: string, password: string) =>
+    call<string>('test_webdav_connection', {
+      endpoint,
+      username,
+      password: password || null,
+    }),
   saveWebdavSettings: (endpoint: string, username: string, password: string) =>
     call<void>('save_webdav_settings', {
       endpoint,

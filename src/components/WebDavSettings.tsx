@@ -1,3 +1,4 @@
+import { Select } from './ui/Select';
 import { useEffect, useState } from 'react';
 import { Cloud, Link, LockKeyhole, UserRound } from 'lucide-react';
 import { backend, desktop } from '../lib/backend';
@@ -5,6 +6,8 @@ import { Button } from './ui/button';
 
 export function WebDavSettings() {
   const [endpoint, setEndpoint] = useState('');
+  const [preset, setPreset] = useState('custom');
+  const [verified, setVerified] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [hasPassword, setHasPassword] = useState(false);
@@ -55,10 +58,42 @@ export function WebDavSettings() {
         <Cloud size={15} />
         Vault 云同步
       </h3>
-      <p className="form-note">
-        默认纳入管理。当前仅保存账号，同步引擎尚未接入，不会发起网络请求。
-      </p>
-      <fieldset disabled={!desktop || !ready || busy}>
+      <p className="form-note">保存账号或验证连接；同步功能尚未接入。</p>
+      <fieldset
+        disabled={!desktop || !ready || busy}
+        onChange={() => setVerified('')}
+      >
+        <Select
+          label="WebDAV preset"
+          value={preset}
+          options={[
+            { value: 'custom', label: 'Custom WebDAV' },
+            { value: 'nutstore', label: '坚果云' },
+            { value: 'nextcloud', label: 'Nextcloud' },
+          ]}
+          onChange={(v) => {
+            setPreset(v);
+            setVerified('');
+            setSaved(false);
+            if (v === 'nutstore')
+              setEndpoint('https://dav.jianguoyun.com/dav/');
+            else if (v === 'nextcloud')
+              setEndpoint('https://your-server/remote.php/dav/files/');
+          }}
+        />
+        <Select
+          label="WebDAV protocol"
+          value={endpoint.startsWith('http://') ? 'http' : 'https'}
+          options={[
+            { value: 'https', label: 'HTTPS' },
+            { value: 'http', label: 'HTTP' },
+          ]}
+          onChange={(v) => {
+            setEndpoint(v + '://' + endpoint.replace(/^https?:\/\//, ''));
+            setVerified('');
+            setSaved(false);
+          }}
+        />
         <label className="icon-field">
           <Link size={15} />
           <input
@@ -108,6 +143,29 @@ export function WebDavSettings() {
           disabled={
             !endpoint.trim() || !username.trim() || (!password && !hasPassword)
           }
+          onClick={async () => {
+            setBusy(true);
+            setError('');
+            setVerified('');
+            try {
+              setVerified(
+                await backend.testWebdav(endpoint, username, password),
+              );
+            } catch (e) {
+              setError(String(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? '处理中…' : '验证连接'}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={
+            !endpoint.trim() || !username.trim() || (!password && !hasPassword)
+          }
           onClick={() => void save()}
         >
           {busy ? '保存中…' : '保存账号'}
@@ -119,6 +177,11 @@ export function WebDavSettings() {
       {saved && (
         <p className="form-note" role="status">
           账号已保存在本机安全存储；尚未连接或同步。
+        </p>
+      )}
+      {verified && (
+        <p className="form-note" role="status">
+          {verified}
         </p>
       )}
       {error && (

@@ -1,3 +1,4 @@
+import type { Host } from './backend';
 import { appStorage } from './app-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -74,6 +75,7 @@ export interface Snippet {
   description?: string;
 }
 export const useVaultData = create<{
+  hostDrafts: Host[];
   snippets: Snippet[];
   logs: EventLog[];
   hostSystems: Record<string, string>;
@@ -86,6 +88,7 @@ export const useVaultData = create<{
 }>()(
   persist(
     (set) => ({
+      hostDrafts: [],
       snippets: [],
       logs: [],
       hostUsage: {},

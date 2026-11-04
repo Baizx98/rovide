@@ -1,3 +1,4 @@
+import { useVaultTabs } from '../lib/vault-tabs';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Columns2,
@@ -167,7 +168,27 @@ export function DockLayout({
         setDrop(null);
         try {
           const payload = JSON.parse(e.dataTransfer.getData(PANEL_DRAG));
-          if (payload.scope === scope && typeof payload.panel === 'string') {
+          if (
+            paneMode &&
+            payload.scope !== scope &&
+            payload.scope?.startsWith('vault-tab:') &&
+            scope.startsWith('vault-tab:') &&
+            typeof payload.panel === 'string'
+          ) {
+            useVaultTabs
+              .getState()
+              .merge(
+                payload.scope,
+                payload.panel,
+                scope,
+                tree.id,
+                getEdge(e.currentTarget, e.clientX, e.clientY),
+              );
+            onPanelFocus?.(payload.panel);
+          } else if (
+            payload.scope === scope &&
+            typeof payload.panel === 'string'
+          ) {
             dock.move(
               scope,
               payload.panel,
@@ -184,6 +205,14 @@ export function DockLayout({
       {paneMode && splitPane && (
         <div
           className="vault-pane-heading"
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(
+              PANEL_DRAG,
+              JSON.stringify({ scope, panel: tree.active }),
+            );
+            e.dataTransfer.effectAllowed = 'move';
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             onTabMenu?.(tree.active, e.clientX, e.clientY);

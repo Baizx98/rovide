@@ -23,12 +23,14 @@ export interface RuntimeStatus {
   cwd?: string;
   startedAt?: number;
   alternateScreen?: boolean;
+  wasConnected?: boolean;
 }
 export const useTerminalStatus = create<{
   sessions: Record<string, RuntimeStatus>;
 }>()(() => ({ sessions: {} }));
 function update(id: string, status: RuntimeStatus) {
   const previous = useTerminalStatus.getState().sessions[id];
+  status.wasConnected ??= previous?.wasConnected;
   status.cwd ??= previous?.cwd;
   status.startedAt ??= previous?.startedAt;
   const request = queued.get(id) ?? entries.get(id)?.request;
@@ -222,7 +224,11 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
             else entry.pendingAck += event.data.length;
           });
         else if (event.type === 'connected')
-          update(id, { status: 'connected', operation: request.type });
+          update(id, {
+            status: 'connected',
+            wasConnected: true,
+            operation: request.type,
+          });
         else if (event.type === 'error')
           update(id, {
             status: 'error',

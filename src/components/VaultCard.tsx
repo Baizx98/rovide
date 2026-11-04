@@ -6,6 +6,7 @@ export type CardAction = {
   action: () => void;
   disabled?: boolean;
   danger?: boolean;
+  children?: CardAction[];
 };
 export function VaultCard({
   icon,
@@ -119,20 +120,40 @@ export function VaultCard({
               b[i]?.focus();
             }}
           >
-            {actions.map((a) => (
-              <button
-                key={a.label}
-                role="menuitem"
-                disabled={a.disabled}
-                className={a.danger ? 'danger' : ''}
-                onClick={() => {
-                  setMenu(null);
-                  a.action();
-                }}
-              >
-                {a.label}
-              </button>
-            ))}
+            {actions.map((a) =>
+              a.children ? (
+                <div className="vault-submenu" key={a.label} tabIndex={0}>
+                  <span>{a.label} ›</span>
+                  <div role="menu">
+                    {a.children.map((child) => (
+                      <button
+                        role="menuitem"
+                        key={child.label}
+                        onClick={() => {
+                          setMenu(null);
+                          child.action();
+                        }}
+                      >
+                        {child.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <button
+                  key={a.label}
+                  role="menuitem"
+                  disabled={a.disabled}
+                  className={a.danger ? 'danger' : ''}
+                  onClick={() => {
+                    setMenu(null);
+                    a.action();
+                  }}
+                >
+                  {a.label}
+                </button>
+              ),
+            )}
           </div>,
           document.body,
         )}

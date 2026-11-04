@@ -370,6 +370,7 @@ pub fn run() {
             read_ui_state,
             read_webdav_settings,
             save_webdav_settings,
+            test_webdav_connection,
             write_ui_state,
             list_hosts,
             save_host,
@@ -498,6 +499,30 @@ fn read_webdav_settings(
     config: tauri::State<'_, ConfigStore>,
 ) -> Result<crate::secure_store::WebDavSettings, String> {
     crate::secure_store::webdav_settings(&config)
+}
+#[tauri::command]
+async fn test_webdav_connection(
+    config: tauri::State<'_, ConfigStore>,
+    endpoint: String,
+    username: String,
+    password: Option<String>,
+) -> Result<String, String> {
+    let url = tauri::Url::parse(endpoint.trim()).map_err(|_| "地址无效")?;
+    if !["http", "https"].contains(&url.scheme())
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("请输入 HTTP(S) WebDAV 地址".into());
+    }
+    let store = config.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::secure_store::test_webdav(&store, url.to_string(), username.trim().into(), password)
+    })
+    .await
+    .map_err(|_| "验证任务失败")?
 }
 #[tauri::command]
 fn save_webdav_settings(

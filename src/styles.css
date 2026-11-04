@@ -6071,3 +6071,219 @@ svg.lucide,
   min-width: 0;
   text-align: center;
 }
+.terminal-end-notice {
+  border: 0;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: #a66a29;
+}
+.terminal-end-notice > span {
+  font-weight: 600;
+}
+.vault-pane-heading {
+  height: 28px;
+  cursor: grab;
+}
+.vault-pane-heading:active {
+  cursor: grabbing;
+}
+.vault-pane-heading + .dock-body .terminal-screen {
+  padding-top: 2px;
+}
+.vault-submenu {
+  position: relative;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.vault-submenu > div {
+  display: none;
+  position: absolute;
+  left: 100%;
+  top: 0;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid var(--terminal-border);
+  border-radius: 9px;
+  background: var(--terminal-bg);
+}
+.vault-submenu:hover > div,
+.vault-submenu:focus-within > div {
+  display: block;
+}
+.vault-submenu > div button {
+  width: 100%;
+  text-align: left;
+  padding: 9px;
+}
+.connection-progress {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: var(--terminal-fg);
+}
+.connection-progress h3 {
+  font-size: 16px;
+}
+.connection-progress .connection-path {
+  width: min(360px, 90%);
+  height: 3px;
+  background: #9eb9db;
+  border-radius: 3px;
+}
+.connection-progress .connection-actions {
+  display: flex;
+  gap: 12px;
+}
+.terminal-view:has(.connection-progress) .terminal-screen {
+  flex: 1;
+  min-height: 90px;
+}
+.vault-topbar-slot .vault-global-tabs {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  width: 100%;
+}
+.vault-tab-scroll {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 5px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.vault-tab-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.vault-tab-scroll .vault-global-tab {
+  flex: 0 0 126px;
+  min-width: 0;
+  max-width: 126px;
+  transition:
+    flex-basis 0.22s ease,
+    max-width 0.22s ease,
+    background-color 0.2s;
+}
+.vault-tab-scroll .vault-global-tab.active {
+  flex-basis: 198px;
+  max-width: 198px;
+}
+.vault-global-tabs > .vault-global-add,
+.vault-global-tabs > .vault-sftp-reopen {
+  flex: 0 0 30px;
+  position: static;
+  margin: 0;
+}
+.rovide-app .page-switcher > button,
+.rovide-app .page-switcher > button > span {
+  transition:
+    width 0.28s ease,
+    max-width 0.28s ease,
+    opacity 0.22s ease,
+    padding 0.28s ease;
+}
+.rovide-app .page-switcher > button > span {
+  max-width: 110px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 950px) {
+  .rovide-app .page-switcher > button,
+  .rovide-app .page-switcher > button:last-of-type,
+  .rovide-app .page-switcher > button[aria-selected='true']:last-of-type {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
+    gap: 0;
+    margin-right: 0;
+  }
+  .rovide-app .page-switcher > button > span {
+    max-width: 0;
+    opacity: 0;
+  }
+  .rovide-app .page-switcher {
+    width: auto;
+  }
+}
+.connection-layout {
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+  overflow: auto;
+}
+.connection-layout .connection-progress {
+  width: min(440px, 100%);
+  margin: 0;
+  padding: 26px;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--terminal-border) 65%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--terminal-fg) 2%, var(--terminal-bg));
+  animation: connection-arrive 0.35s ease-out;
+}
+.connection-progress .connection-path {
+  display: none;
+}
+.connection-progress h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.connection-progress > p {
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.connection-emblem {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  color: #5485ca;
+  background: #5485ca12;
+}
+.connection-emblem.failed {
+  color: #c77f52;
+  background: #c77f5210;
+}
+.terminal-view.connection-layout .terminal-screen {
+  flex: 0 1 210px;
+  min-height: 100px;
+  width: min(600px, 100%);
+  border-radius: 10px;
+  border: 1px solid var(--terminal-border);
+}
+.compact-connecting {
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #5485ca;
+}
+@keyframes connection-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connection-progress,
+  .page-switcher *,
+  .vault-global-tab {
+    animation: none !important;
+    transition: none !important;
+  }
+}
