@@ -356,6 +356,7 @@ async fn terminal_close(terminals: tauri::State<'_, Terminals>, id: String) -> R
 pub fn run() {
     tauri::Builder::default()
         .manage(Terminals::default())
+        .manage(crate::connections::EnvironmentConnections::default())
         .setup(|app| {
             let home = app.path().home_dir()?;
             let old = app.path().app_config_dir()?;
@@ -366,6 +367,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            list_environment_connections,
+            connect_environment,
+            disconnect_environment,
             app_info,
             read_ui_state,
             read_webdav_settings,
@@ -404,6 +408,8 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 app.state::<Terminals>().close_all();
+                app.state::<crate::connections::EnvironmentConnections>()
+                    .close_all();
             }
         });
 }
@@ -547,4 +553,32 @@ fn save_webdav_settings(
         username.trim().into(),
         password,
     )
+}
+
+#[tauri::command]
+fn list_environment_connections(
+    connections: tauri::State<'_, crate::connections::EnvironmentConnections>,
+) -> Vec<crate::connections::ConnectionStatus> {
+    connections.list()
+}
+#[tauri::command]
+fn connect_environment(
+    config: tauri::State<'_, ConfigStore>,
+    connections: tauri::State<'_, crate::connections::EnvironmentConnections>,
+    kind: String,
+    target: String,
+) -> Result<(), String> {
+    let command = match kind.as_str() {
+        "ssh" => crate::connections::ssh_connection(&config.host(&target)?)?,
+        "wsl" => crate::connections::wsl_connection(&target)?,
+        _ => return Err("不支持的环境类型".into()),
+    };
+    connections.connect(format!("{kind}:{target}"), command)
+}
+#[tauri::command]
+fn disconnect_environment(
+    connections: tauri::State<'_, crate::connections::EnvironmentConnections>,
+    id: String,
+) {
+    connections.disconnect(&id);
 }

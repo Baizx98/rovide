@@ -87,7 +87,18 @@ export async function call<T>(
     throw new Error('此功能需要在 Rovide 桌面应用中使用。浏览器仅预览界面。');
   return invoke<T>(command, args);
 }
+export interface EnvironmentConnection {
+  id: string;
+  status: 'connecting' | 'connected' | 'disconnected' | 'error';
+  message: string;
+}
 export const backend = {
+  environmentConnections: () =>
+    call<EnvironmentConnection[]>('list_environment_connections'),
+  connectEnvironment: (kind: 'ssh' | 'wsl', target: string) =>
+    call<void>('connect_environment', { kind, target }),
+  disconnectEnvironment: (id: string) =>
+    call<void>('disconnect_environment', { id }),
   webdavSettings: () =>
     call<{ endpoint: string; username: string; hasPassword: boolean }>(
       'read_webdav_settings',

@@ -1,4 +1,5 @@
 pub mod config;
+pub mod connections;
 #[cfg(feature = "desktop")]
 mod desktop;
 pub mod environment;
