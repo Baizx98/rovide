@@ -53,6 +53,29 @@ export interface SftpResult {
   content: string | null;
   bytes: number;
 }
+export interface FileVersion {
+  hash: string;
+  size: number;
+  permissions: number;
+  uid: number | null;
+  gid: number | null;
+  modified: number | null;
+}
+export interface RemoteDocument {
+  path: string;
+  canonicalPath: string;
+  content: string;
+  version: FileVersion;
+  bom: boolean;
+}
+export type RemoteSaveResult =
+  | {
+      status: 'saved';
+      document: RemoteDocument;
+      atomic: boolean;
+      durable: boolean;
+    }
+  | { status: 'conflict'; remote: RemoteDocument | null; reason: string };
 export interface HostInventory {
   hosts: Host[];
   warnings: string[];
@@ -103,6 +126,28 @@ export interface EnvironmentConnection {
   message: string;
 }
 export const backend = {
+  readRemoteImage: (hostId: string, path: string) =>
+    call<string>('preview_remote_image', { hostId, path }),
+  readRemote: (hostId: string, path: string) =>
+    call<RemoteDocument>('open_remote_file', { hostId, path }),
+  saveRemote: (
+    hostId: string,
+    path: string,
+    content: string,
+    bom: boolean,
+    expected: FileVersion | null,
+    canonical: string | null,
+  ) =>
+    call<RemoteSaveResult>('save_remote_file', {
+      hostId,
+      path,
+      content,
+      bom,
+      expected,
+      canonical,
+    }),
+  openVSCode: (hostId: string, path: string) =>
+    call<void>('open_remote_vscode', { hostId, path }),
   environmentConnections: () =>
     call<EnvironmentConnection[]>('list_environment_connections'),
   connectEnvironment: (kind: 'ssh' | 'wsl', target: string) =>

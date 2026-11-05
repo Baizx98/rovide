@@ -151,6 +151,7 @@ impl ConfigStore {
             "rovide:vault-tabs",
             "rovide:config",
             "rovide:tools",
+            "rovide:remote-editors",
         ]
         .contains(&key.as_str())
             || value.as_ref().is_some_and(|v| v.len() > 16 * 1024 * 1024)

@@ -58,6 +58,7 @@ pub(crate) struct Client {
     input: std::process::ChildStdin,
     output: std::process::ChildStdout,
     id: u32,
+    extensions: std::collections::HashMap<String, String>,
 }
 impl Client {
     fn send(&mut self, kind: u8, data: &[u8]) -> Result<(), String> {
@@ -92,6 +93,11 @@ impl Client {
         if reply.kind != 2 || u32v(&mut reply.body)? != 3 {
             return Err("服务器未协商 SFTP v3".into());
         }
+        while (reply.body.position() as usize) < reply.body.get_ref().len() {
+            let name = String::from_utf8(string(&mut reply.body)?).map_err(|e| e.to_string())?;
+            let value = String::from_utf8(string(&mut reply.body)?).map_err(|e| e.to_string())?;
+            self.extensions.insert(name, value);
+        }
         Ok(())
     }
     fn request(&mut self, kind: u8, body: Vec<u8>) -> Result<Reply, String> {
@@ -121,7 +127,7 @@ impl Client {
         put(&mut data, handle);
         status(self.request(4, data)?)
     }
-    fn realpath(&mut self, path: &str) -> Result<String, String> {
+    pub(crate) fn realpath(&mut self, path: &str) -> Result<String, String> {
         let mut reply = self.request(16, path_payload(path))?;
         if reply.kind == 101 {
             status(reply)?;
@@ -132,7 +138,7 @@ impl Client {
         }
         String::from_utf8(string(&mut reply.body)?).map_err(|e| e.to_string())
     }
-    fn read_file(&mut self, path: &str, max: usize) -> Result<Vec<u8>, String> {
+    pub(crate) fn read_file(&mut self, path: &str, max: usize) -> Result<Vec<u8>, String> {
         let mut data = path_payload(path);
         data.extend(1u32.to_be_bytes());
         data.extend(0u32.to_be_bytes());
@@ -192,6 +198,98 @@ impl Client {
         let closed = self.close(&handle);
         result?;
         closed
+    }
+
+    pub(crate) fn exists(&mut self, path: &str) -> Result<bool, String> {
+        let mut r = self.request(7, path_payload(path))?;
+        if r.kind == 105 {
+            return Ok(true);
+        }
+        if r.kind == 101 {
+            let position = r.body.position();
+            if u32v(&mut r.body)? == 2 {
+                return Ok(false);
+            }
+            r.body.set_position(position);
+            status(r)?;
+        }
+        Err("SFTP 属性响应异常".into())
+    }
+    pub(crate) fn extension(&self, name: &str) -> bool {
+        self.extensions.get(name).is_some_and(|v| v == "1")
+    }
+    pub(crate) fn remove_file(&mut self, path: &str) -> Result<(), String> {
+        status(self.request(13, path_payload(path))?)
+    }
+    pub(crate) fn rename_file(
+        &mut self,
+        source: &str,
+        target: &str,
+        replace: bool,
+    ) -> Result<(), String> {
+        let mut data = vec![];
+        if replace {
+            put(&mut data, b"posix-rename@openssh.com");
+        }
+        put(&mut data, source.as_bytes());
+        put(&mut data, target.as_bytes());
+        status(self.request(if replace { 200 } else { 18 }, data)?)
+    }
+    pub(crate) fn temporary(
+        &mut self,
+        path: &str,
+        bytes: &[u8],
+        original: Option<&Attributes>,
+        created: &mut bool,
+    ) -> Result<bool, String> {
+        let mut data = path_payload(path);
+        data.extend(42u32.to_be_bytes());
+        data.extend(4u32.to_be_bytes());
+        data.extend(0o600u32.to_be_bytes());
+        let handle = self.handle(3, data)?;
+        *created = true;
+        let result: Result<bool, String> = (|| {
+            for (index, chunk) in bytes.chunks(32768).enumerate() {
+                let mut data = vec![];
+                put(&mut data, &handle);
+                data.extend(((index * 32768) as u64).to_be_bytes());
+                put(&mut data, chunk);
+                status(self.request(6, data)?)?;
+            }
+            if let Some(a) = original {
+                let mut data = vec![];
+                put(&mut data, &handle);
+                let ids = a.uid.zip(a.gid);
+                data.extend((4u32 | if ids.is_some() { 2 } else { 0 }).to_be_bytes());
+                if let Some((uid, gid)) = ids {
+                    data.extend(uid.to_be_bytes());
+                    data.extend(gid.to_be_bytes());
+                }
+                data.extend((a.permissions & 0o7777).to_be_bytes());
+                status(self.request(10, data)?)?;
+            }
+            let durable = self.extension("fsync@openssh.com");
+            if durable {
+                let mut data = vec![];
+                put(&mut data, b"fsync@openssh.com");
+                put(&mut data, &handle);
+                status(self.request(200, data)?)?;
+            }
+            Ok(durable)
+        })();
+        let closed = self.close(&handle);
+        let durable = result?;
+        closed?;
+        if let Some(a) = original {
+            let actual = self.stat(path, false)?;
+            if actual.permissions & 0o7777 != a.permissions & 0o7777
+                || actual.uid != a.uid
+                || actual.gid != a.gid
+            {
+                return Err("无法保留文件权限或所属用户/组，已取消替换".into());
+            }
+        }
+        Ok(durable)
     }
 
     pub(crate) fn stat(&mut self, path: &str, follow: bool) -> Result<Attributes, String> {
@@ -565,6 +663,7 @@ pub(crate) fn with_client<T: Send + 'static>(
             input,
             output,
             id: 0,
+            extensions: Default::default(),
         };
         let result = c.init().and_then(|_| operation(&mut c));
         let _ = tx.send(result);

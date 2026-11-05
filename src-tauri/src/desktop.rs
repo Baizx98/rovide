@@ -404,6 +404,10 @@ pub fn run() {
             sample_host,
             open_environment,
             sftp_operation,
+            open_remote_file,
+            preview_remote_image,
+            save_remote_file,
+            open_remote_vscode,
             list_identities,
             save_identity,
             set_host_tags
@@ -586,4 +590,60 @@ fn disconnect_environment(
     id: String,
 ) {
     connections.disconnect(&id);
+}
+
+#[tauri::command]
+async fn open_remote_file(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+    path: String,
+) -> Result<crate::remote_files::RemoteDocument, String> {
+    let host = config.host(&host_id)?;
+    tauri::async_runtime::spawn_blocking(move || crate::remote_files::read(&host, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn save_remote_file(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+    path: String,
+    content: String,
+    bom: bool,
+    expected: Option<crate::remote_files::FileVersion>,
+    canonical: Option<String>,
+) -> Result<crate::remote_files::SaveResult, String> {
+    let host = config.host(&host_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::remote_files::save(&host, &path, &content, bom, expected, canonical)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn open_remote_vscode(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+    path: String,
+) -> Result<(), String> {
+    let host = config.host(&host_id)?;
+    crate::sftp::validate_path(&path)?;
+    if !path.starts_with('/') {
+        return Err("需要远程绝对路径".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || crate::remote_files::open_vscode(&host, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn preview_remote_image(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+    path: String,
+) -> Result<String, String> {
+    let host = config.host(&host_id)?;
+    tauri::async_runtime::spawn_blocking(move || crate::remote_files::image(&host, &path))
+        .await
+        .map_err(|e| e.to_string())?
 }

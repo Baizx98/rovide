@@ -1,4 +1,8 @@
 import type { SftpEntry } from './backend';
+const collator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
 export type SftpSort =
   'name' | 'size' | 'permissions' | 'owner' | 'group' | 'modified';
 export function permissions(mode: number) {
@@ -41,10 +45,10 @@ export function sortedEntries(
       const result =
         typeof av === 'number' && typeof bv === 'number'
           ? av - bv
-          : String(av ?? '').localeCompare(String(bv ?? ''), undefined, {
-              numeric: true,
-            });
-      return (result || a.name.localeCompare(b.name)) * (descending ? -1 : 1);
+          : collator.compare(String(av ?? ''), String(bv ?? ''));
+      return (
+        (result || collator.compare(a.name, b.name)) * (descending ? -1 : 1)
+      );
     });
 }
 export function parentPath(path: string) {

@@ -2547,10 +2547,12 @@ dependencies = [
 name = "rovide"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "glob",
  "portable-pty",
  "serde",
  "serde_json",
+ "sha2",
  "shell-words",
  "tauri",
  "tauri-build",

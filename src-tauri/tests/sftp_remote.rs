@@ -120,3 +120,203 @@ fn phase1_remote_file_management() {
     assert!(sftp::operation(&test.host, "read", &renamed, None).is_err());
     println!("Phase 1 live SFTP metadata, UTF-8, exclusive upload/download, rename, symlink and remove checks passed");
 }
+#[test]
+#[ignore = "requires explicitly authorized live SSH test host"]
+fn phase2_remote_editing() {
+    use rovide_lib::remote_files::{self, SaveResult};
+    let host = authorized_host();
+    let home = sftp::operation(&host, "list", ".", None).unwrap().path;
+    let path = format!(
+        "{}/.rovide-sftp-test-{}",
+        home.trim_end_matches('/'),
+        uuid::Uuid::new_v4()
+    );
+    sftp::operation(&host, "mkdir", &path, None).unwrap();
+    let test = Sandbox { host, path };
+    let file = format!("{}/code.txt", test.path);
+    let link = format!("{}/code-link", test.path);
+    let copy = format!("{}/copy.txt", test.path);
+    let temp = tempfile::tempdir().unwrap();
+    let local = temp.path().join("source");
+    std::fs::write(&local, b"\xef\xbb\xbffirst\r\n").unwrap();
+    sftp::operation(&test.host, "upload", &file, Some(local.to_str().unwrap())).unwrap();
+    let mut cmd = Command::new(ssh::ssh_program());
+    cmd.args(ssh::ssh_arguments(&test.host).unwrap())
+        .args(["-T", "-o", "BatchMode=yes"])
+        .arg(&test.host.target)
+        .arg(format!(
+            "chmod 640 -- {}; ln -s -- {} {}",
+            ssh::shell_quote(&file),
+            ssh::shell_quote(&file),
+            ssh::shell_quote(&link)
+        ));
+    ssh::bounded_output(cmd).unwrap();
+    let first = remote_files::read(&test.host, &file).unwrap();
+    assert!(first.bom);
+    assert_eq!(first.content, "first\r\n");
+    let saved = remote_files::save(
+        &test.host,
+        &file,
+        "second\r\n",
+        true,
+        Some(first.version.clone()),
+        Some(first.canonical_path.clone()),
+    )
+    .unwrap();
+    let second = match saved {
+        SaveResult::Saved {
+            document, atomic, ..
+        } => {
+            assert!(atomic);
+            assert_eq!(document.version.permissions & 0o777, 0o640);
+            document
+        }
+        _ => panic!("unexpected conflict"),
+    };
+    assert_eq!(
+        remote_files::read(&test.host, &file).unwrap().content,
+        "second\r\n"
+    );
+    let conflict = remote_files::save(
+        &test.host,
+        &file,
+        "stale",
+        true,
+        Some(first.version),
+        Some(first.canonical_path),
+    )
+    .unwrap();
+    match conflict {
+        SaveResult::Conflict {
+            remote: Some(remote),
+            ..
+        } => assert_eq!(remote.content, "second\r\n"),
+        _ => panic!("external change must conflict"),
+    };
+    let linked = remote_files::read(&test.host, &link).unwrap();
+    assert_eq!(linked.canonical_path, second.canonical_path);
+    let overwritten = remote_files::save(
+        &test.host,
+        &link,
+        "third\r\n",
+        true,
+        Some(linked.version),
+        Some(linked.canonical_path),
+    )
+    .unwrap();
+    assert!(matches!(overwritten, SaveResult::Saved { .. }));
+    assert!(
+        sftp::operation(&test.host, "stat", &link, None)
+            .unwrap()
+            .entries[0]
+            .symlink
+    );
+    let created = remote_files::save(&test.host, &copy, "copy", false, None, None).unwrap();
+    assert!(matches!(created, SaveResult::Saved { atomic: false, .. }));
+    assert!(matches!(
+        remote_files::save(&test.host, &copy, "no silent overwrite", false, None, None).unwrap(),
+        SaveResult::Conflict { .. }
+    ));
+    assert!(remote_files::save(
+        &test.host,
+        &format!("{}/missing/file", test.path),
+        "unsaved",
+        false,
+        None,
+        None
+    )
+    .is_err());
+    let current = remote_files::read(&test.host, &file).unwrap();
+    assert_eq!(current.content, "third\r\n");
+    let mut offline = test.host.clone();
+    offline.target = "127.0.0.1".into();
+    offline.port = Some(1);
+    offline.proxy_jump = None;
+    offline.proxy_command = None;
+    offline.runtime_config = None;
+    assert!(remote_files::save(
+        &offline,
+        &file,
+        "offline buffer",
+        true,
+        Some(current.version.clone()),
+        Some(current.canonical_path.clone())
+    )
+    .is_err());
+    assert!(matches!(
+        remote_files::save(
+            &test.host,
+            &file,
+            "after reconnect",
+            true,
+            Some(current.version),
+            Some(current.canonical_path)
+        )
+        .unwrap(),
+        SaveResult::Saved { .. }
+    ));
+    let binary = format!("{}/binary", test.path);
+    std::fs::write(&local, b"a\0b").unwrap();
+    sftp::operation(&test.host, "upload", &binary, Some(local.to_str().unwrap())).unwrap();
+    assert!(remote_files::read(&test.host, &binary)
+        .unwrap_err()
+        .contains("二进制"));
+    let invalid = format!("{}/invalid", test.path);
+    std::fs::write(&local, b"\xff\xfea\0").unwrap();
+    sftp::operation(
+        &test.host,
+        "upload",
+        &invalid,
+        Some(local.to_str().unwrap()),
+    )
+    .unwrap();
+    assert!(remote_files::read(&test.host, &invalid).is_err());
+    let large = format!("{}/large", test.path);
+    std::fs::write(&local, vec![b'a'; remote_files::EDIT_LIMIT + 1]).unwrap();
+    sftp::operation(&test.host, "upload", &large, Some(local.to_str().unwrap())).unwrap();
+    assert!(remote_files::read(&test.host, &large)
+        .unwrap_err()
+        .contains("2 MiB"));
+    assert!(
+        !sftp::operation(&test.host, "list", &test.path, None)
+            .unwrap()
+            .entries
+            .iter()
+            .any(|e| e.name.starts_with(".rovide-save-")),
+        "temporary files must be cleaned"
+    );
+    println!("Phase 2 live SFTP atomic save, permissions, BOM/CRLF, conflicts, symlinks, save-as, failure/retry and file guards passed");
+}
+#[test]
+#[ignore = "requires explicitly authorized live SSH test host"]
+fn phase2_remote_image_preview() {
+    use base64::Engine;
+    let host = authorized_host();
+    let home = sftp::operation(&host, "list", ".", None).unwrap().path;
+    let path = format!(
+        "{}/.rovide-sftp-test-{}",
+        home.trim_end_matches('/'),
+        uuid::Uuid::new_v4()
+    );
+    sftp::operation(&host, "mkdir", &path, None).unwrap();
+    let test = Sandbox { host, path };
+    let source="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5QAAAABJRU5ErkJggg==";
+    let temp = tempfile::tempdir().unwrap();
+    let local = temp.path().join("image");
+    std::fs::write(
+        &local,
+        base64::engine::general_purpose::STANDARD
+            .decode(source)
+            .unwrap(),
+    )
+    .unwrap();
+    let image = format!("{}/picture.png", test.path);
+    sftp::operation(&test.host, "upload", &image, Some(local.to_str().unwrap())).unwrap();
+    let value = rovide_lib::remote_files::image(&test.host, &image).unwrap();
+    assert_eq!(value, format!("data:image/png;base64,{source}"));
+    let fake = format!("{}/fake.png", test.path);
+    std::fs::write(&local, "<svg><script>invalid</script></svg>").unwrap();
+    sftp::operation(&test.host, "upload", &fake, Some(local.to_str().unwrap())).unwrap();
+    assert!(rovide_lib::remote_files::image(&test.host, &fake).is_err());
+    println!("Live image preview validates magic bytes and returns exact data URI");
+}

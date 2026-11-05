@@ -6,6 +6,7 @@ pub mod environment;
 pub mod files;
 pub mod key_vault;
 pub mod proxy;
+pub mod remote_files;
 pub mod secure_store;
 pub mod sftp;
 pub mod ssh;

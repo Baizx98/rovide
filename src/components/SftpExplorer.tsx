@@ -63,6 +63,7 @@ export function SftpExplorer({
   terminalId,
   focusRevision = 0,
   onOpenFile,
+  reveal,
   onOpenVSCode,
 }: {
   onClose?: () => void;
@@ -76,6 +77,7 @@ export function SftpExplorer({
   terminalId?: string;
   focusRevision?: number;
   onOpenFile?: (file: RemoteFileSelection) => void;
+  reveal?: { hostId: string; path: string; revision: number };
   onOpenVSCode?: (hostId: string, path: string) => void;
 }) {
   const prefs = usePreferences();
@@ -129,10 +131,10 @@ export function SftpExplorer({
     setBusy(true);
     try {
       const result = await backend.sftp(owner, 'list', path);
+      if (token !== generation.current) return;
       cacheDirectory(owner, path, result);
       cacheDirectory(owner, result.path, result);
       lastPaths.current[owner] = result.path;
-      if (token !== generation.current) return;
       setCurrent(result);
       setInput(result.path);
       useVaultData.getState().log({
@@ -164,6 +166,14 @@ export function SftpExplorer({
     };
   }, [hostId, visible, follow, cwd, terminalId, focusRevision]);
   useEffect(() => {
+    if (!visible || !reveal || reveal.hostId !== hostId) return;
+    const request = load(parentPath(reveal.path));
+    const token = generation.current;
+    void request.then(() => {
+      if (token === generation.current) setSelected(reveal.path);
+    });
+  }, [reveal, hostId, visible]);
+  useEffect(() => {
     const element = listRef.current;
     if (!element) return;
     const observer = new ResizeObserver(() =>
@@ -172,6 +182,19 @@ export function SftpExplorer({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  useEffect(() => {
+    const saved = (e: Event) => {
+      const file = (e as CustomEvent<{ hostId: string; path: string }>).detail;
+      if (
+        visible &&
+        file.hostId === hostId &&
+        current?.path === parentPath(file.path)
+      )
+        void load(current.path, true);
+    };
+    window.addEventListener('rovide:remote-file-saved', saved);
+    return () => window.removeEventListener('rovide:remote-file-saved', saved);
+  }, [visible, hostId, current?.path]);
   const entries = useMemo(
     () =>
       sortedEntries(

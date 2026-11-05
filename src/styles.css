@@ -7476,3 +7476,238 @@ code {
   overflow-wrap: anywhere;
   user-select: text;
 }
+/* Monaco surfaces are Vault-only; Workspace remains unchanged. */
+.vault-remote-editor-side {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-width: 240px;
+  max-width: 68%;
+  min-height: 0;
+  border-left: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+  overflow: hidden;
+}
+.vault-session-body:has(.vault-remote-editor-side) .vault-sftp-wrap {
+  max-width: 28%;
+}
+.remote-editor {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-bg);
+  color: var(--terminal-fg);
+  overflow: hidden;
+}
+.remote-editor-heading {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  flex-shrink: 0;
+  padding: 3px 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.remote-editor-heading > span {
+  font-size: 11px;
+  flex: 1;
+  min-width: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0 5px;
+}
+.remote-editor-heading > .icon-button {
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+}
+.remote-file-tabs {
+  display: flex;
+  gap: 4px;
+  overflow: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+  padding: 3px 7px 5px;
+  min-height: 34px;
+  align-items: center;
+}
+.remote-file-tab {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--terminal-fg) 3%, var(--app-bg));
+  flex-shrink: 0;
+  max-width: 230px;
+  color: var(--muted);
+}
+.remote-file-tab.active {
+  background: color-mix(in srgb, var(--accent) 10%, var(--app-bg));
+  color: var(--terminal-fg);
+}
+.remote-file-tab > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 6px 8px;
+  background: transparent;
+}
+.remote-file-tab i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.remote-file-tab > .icon-button {
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+}
+.remote-file-tab:not(.active):not(:hover) > .icon-button {
+  opacity: 0;
+}
+.remote-editor-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.monaco-container,
+.monaco-diff {
+  height: 100%;
+  width: 100%;
+  position: absolute;
+  inset: 0;
+}
+.monaco-diff {
+  z-index: 1;
+}
+.remote-editor-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--muted);
+  padding: 5px 10px;
+  flex-shrink: 0;
+}
+.remote-editor-status > span:first-child {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+.remote-conflict,
+.remote-editor-error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 11px;
+  padding: 7px 10px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--app-bg));
+  flex-shrink: 0;
+}
+.remote-conflict > span,
+.remote-editor-error > span {
+  flex: 1;
+  min-width: 100px;
+  overflow-wrap: anywhere;
+}
+.remote-conflict > button,
+.remote-editor-error > button {
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--accent);
+  background: transparent;
+}
+.remote-save-path {
+  width: 100%;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--app-bg);
+  color: var(--terminal-fg);
+}
+.remote-editor .quiet-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px;
+  height: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.remote-editor .monaco-editor,
+.remote-editor .monaco-diff-editor {
+  user-select: text;
+}
+@media (max-width: 900px) {
+  .vault-remote-editor-side {
+    min-width: 190px;
+    max-width: 62%;
+  }
+  .remote-editor-heading {
+    padding-inline: 4px;
+  }
+}
+.remote-image-preview {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 16px;
+}
+.remote-image-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.remote-editor-load-error {
+  height: 100%;
+  padding: 20px;
+  font-size: 12px;
+  color: var(--terminal-fg);
+  background: var(--app-bg);
+  overflow: auto;
+}
+.remote-editor-load-error p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.remote-editor-load-error button {
+  padding: 6px 9px;
+  border-radius: 5px;
+  color: var(--accent);
+  background: var(--terminal-hover);
+}
+.remote-diff-heading {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 10px;
+  padding: 0 12px;
+}
+.remote-diff-heading > span {
+  width: 50%;
+}
+.remote-diff-surface {
+  height: calc(100% - 24px);
+  width: 100%;
+}

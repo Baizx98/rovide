@@ -14,7 +14,12 @@ export const panels = (tree?: DockNode) =>
   tree
     ? groups(tree)
         .flatMap((g) => g.tabs)
-        .filter((p) => p.startsWith('terminal:') || p.startsWith('picker:'))
+        .filter(
+          (p) =>
+            p.startsWith('terminal:') ||
+            p.startsWith('picker:') ||
+            p.startsWith('editor:'),
+        )
     : [];
 export function dragNeighbor(
   scopes: string[],

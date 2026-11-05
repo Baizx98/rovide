@@ -1,3 +1,13 @@
+import { RemoteEditorBoundary } from './RemoteEditorBoundary';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { lazy, Suspense } from 'react';
+import {
+  useRemoteEditors,
+  useRemoteDocuments,
+  documentId,
+  type RemoteRef,
+} from '../lib/remote-documents';
+import { parentPath } from '../lib/sftp-files';
 import { useDiscardGuard } from './PropertyPanel';
 import { VaultCard } from './VaultCard';
 import { terminalSurface } from '../lib/terminal-surface';
@@ -8,6 +18,7 @@ import { HostIcon, HostSummary } from './HostIdentity';
 import { flushSync } from 'react-dom';
 import {
   FolderOpen,
+  FileCode2,
   ChevronDown,
   Braces,
   FileClock,
@@ -53,11 +64,13 @@ import {
 } from '../lib/terminal-runtime';
 import { rankedHosts } from '../lib/terminal-context';
 import {
+  backend,
   desktop,
   type Host,
   type HostInventory,
   type TerminalRequest,
 } from '../lib/backend';
+const RemoteEditorPane = lazy(() => import('./RemoteEditorPane'));
 const LEGACY_SCOPE = '__vault_terminals';
 type Section = 'hosts' | 'terminal' | 'keys' | 'snippets' | 'logs';
 export function Vault({
@@ -79,6 +92,14 @@ export function Vault({
   refresh: () => Promise<void>;
   onLaunch: (request: TerminalRequest, title: string, host?: Host) => string;
 }) {
+  const editors = useRemoteEditors(),
+    remoteDocuments = useRemoteDocuments();
+  const [closingEditor, setClosingEditor] = useState<string>(),
+    [editorError, setEditorError] = useState(''),
+    [closingApp, setClosingApp] = useState(false),
+    [editorBusy, setEditorBusy] = useState(false);
+  const [closeEditorError, setCloseEditorError] = useState('');
+  const lastTerminalScope = useRef<string | undefined>(undefined);
   const revealTerminal = useRef(false);
   const visibleNow = useRef(visible);
   visibleNow.current = visible;
@@ -95,6 +116,9 @@ export function Vault({
   if (section !== 'terminal') librarySection.current = section;
   const [active, setActive] = useState<string | null>(null);
   const [sftpHost, setSftpHost] = useState<string>();
+  const [sftpReveal, setSftpReveal] = useState<
+    RemoteRef & { revision: number }
+  >();
   const [follow, setFollow] = useState(
     usePreferences.getState().sftpFollowFocus,
   );
@@ -148,6 +172,53 @@ export function Vault({
   const selected = all.find(({ tab }) => tab.id === active);
   const tree = dock.layouts[SCOPE];
   const workspace = section === 'terminal';
+  const editorId = panels(tree)
+    .find((p) => p.startsWith('editor:'))
+    ?.slice(7);
+  const rightEditor = editors.right[SCOPE];
+  if (
+    workspace &&
+    !editorId &&
+    panels(tree).some((p) => p.startsWith('terminal:'))
+  )
+    lastTerminalScope.current = SCOPE;
+  useEffect(() => {
+    if (!desktop) return;
+    let disposed = false,
+      unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onCloseRequested((e) => {
+        if (
+          Object.values(useRemoteDocuments.getState().files).some(
+            (d) => d.dirty || d.status === 'saving',
+          )
+        ) {
+          e.preventDefault();
+          setCloseEditorError('');
+          setClosingApp(true);
+        }
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (
+        Object.values(useRemoteDocuments.getState().files).some((d) => d.dirty)
+      ) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, []);
   useEffect(() => {
     tabs.prune(
       new Set(
@@ -276,6 +347,15 @@ export function Vault({
       return { layouts };
     });
     tabs.prune();
+    for (const [scope, id] of Object.entries(
+      useRemoteEditors.getState().right,
+    )) {
+      if (!useDockStore.getState().layouts[scope]) {
+        editors.detach(id);
+        if (editors.groups[id]?.files.length) tabs.open('editor:' + id);
+        else editors.closeGroup(id);
+      }
+    }
     const nextScope = useVaultTabs.getState().active;
     const next = panels(
       nextScope ? useDockStore.getState().layouts[nextScope] : undefined,
@@ -291,6 +371,10 @@ export function Vault({
     }
   };
   const closePanel = (panel: string) => {
+    if (panel.startsWith('editor:')) {
+      requestCloseEditor(panel.slice(7));
+      return;
+    }
     if (panel.startsWith('picker:')) {
       const scope = tabs.scopes.find((id) =>
         panels(useDockStore.getState().layouts[id]).includes(panel),
@@ -343,7 +427,140 @@ export function Vault({
     else tabs.open(`terminal:${id}`);
     focus(id);
   };
+  const removeEditorMarker = (id: string) => {
+    useDockStore.setState((s) => {
+      const layouts = { ...s.layouts };
+      for (const scope of tabs.scopes) {
+        if (!panels(layouts[scope]).includes('editor:' + id)) continue;
+        const next = removePanel(layouts[scope], 'editor:' + id);
+        if (next) layouts[scope] = next;
+        else delete layouts[scope];
+      }
+      return { layouts };
+    });
+    tabs.prune();
+  };
+  const finishCloseEditor = (id: string) => {
+    removeEditorMarker(id);
+    editors.closeGroup(id);
+    setClosingEditor(undefined);
+    const nextScope = useVaultTabs.getState().active;
+    if (!nextScope) setSection('hosts');
+    else {
+      const next = panels(useDockStore.getState().layouts[nextScope])[0];
+      if (next) focus(next.replace(/^terminal:/, ''));
+    }
+  };
+  const requestCloseEditor = (id: string) => {
+    setCloseEditorError('');
+    const group = editors.groups[id];
+    if (
+      group?.files.some((f) => {
+        const d = remoteDocuments.files[documentId(f)];
+        return d?.dirty || d?.status === 'saving';
+      })
+    )
+      setClosingEditor(id);
+    else finishCloseEditor(id);
+  };
+  const openFile = (file: RemoteRef, mode: 'right' | 'tab') => {
+    if (editorId && mode === 'right') {
+      editors.open(editorId, file);
+      return;
+    }
+    let id: string;
+    if (mode === 'right') {
+      id = editors.right[SCOPE] ?? editors.create();
+      editors.attach(id, SCOPE);
+    } else {
+      id = editors.create();
+      tabs.open('editor:' + id);
+      focus('editor:' + id);
+      showWorkspace();
+    }
+    editors.open(id, file);
+  };
+  const moveEditor = (id: string, mode: 'right' | 'tab') => {
+    if (mode === 'right') {
+      editors.detach(id);
+      tabs.open('editor:' + id);
+      focus('editor:' + id);
+      showWorkspace();
+      return;
+    }
+    const scope =
+      lastTerminalScope.current &&
+      panels(dock.layouts[lastTerminalScope.current]).some((p) =>
+        p.startsWith('terminal:'),
+      )
+        ? lastTerminalScope.current
+        : tabs.scopes.find((scope) =>
+            panels(dock.layouts[scope]).some((p) => p.startsWith('terminal:')),
+          );
+    if (!scope) {
+      setEditorError('先打开一个终端标签，再将编辑器移到右侧。');
+      return;
+    }
+    removeEditorMarker(id);
+    editors.attach(id, scope);
+    tabs.activate(scope);
+    focus(
+      panels(dock.layouts[scope])
+        .find((p) => p.startsWith('terminal:'))!
+        .slice(9),
+    );
+    showWorkspace();
+  };
+  const editorPane = (
+    id: string,
+    mode: 'right' | 'tab',
+    isVisible: boolean,
+  ) => (
+    <RemoteEditorBoundary
+      key={id + mode}
+      onClose={() => requestCloseEditor(id)}
+    >
+      <Suspense fallback={<div className="quiet-empty">加载编辑器…</div>}>
+        <RemoteEditorPane
+          groupId={id}
+          mode={mode}
+          visible={isVisible}
+          hosts={inventory?.hosts ?? []}
+          onMove={() => moveEditor(id, mode)}
+          onClose={() => requestCloseEditor(id)}
+          onReveal={(file) => {
+            setSftpHost(file.hostId);
+            setFollow(false);
+            setTools(false);
+            setSftpOpen(true);
+            setSftpReveal({ ...file, revision: Date.now() });
+          }}
+          onTerminal={(file) => {
+            const host = inventory?.hosts.find((h) => h.id === file.hostId);
+            if (host)
+              launch(
+                {
+                  type: 'ssh',
+                  hostId: host.id,
+                  directory: parentPath(file.path),
+                },
+                host.name,
+                host,
+              );
+          }}
+        />
+      </Suspense>
+    </RemoteEditorBoundary>
+  );
   const describe = (panel: string): PanelDescriptor => {
+    if (panel.startsWith('editor:'))
+      return {
+        title: 'Editor',
+        icon: FileCode2,
+        tabless: true,
+        content: (active) =>
+          editorPane(panel.slice(7), 'tab', active && visible && workspace),
+      };
     if (panel.startsWith('picker:'))
       return {
         title: '新建连接',
@@ -465,8 +682,9 @@ export function Vault({
   const activeStatus = active ? statuses[active] : undefined;
   const toolsAvailable =
     !editingHost &&
-    !!activeStatus &&
-    ['connected', 'running'].includes(activeStatus.status);
+    (!!(editorId && sftpOpen) ||
+      (!!activeStatus &&
+        ['connected', 'running'].includes(activeStatus.status)));
   const sftpHosts = (inventory?.hosts ?? []).filter(
     (h) => h.id === sftpHost || all.some(({ tab }) => tab.hostId === h.id),
   );
@@ -570,6 +788,12 @@ export function Vault({
                             .indexOf(scope),
                         )
                       : describe(ps[0] ?? '').title;
+                  const isEditor = ps[0]?.startsWith('editor:');
+                  const editorDirty =
+                    isEditor &&
+                    editors.groups[ps[0].slice(7)]?.files.some(
+                      (f) => remoteDocuments.files[documentId(f)]?.dirty,
+                    );
                   const tabHost = inventory?.hosts.find(
                     (h) =>
                       h.id ===
@@ -607,7 +831,8 @@ export function Vault({
                       onContextMenu={(e) => {
                         e.preventDefault();
                         tabs.activate(scope);
-                        setMenu({ panel: ps[0], x: e.clientX, y: e.clientY });
+                        if (!isEditor)
+                          setMenu({ panel: ps[0], x: e.clientX, y: e.clientY });
                       }}
                       onPointerDown={(e) => {
                         if (
@@ -615,6 +840,12 @@ export function Vault({
                           (e.target as HTMLElement).closest('.global-tab-close')
                         )
                           return;
+                        if (isEditor) {
+                          tabs.activate(scope);
+                          showWorkspace();
+                          focus(ps[0]);
+                          return;
+                        }
                         const x = e.clientX,
                           y = e.clientY;
                         let moved = false;
@@ -711,17 +942,24 @@ export function Vault({
                       }}
                     >
                       <span className="terminal-tab-icon">
-                        <HostIcon
-                          host={tabHost}
-                          local={!tabHost && !ps[0]?.startsWith('picker:')}
-                          size={15}
-                        />
+                        {isEditor ? (
+                          <FileCode2 size={15} />
+                        ) : (
+                          <HostIcon
+                            host={tabHost}
+                            local={!tabHost && !ps[0]?.startsWith('picker:')}
+                            size={15}
+                          />
+                        )}
                         {backgroundActive &&
                           !(workspace && SCOPE === scope) && (
                             <i className="terminal-activity-dot" />
                           )}
                       </span>
-                      <span>{title}</span>
+                      <span>
+                        {title}
+                        {editorDirty ? ' •' : ''}
+                      </span>
                       <button
                         className="global-tab-close"
                         aria-label={`关闭 ${title}`}
@@ -815,6 +1053,25 @@ export function Vault({
                 />
               )}
             </div>
+            {!editorId && rightEditor && (
+              <>
+                <ResizeHandle
+                  value={editors.width}
+                  onChange={editors.setWidth}
+                  min={260}
+                  max={1200}
+                  reverse
+                  measureSibling
+                  label="调整远程编辑器宽度"
+                />
+                <div
+                  className="vault-remote-editor-side"
+                  style={{ width: editors.width }}
+                >
+                  {editorPane(rightEditor, 'right', visible && workspace)}
+                </div>
+              </>
+            )}
             {toolsAvailable && (sftpOpen || tools) && (
               <ResizeHandle
                 measureSibling
@@ -872,6 +1129,13 @@ export function Vault({
               </nav>
               <div className="vault-sidebar-body" hidden={!sftpOpen}>
                 <SftpExplorer
+                  reveal={sftpReveal}
+                  onOpenFile={(file) => openFile(file, file.mode)}
+                  onOpenVSCode={(hostId, path) =>
+                    void backend
+                      .openVSCode(hostId, path)
+                      .catch((e) => setEditorError(String(e)))
+                  }
                   onClose={() => setSftpOpen(false)}
                   hosts={sftpHosts}
                   hostId={sftpHost}
@@ -921,6 +1185,93 @@ export function Vault({
           </div>
         </div>
       </main>
+      <Modal
+        title="编辑器"
+        description=""
+        open={!!editorError}
+        onClose={() => setEditorError('')}
+      >
+        <p>{editorError}</p>
+      </Modal>
+      <Modal
+        title="保存未保存的修改？"
+        description={
+          closingApp ? '退出应用前处理所有修改。' : '关闭编辑器前处理修改。'
+        }
+        open={!!closingEditor || closingApp}
+        onClose={() => {
+          if (!editorBusy) {
+            setClosingEditor(undefined);
+            setClosingApp(false);
+          }
+        }}
+      >
+        <div className="dialog-actions">
+          <Button
+            variant="ghost"
+            disabled={editorBusy}
+            onClick={() => {
+              setClosingEditor(undefined);
+              setClosingApp(false);
+            }}
+          >
+            取消
+          </Button>
+          <Button
+            variant="outline"
+            disabled={
+              editorBusy ||
+              Object.values(remoteDocuments.files).some(
+                (d) => d.status === 'saving',
+              )
+            }
+            onClick={() => {
+              if (closingApp) {
+                void getCurrentWindow().destroy();
+              } else if (closingEditor) finishCloseEditor(closingEditor);
+            }}
+          >
+            放弃
+          </Button>
+          <Button
+            disabled={
+              editorBusy ||
+              Object.values(remoteDocuments.files).some(
+                (d) => d.status === 'saving',
+              )
+            }
+            onClick={async () => {
+              setEditorBusy(true);
+              const refs = closingApp
+                ? Object.values(remoteDocuments.files)
+                    .filter((d) => d.dirty)
+                    .map((d) => d.id)
+                : (editors.groups[closingEditor!]?.files ?? [])
+                    .map(documentId)
+                    .filter((id) => remoteDocuments.files[id]?.dirty);
+              let success = true;
+              for (const id of refs)
+                if (!(await remoteDocuments.save(id))) success = false;
+              setEditorBusy(false);
+              success =
+                success &&
+                refs.every(
+                  (id) => !useRemoteDocuments.getState().files[id]?.dirty,
+                );
+              if (success) {
+                if (closingApp) void getCurrentWindow().destroy();
+                else if (closingEditor) finishCloseEditor(closingEditor);
+              } else
+                setCloseEditorError(
+                  '部分文件保存失败或存在冲突，请取消关闭并在编辑器中处理。',
+                );
+            }}
+          >
+            {editorBusy ? '保存中…' : '保存并关闭'}
+          </Button>
+        </div>
+        {closeEditorError && <p className="inline-error">{closeEditorError}</p>}
+      </Modal>
       {snippetGuard.confirmation}
       {menu && (
         <>

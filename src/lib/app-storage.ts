@@ -7,6 +7,7 @@ const keys = [
   'rovide:vault-tabs',
   'rovide:config',
   'rovide:tools',
+  'rovide:remote-editors',
 ];
 const cache = new Map<string, string>();
 const pending = new Map<string, string | null>();
