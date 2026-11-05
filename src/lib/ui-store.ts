@@ -4,6 +4,21 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { TerminalThemeMode } from './terminal-appearance';
 interface Preferences {
+  durationFormat: 'units' | 'clock';
+  durationSeconds: boolean;
+  statusProject: boolean;
+  statusCwd: boolean;
+  statusMonitor: boolean;
+  statusSessions: boolean;
+  statusDuration: boolean;
+  statusAgent: boolean;
+  statusSftp: boolean;
+  statusTerminalLayout: boolean;
+  statusErrors: boolean;
+  workbenchSidebar: boolean;
+  workbenchRightWidth: number;
+  workbenchTerminalHeight: number;
+  palette: 'default' | 'latte' | 'frappe' | 'macchiato' | 'mocha';
   sidebarWidth: number;
   toolsHeight: number;
   environmentHeight: number;
@@ -27,6 +42,21 @@ interface Preferences {
 export const usePreferences = create<Preferences>()(
   persist(
     (set) => ({
+      durationFormat: 'units',
+      durationSeconds: true,
+      statusProject: true,
+      statusCwd: true,
+      statusMonitor: true,
+      statusSessions: true,
+      statusDuration: true,
+      statusAgent: true,
+      statusSftp: true,
+      statusTerminalLayout: true,
+      statusErrors: true,
+      workbenchSidebar: true,
+      workbenchRightWidth: 360,
+      workbenchTerminalHeight: 260,
+      palette: 'default',
       sidebarWidth: 246,
       toolsHeight: 146,
       environmentHeight: 180,

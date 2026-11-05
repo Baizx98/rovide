@@ -1,3 +1,4 @@
+import { useEnvironmentConnections } from '../lib/environment-connections';
 import { formatElapsed } from '../lib/ui-format';
 import { SettingsPanel } from './SettingsPanel';
 import { terminalIds } from '../lib/terminal-surface';
@@ -270,11 +271,17 @@ export function StatusBar({
     live = Object.values(statuses).filter((s) =>
       ['connected', 'running', 'connecting'].includes(s.status),
     );
-  const connected = new Set(
-    live
-      .filter((s) => s.operation === 'ssh' && s.status === 'connected')
-      .map((s) => s.hostId),
-  ).size;
+  const environmentConnections = useEnvironmentConnections(
+    (s) => s.connections,
+  );
+  const connected =
+    page === 'workbench'
+      ? environmentConnections.filter((c) => c.status === 'connected').length
+      : new Set(
+          live
+            .filter((s) => s.operation === 'ssh' && s.status === 'connected')
+            .map((s) => s.hostId),
+        ).size;
   const host = inventory?.hosts.find(
     (h) =>
       h.id === (page === 'vault' ? operations.vaultHostId : project?.hostId),
@@ -310,9 +317,32 @@ export function StatusBar({
     idle: '未连接',
   };
   return (
-    <footer className="status-bar">
+    <footer
+      className="status-bar"
+      style={
+        Object.fromEntries(
+          [
+            'Project',
+            'Cwd',
+            'Monitor',
+            'Sessions',
+            'Duration',
+            'Agent',
+            'Sftp',
+            'TerminalLayout',
+            'Errors',
+          ].map((key) => [
+            '--status-' + key,
+            prefs[('status' + key) as keyof typeof prefs]
+              ? 'inline-flex'
+              : 'none',
+          ]),
+        ) as React.CSSProperties
+      }
+    >
       <button
         className="status-project"
+        data-status="Project"
         title="查看当前项目或连接详情"
         onClick={() => setPanel('connection')}
       >
@@ -326,6 +356,7 @@ export function StatusBar({
       {page === 'vault' && operations.vaultActive && active?.cwd && (
         <button
           className="status-cwd"
+          data-status="Cwd"
           title={active.cwd}
           onClick={() => setPanel('connection')}
         >
@@ -333,11 +364,19 @@ export function StatusBar({
         </button>
       )}
       <div className="status-spacer" />
-      <button title="查看主机资源监视器" onClick={() => setPanel('monitor')}>
+      <button
+        data-status="Monitor"
+        title="查看主机资源监视器"
+        onClick={() => setPanel('monitor')}
+      >
         <Server size={12} />
         监视器{host ? ' · ' + host.name : ''}
       </button>
-      <button title="查看连接与终端列表" onClick={() => setPanel('sessions')}>
+      <button
+        data-status="Sessions"
+        title="查看连接与终端列表"
+        onClick={() => setPanel('sessions')}
+      >
         <Server size={11} />
         {connected} 台
         <SquareTerminal size={11} />
@@ -345,19 +384,23 @@ export function StatusBar({
       </button>
       {page === 'vault' && elapsed !== undefined && (
         <button
+          data-status="Duration"
           title="当前终端运行时长（含连接等待）；不是 Agent 任务耗时"
           onClick={() => setPanel('connection')}
         >
-          终端 {formatElapsed(elapsed)}
+          终端{' '}
+          {formatElapsed(elapsed, prefs.durationFormat, prefs.durationSeconds)}
         </button>
       )}
       <button
+        data-status="Agent"
         title="查看 Agent 额度与任务状态"
         onClick={() => setPanel('agent')}
       >
         Agent 未连接
       </button>
       <button
+        data-status="Sftp"
         title="查看文件传输状态"
         onClick={() => setPanel('sftp')}
         className={operations.sftpPending ? 'status-busy' : ''}
@@ -367,6 +410,7 @@ export function StatusBar({
       </button>
       {page === 'workbench' && (
         <button
+          data-status="TerminalLayout"
           title="切换工作台终端宽度"
           onClick={() => onTerminalSpan(!prefs.terminalWide)}
         >
@@ -376,6 +420,7 @@ export function StatusBar({
       )}
       {!!errors.length && (
         <button
+          data-status="Errors"
           className="status-error"
           title="查看终端错误"
           onClick={() => setDetails(true)}
@@ -408,6 +453,21 @@ export function StatusBar({
         )}
         {panel === 'sessions' && (
           <div className="status-session-list">
+            {page === 'workbench' &&
+              environmentConnections
+                .filter((c) => ['connecting', 'connected'].includes(c.status))
+                .map((c) => (
+                  <div className="environment-status-row" key={c.id}>
+                    <Server size={14} />
+                    <span>
+                      {inventory?.hosts.find((h) => 'ssh:' + h.id === c.id)
+                        ?.name ?? c.id.replace(/^wsl:/, 'WSL ')}
+                    </span>
+                    <small>
+                      {c.status === 'connected' ? '已连接' : '连接中'}
+                    </small>
+                  </div>
+                ))}
             {terminals.map((t) => (
               <button
                 className={

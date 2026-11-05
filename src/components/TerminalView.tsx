@@ -136,6 +136,19 @@ export function TerminalView(
     setRetried(true);
     connectCore();
   };
+  const previousStatus = useRef(status?.status);
+  useEffect(() => {
+    if (
+      (status?.status === 'closed' || status?.status === 'error') &&
+      ['connected', 'running'].includes(previousStatus.current ?? '')
+    )
+      setRetried(false);
+    previousStatus.current = status?.status;
+    if (retried && ['connected', 'running'].includes(status?.status ?? '')) {
+      const timer = setTimeout(() => setRetried(false), 1800);
+      return () => clearTimeout(timer);
+    }
+  }, [status?.status, retried]);
   const recovery = recoveryNotice(status, retried);
   const [showLogs, setShowLogs] = useState(false);
   useEffect(() => {
@@ -315,12 +328,12 @@ export function TerminalView(
       {!progress && recovery && (
         <div
           className={'terminal-inline-notice ' + recovery.phase}
+          title={recovery.detail}
           role="status"
         >
           <Unplug size={14} />
           <div>
             <strong>{recovery.label}</strong>
-            <small>{recovery.detail}</small>
           </div>
           {ended && (
             <>
@@ -334,7 +347,7 @@ export function TerminalView(
                 disabled={!desktop || !visible}
                 onClick={connect}
               >
-                重新连接
+                重连 · 新 Shell
               </Button>
               <button
                 className="inline-close"

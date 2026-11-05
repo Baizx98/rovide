@@ -205,13 +205,90 @@ export function DockLayout({
       {paneMode && splitPane && (
         <div
           className="vault-pane-heading"
-          draggable
-          onDragStart={(e) => {
-            e.dataTransfer.setData(
-              PANEL_DRAG,
-              JSON.stringify({ scope, panel: tree.active }),
-            );
-            e.dataTransfer.effectAllowed = 'move';
+          onPointerDown={(e) => {
+            if (e.button !== 0 || (e.target as HTMLElement).closest('button'))
+              return;
+            e.preventDefault();
+            e.stopPropagation();
+            onPanelFocus?.(tree.active);
+            const x = e.clientX,
+              y = e.clientY;
+            let moved = false;
+            let target:
+              { scope: string; group: string; edge: Edge } | undefined;
+            let strip = false;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const cleanup = () => {
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up);
+              window.removeEventListener('pointercancel', cancel);
+              window.removeEventListener('blur', cancel);
+              useDockDrag.setState({ drag: undefined });
+              document
+                .querySelector('.vault-global-tabs')
+                ?.classList.remove('pane-return-target');
+            };
+            const move = (ev: PointerEvent) => {
+              if (!moved && Math.hypot(ev.clientX - x, ev.clientY - y) < 6)
+                return;
+              moved = true;
+              const elements = document.elementsFromPoint(
+                ev.clientX,
+                ev.clientY,
+              );
+              strip = elements.some((el) => el.closest('.vault-global-tabs'));
+              document
+                .querySelector('.vault-global-tabs')
+                ?.classList.toggle('pane-return-target', strip);
+              const el = elements
+                .map((el) => el.closest<HTMLElement>('[data-dock-group]'))
+                .find(Boolean);
+              target =
+                !strip && el
+                  ? {
+                      scope: el.dataset.dockScope!,
+                      group: el.dataset.dockGroup!,
+                      edge: dockEdge(
+                        el.getBoundingClientRect(),
+                        ev.clientX,
+                        ev.clientY,
+                      ),
+                    }
+                  : undefined;
+              useDockDrag.setState({
+                drag: target
+                  ? {
+                      scope: target.scope,
+                      panel: tree.active,
+                      target: target.group,
+                      edge: target.edge === 'center' ? 'right' : target.edge,
+                    }
+                  : undefined,
+              });
+            };
+            const up = () => {
+              cleanup();
+              if (!moved) return;
+              if (strip) {
+                useVaultTabs.getState().restore(scope, tree.active);
+                return;
+              }
+              if (target?.scope.startsWith('vault-tab:'))
+                useVaultTabs
+                  .getState()
+                  .merge(
+                    scope,
+                    tree.active,
+                    target.scope,
+                    target.group,
+                    target.edge === 'center' ? 'right' : target.edge,
+                  );
+            };
+            const cancel = () => cleanup();
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up, { once: true });
+            window.addEventListener('pointercancel', cancel, { once: true });
+            window.addEventListener('blur', cancel, { once: true });
           }}
           onContextMenu={(e) => {
             e.preventDefault();

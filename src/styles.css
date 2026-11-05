@@ -6925,3 +6925,397 @@ code {
   margin: 0;
   min-width: 0;
 }
+.status-bar > [data-status='Project'] {
+  display: var(--status-Project);
+}
+.status-bar > [data-status='Cwd'] {
+  display: var(--status-Cwd);
+}
+.status-bar > [data-status='Monitor'] {
+  display: var(--status-Monitor);
+}
+.status-bar > [data-status='Sessions'] {
+  display: var(--status-Sessions);
+}
+.status-bar > [data-status='Duration'] {
+  display: var(--status-Duration);
+}
+.status-bar > [data-status='Agent'] {
+  display: var(--status-Agent);
+}
+.status-bar > [data-status='Sftp'] {
+  display: var(--status-Sftp);
+}
+.status-bar > [data-status='TerminalLayout'] {
+  display: var(--status-TerminalLayout);
+}
+.status-bar > [data-status='Errors'] {
+  display: var(--status-Errors);
+}
+.terminal-inline-notice {
+  min-height: 38px;
+  border-left: 3px solid var(--accent);
+}
+.terminal-inline-notice > div small {
+  display: none;
+}
+.terminal-inline-notice .button {
+  background: var(--accent);
+  color: white;
+  border: 0;
+}
+.pane-return-target {
+  outline: 1px dashed var(--accent);
+  outline-offset: -2px;
+}
+.webdav-settings {
+  width: min(430px, 100%);
+}
+:root[data-terminal-theme] {
+  background: var(--app-bg);
+  color: var(--terminal-fg);
+}
+:root[data-terminal-theme] body,
+:root[data-terminal-theme] .rovide-app,
+:root[data-terminal-theme] .application-bar,
+:root[data-terminal-theme] .status-bar,
+:root[data-terminal-theme] .agent-sidebar,
+:root[data-terminal-theme] .agent-dock-area,
+:root[data-terminal-theme] .agent-chat,
+:root[data-terminal-theme] .chat-transcript,
+:root[data-terminal-theme] .environment-section,
+:root[data-terminal-theme] .sidebar-tools-wrap,
+:root[data-terminal-theme] .project-chat,
+:root[data-terminal-theme] .agent-composer-area,
+:root[data-terminal-theme] .vault-main,
+:root[data-terminal-theme] .vault-page {
+  background: var(--app-bg) !important;
+  color: var(--terminal-fg);
+  border-color: var(--line);
+}
+:root[data-terminal-theme] .agent-composer,
+:root[data-terminal-theme] .settings-panel-dialog,
+:root[data-terminal-theme] .settings-panel-layout main,
+:root[data-terminal-theme] .settings-panel-layout nav,
+:root[data-terminal-theme] .sftp-explorer,
+:root[data-terminal-theme] .vault-card,
+:root[data-terminal-theme] .select-options,
+:root[data-terminal-theme] .vault-card-menu,
+:root[data-terminal-theme] .dialog {
+  background: var(--app-bg) !important;
+  color: var(--terminal-fg);
+  border-color: var(--line);
+}
+:root[data-terminal-theme] input,
+:root[data-terminal-theme] textarea,
+:root[data-terminal-theme] .styled-select > button,
+:root[data-terminal-theme] .icon-field {
+  background: color-mix(in srgb, var(--terminal-fg) 2%, var(--app-bg));
+  color: var(--terminal-fg);
+  border-color: var(--line);
+}
+:root[data-terminal-theme] .page-switcher,
+:root[data-terminal-theme] .settings-row,
+:root[data-terminal-theme] .environment-host-row,
+:root[data-terminal-theme] .project-tree-row {
+  color: var(--terminal-fg);
+  border-color: var(--line);
+}
+:root[data-terminal-theme] .page-switcher {
+  background: color-mix(in srgb, var(--terminal-fg) 6%, var(--app-bg));
+}
+:root[data-terminal-theme] .page-switcher > button[aria-selected='true'],
+:root[data-terminal-theme] .settings-panel-layout nav button.selected,
+:root[data-terminal-theme] .project-tree-row.selected {
+  background: color-mix(in srgb, var(--terminal-fg) 8%, var(--app-bg));
+  color: var(--terminal-fg);
+}
+:root[data-terminal-theme='dark'] .rovide-app button,
+:root[data-terminal-theme='dark'] .rovide-app h1,
+:root[data-terminal-theme='dark'] .rovide-app h2,
+:root[data-terminal-theme='dark'] .rovide-app h3,
+:root[data-terminal-theme='dark'] .rovide-app strong {
+  color: var(--terminal-fg);
+}
+:root[data-terminal-theme] .button-primary {
+  background: var(--accent);
+  color: var(--app-bg);
+}
+/* Workspace: one conversation, optional auxiliary surface, independent terminals. */
+.workspace-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--app-bg);
+}
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+.workspace-actions > span {
+  flex: 1;
+}
+.workspace-content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace-chat-column {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+}
+.workspace-chat-column > .agent-chat {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.workspace-auxiliary {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  max-width: 48%;
+  min-width: 0;
+  overflow: hidden;
+}
+.workspace-auxiliary > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace-auxiliary > header > span {
+  flex: 1;
+}
+.workspace-file-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px 8px;
+  overflow: auto;
+}
+.workspace-file-tabs > button {
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.workspace-file-tabs > .active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--terminal-fg);
+}
+.workspace-file-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.workspace-terminal-panel {
+  display: flex;
+  flex-shrink: 0;
+  max-height: 65%;
+  min-height: 140px;
+  min-width: 0;
+  overflow: hidden;
+}
+.workspace-terminal-panel[hidden] {
+  display: none;
+}
+.workspace-terminal-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.workspace-terminal-instance {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace-terminal-instance[hidden] {
+  display: none;
+}
+.workspace-terminal-tabs {
+  width: 152px;
+  max-width: 25%;
+  padding: 4px 6px;
+  overflow: auto;
+  flex-shrink: 0;
+  border-left: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+}
+.workspace-terminal-tabs > header {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding-bottom: 6px;
+}
+.workspace-terminal-tabs .styled-select {
+  width: 30px;
+}
+.workspace-terminal-tabs .select-options {
+  position: fixed;
+  bottom: 40px;
+  right: 16px;
+  top: auto;
+  width: 220px;
+  max-height: 240px;
+}
+.workspace-terminal-tab {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  margin: 2px 0;
+  color: var(--muted);
+}
+.workspace-terminal-tab.active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--terminal-fg);
+}
+.workspace-terminal-tab > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 5px;
+  font-size: 11px;
+}
+.workspace-terminal-tab > button:first-child > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-terminal-tab:not(:hover) > .icon-button {
+  opacity: 0;
+}
+.workbench-page .agent-sidebar {
+  max-width: min(300px, 40vw);
+  min-width: 0;
+}
+.environment-error {
+  font-size: 10px;
+  padding: 8px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.environment-host-row > .host-system-icon {
+  flex-shrink: 0;
+}
+.workbench-page .resize-handle {
+  background: transparent;
+}
+.workbench-page .resize-handle:before {
+  opacity: 0;
+}
+.workbench-page .resize-handle[data-resizing='true']:before {
+  opacity: 1;
+}
+.webdav-settings {
+  max-width: 430px;
+  margin-inline: auto;
+}
+.workspace-chat-column {
+  flex-direction: column;
+}
+.workspace-chat-column > .agent-chat {
+  overflow: hidden;
+}
+:root[data-terminal-theme] {
+  --terminal-header: var(--app-bg);
+  --terminal-hover: color-mix(in srgb, var(--terminal-fg) 7%, var(--app-bg));
+  --icon-blue: var(--accent);
+}
+:root[data-terminal-theme] .page-switch-indicator,
+:root[data-terminal-theme]
+  .rovide-app.vault
+  .page-switcher
+  > button[aria-selected='true'] {
+  background: color-mix(in srgb, var(--terminal-fg) 8%, var(--app-bg));
+  box-shadow: none;
+}
+:root[data-terminal-theme] .button-outline,
+:root[data-terminal-theme] .button-ghost {
+  background: color-mix(in srgb, var(--terminal-fg) 4%, var(--app-bg));
+  color: var(--terminal-fg);
+  border-color: var(--line);
+}
+:root[data-terminal-theme] .button-outline:hover,
+:root[data-terminal-theme] .button-ghost:hover,
+:root[data-terminal-theme] .select-options button:hover,
+:root[data-terminal-theme] .select-options button.highlighted {
+  background: var(--terminal-hover);
+}
+:root[data-terminal-theme] .settings-panel-layout main > header h2,
+:root[data-terminal-theme] .settings-row strong,
+:root[data-terminal-theme] .settings-brand {
+  color: var(--terminal-fg);
+}
+:root[data-terminal-theme] .settings-panel-layout main > footer,
+:root[data-terminal-theme] .settings-panel-layout > nav,
+:root[data-terminal-theme] .theme-preview,
+:root[data-terminal-theme] .webdav-settings,
+:root[data-terminal-theme] .settings-example,
+:root[data-terminal-theme] .project-explorer,
+:root[data-terminal-theme] .code-preview {
+  border-color: var(--line);
+}
+:root[data-terminal-theme] .theme-preview strong {
+  color: inherit;
+}
+:root[data-terminal-theme] .settings-example {
+  background: var(--terminal-hover);
+}
+:root[data-terminal-theme] .webdav-settings {
+  border-top: 0;
+}
+:root[data-terminal-theme] .workspace-terminal-tabs .styled-select > button {
+  padding: 5px;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+}
+.workspace-terminal-tabs .styled-select > button > span {
+  display: none;
+}
+:root[data-terminal-theme] .workbench-page .agent-sidebar {
+  border-right: 0;
+}
+:root[data-terminal-theme] .project-explorer,
+:root[data-terminal-theme] .code-preview,
+:root[data-terminal-theme] .code-scroll,
+:root[data-terminal-theme] .code-path,
+:root[data-terminal-theme] .explorer-project,
+:root[data-terminal-theme] .line-numbers {
+  background: var(--app-bg);
+  color: var(--terminal-fg);
+}
+:root[data-terminal-theme] .line-numbers {
+  color: var(--muted);
+}
+.environment-status-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  color: var(--terminal-fg);
+}
+.environment-status-row > span {
+  flex: 1;
+}
+.environment-status-row small {
+  color: var(--muted);
+}

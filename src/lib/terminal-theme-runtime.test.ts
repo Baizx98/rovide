@@ -79,6 +79,7 @@ import {
   pasteSnippet,
   runSnippet,
 } from './terminal-runtime';
+import { bundledThemes } from './bundled-themes';
 import { usePreferences, useVaultData } from './ui-store';
 describe('live terminal theme switching', () => {
   it('recolors an existing xterm without resetting its buffer or reopening its PTY', async () => {
@@ -105,6 +106,23 @@ describe('live terminal theme switching', () => {
       expect(terminal.options.theme.background).toBe('#17191C');
       usePreferences.getState().set({ terminalTheme: 'light' });
       expect(terminal.options.theme.foreground).toBe('#596579');
+      expect(terminal.options.cursorInactiveStyle).toBe('none');
+      expect(terminal.options.cursorBlink).toBe(true);
+      for (const palette of [
+        'latte',
+        'frappe',
+        'macchiato',
+        'mocha',
+      ] as const) {
+        usePreferences.getState().set({ palette });
+        expect(terminal.options.theme.background).toBe(
+          bundledThemes[palette].background,
+        );
+        expect(terminal.options.theme.foreground).toBe(
+          bundledThemes[palette].foreground,
+        );
+      }
+      usePreferences.getState().set({ palette: 'default' });
       const osHandler = terminal.parser.registerOscHandler.mock.calls.find(
         (call: any[]) => call[0] === 778,
       )?.[1];

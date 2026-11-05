@@ -49,7 +49,7 @@ export default function App() {
   const project = store.workspaces.find((p) => p.id === scope);
   const tree = dock.layouts[scope];
   const [page, setPage] = useState<RootPage>(currentPage);
-  const sidebar = true;
+  const sidebar = preferences.workbenchSidebar;
   const [inventory, setInventory] = useState<HostInventory>();
   const [environments, setEnvironments] = useState<EnvironmentInventory>();
   const [hostError, setHostError] = useState('');
@@ -167,6 +167,7 @@ export default function App() {
       if (!found) return;
       const owner = found[0];
       if (owner !== GLOBAL) selectProject(owner);
+      store.activateTab(owner, id);
       dock.open(owner, 'terminal:' + id, 'bottom');
       navigate('workbench');
     };
@@ -233,18 +234,6 @@ export default function App() {
     queueTerminal(id, request);
     if (target) selectProject(target.id);
     dock.open(owner, `terminal:${id}`, 'bottom');
-  };
-  const connectHost = (host: Host) => {
-    const directory =
-      project?.hostId === host.id ? project.directory : undefined;
-    const id = store.openTab(scope, 'terminal', {
-      title: host.name,
-      hostId: host.id,
-      environmentKind: 'ssh',
-      directory,
-    });
-    queueTerminal(id, { type: 'ssh', hostId: host.id, directory });
-    dock.open(scope, `terminal:${id}`, 'bottom');
   };
   const hasTerminal =
     tree &&
@@ -364,8 +353,24 @@ export default function App() {
           onSelectProject={selectProject}
           onAddProject={addProject}
           onEditProject={(project) => setProjectDialog({ project })}
-          onConnect={connectHost}
           onTerminal={openTerminal}
+          onLaunchTerminal={(request, title) => {
+            const id = store.openTab(scope, 'terminal', {
+              title,
+              surface: 'workbench',
+              environmentKind:
+                request.type === 'ssh'
+                  ? 'ssh'
+                  : request.type === 'wsl'
+                    ? 'wsl'
+                    : 'local',
+              hostId: request.type === 'ssh' ? request.hostId : undefined,
+              distribution:
+                request.type === 'wsl' ? request.distribution : undefined,
+            });
+            queueTerminal(id, request);
+            dock.open(scope, 'terminal:' + id, 'bottom');
+          }}
         />
         <Vault
           onReveal={() => navigate('vault')}

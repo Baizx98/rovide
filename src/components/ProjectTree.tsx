@@ -45,8 +45,8 @@ export function ProjectTree({
       </div>
       <div className="project-tree" role="tree" aria-label="项目与会话">
         {store.workspaces.map((project) => {
-          const expanded = !store.collapsedProjects[project.id],
-            active = store.activeId === project.id;
+          const active = store.activeId === project.id,
+            expanded = active && !store.collapsedProjects[project.id];
           const chats = store.conversations[project.id] ?? [];
           return (
             <div
@@ -60,7 +60,11 @@ export function ProjectTree({
                 <button
                   className="project-expand"
                   aria-label={`${expanded ? '折叠' : '展开'} ${project.name}`}
-                  onClick={() => store.toggleProject(project.id)}
+                  onClick={() =>
+                    active
+                      ? store.toggleProject(project.id)
+                      : onSelect(project.id)
+                  }
                 >
                   {expanded ? (
                     <ChevronDown size={12} />

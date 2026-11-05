@@ -740,7 +740,7 @@ export function Vault({
               >
                 <Plus size={16} />
               </button>
-              {workspace && toolsAvailable && (
+              {visible && workspace && toolsAvailable && (
                 <button
                   className="vault-sidebar-toggle"
                   aria-label="切换侧边栏"

@@ -8,10 +8,18 @@ import {
   Folder,
   MessageSquare,
   SquareTerminal,
+  PanelLeft,
+  FolderOpen,
+  PanelBottom,
+  X,
+  Plus,
+  ArrowLeft,
 } from 'lucide-react';
 import { useAppStore, GLOBAL, type WorkTab } from '../lib/store';
 import { useDockStore } from '../lib/dock-store';
-import { DockLayout, type PanelDescriptor } from './DockLayout';
+import { type PanelDescriptor } from './DockLayout';
+import { groups } from '../lib/dock';
+import { Select } from './ui/Select';
 import {
   EnvironmentPanel,
   type EnvironmentInventory,
@@ -24,7 +32,11 @@ import {
   type PreviewDocument,
 } from './ProjectExplorer';
 import { TerminalView } from './TerminalView';
-import { desktop, type Host, type HostInventory } from '../lib/backend';
+import {
+  desktop,
+  type HostInventory,
+  type TerminalRequest,
+} from '../lib/backend';
 import type { Project } from '../lib/workspace';
 
 export interface WorkbenchProps {
@@ -35,8 +47,8 @@ export interface WorkbenchProps {
   onSelectProject: (id: string) => void;
   onAddProject: (kind: 'ssh' | 'local' | 'wsl', distribution?: string) => void;
   onEditProject: (project: Project) => void;
-  onConnect: (host: Host) => void;
   onTerminal: (project?: Project) => void;
+  onLaunchTerminal: (request: TerminalRequest, title: string) => void;
 }
 export function Workbench({
   visible,
@@ -46,8 +58,8 @@ export function Workbench({
   onSelectProject,
   onAddProject,
   onEditProject,
-  onConnect,
   onTerminal,
+  onLaunchTerminal,
 }: WorkbenchProps) {
   const preferences = usePreferences();
   const store = useAppStore(),
@@ -58,6 +70,49 @@ export function Workbench({
   const [documents, setDocuments] = useState<Record<string, PreviewDocument>>(
     {},
   );
+  const [rightOpen, setRightOpen] = useState<Record<string, boolean>>({});
+  const [activeFile, setActiveFile] = useState<Record<string, string>>({});
+
+  const tabs = (store.layouts[scope]?.tabs ?? []).filter(
+    (t) => t.kind === 'terminal' && t.surface !== 'vault',
+  );
+  const terminalOpen =
+    !!tree &&
+    groups(tree).some((g) =>
+      g.tabs.some((t) => t === 'terminal' || t.startsWith('terminal:')),
+    );
+  const focused = tree
+    ? groups(tree)
+        .map((g) => g.active)
+        .find((t) => t.startsWith('terminal:'))
+        ?.slice(9)
+    : undefined;
+  const activeTerminal =
+    tabs.find(
+      (t) =>
+        t.id ===
+        store.layouts[scope]?.panes.find(
+          (p) => p.id === store.layouts[scope]?.focusedPane,
+        )?.activeId,
+    )?.id ??
+    tabs.find((t) => t.id === focused)?.id ??
+    tabs.at(-1)?.id;
+  const fileKeys = Object.keys(documents)
+    .filter((k) => k.startsWith(scope + ':'))
+    .map((k) => k.slice(scope.length + 1));
+  const hideTerminals = () => {
+    if (tree)
+      for (const g of groups(tree))
+        for (const p of g.tabs)
+          if (p === 'terminal' || p.startsWith('terminal:'))
+            dock.close(scope, p);
+  };
+  const toggleTerminals = () => {
+    if (terminalOpen) hideTerminals();
+    else if (tabs.length)
+      for (const t of tabs) dock.open(scope, 'terminal:' + t.id, 'bottom');
+    else onTerminal(project);
+  };
   useEffect(() => {
     dock.workspaceChat(scope);
   }, [scope, dock.workspaceChat]);
@@ -103,7 +158,8 @@ export function Workbench({
             onPreview={(file) => {
               const key = `file:${encodeURIComponent(file.path)}`;
               setDocuments((s) => ({ ...s, [`${scope}:${key}`]: file }));
-              dock.open(scope, key, 'main');
+              setActiveFile((s) => ({ ...s, [scope]: key }));
+              setRightOpen((s) => ({ ...s, [scope]: true }));
             }}
           />
         ),
@@ -172,6 +228,131 @@ export function Workbench({
       ),
     };
   };
+  const terminalPanel = (
+    <>
+      {terminalOpen && (
+        <ResizeHandle
+          axis="horizontal"
+          value={preferences.workbenchTerminalHeight}
+          reverse
+          min={140}
+          max={600}
+          onChange={(workbenchTerminalHeight) =>
+            preferences.set({ workbenchTerminalHeight })
+          }
+          measureSibling
+          label="调整终端高度"
+        />
+      )}
+      <section
+        className="workspace-terminal-panel"
+        hidden={!terminalOpen}
+        style={{ height: preferences.workbenchTerminalHeight }}
+        aria-label="Workspace 终端"
+      >
+        <div className="workspace-terminal-content">
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              className="workspace-terminal-instance"
+              hidden={tab.id !== activeTerminal}
+            >
+              {describe('terminal:' + tab.id).content(
+                visible && terminalOpen && tab.id === activeTerminal,
+              )}
+            </div>
+          ))}
+          {!tabs.length && <div className="quiet-empty">终端需要桌面应用</div>}
+        </div>
+        <aside className="workspace-terminal-tabs">
+          <header>
+            <button
+              className="icon-button"
+              title="新建项目终端"
+              aria-label="新建项目终端"
+              disabled={!desktop}
+              onClick={() => onTerminal(project)}
+            >
+              <Plus size={15} />
+            </button>
+            <Select
+              label="选择终端类型"
+              value=""
+              onChange={(value) => {
+                if (value === 'local')
+                  onLaunchTerminal({ type: 'local' }, 'Local');
+                else if (value.startsWith('ssh:')) {
+                  const h = inventory?.hosts.find(
+                    (h) => h.id === value.slice(4),
+                  );
+                  if (h)
+                    onLaunchTerminal({ type: 'ssh', hostId: h.id }, h.name);
+                } else if (value.startsWith('wsl:'))
+                  onLaunchTerminal(
+                    { type: 'wsl', distribution: value.slice(4) },
+                    value.slice(4),
+                  );
+              }}
+              options={[
+                { value: '', label: '⌄' },
+                { value: 'local', label: 'Local' },
+                ...(inventory?.hosts ?? []).map((h) => ({
+                  value: 'ssh:' + h.id,
+                  label: h.name,
+                })),
+                ...(environments?.wslDistributions ?? []).map((name) => ({
+                  value: 'wsl:' + name,
+                  label: 'WSL ' + name,
+                })),
+              ]}
+            />
+            <button
+              className="icon-button"
+              title="收起终端"
+              aria-label="收起终端"
+              onClick={hideTerminals}
+            >
+              <X size={13} />
+            </button>
+          </header>
+          <div role="tablist" aria-orientation="vertical">
+            {tabs.map((tab) => (
+              <div
+                className={
+                  'workspace-terminal-tab ' +
+                  (tab.id === activeTerminal ? 'active' : '')
+                }
+                key={tab.id}
+              >
+                <button
+                  role="tab"
+                  aria-selected={tab.id === activeTerminal}
+                  onClick={() => {
+                    store.activateTab(scope, tab.id);
+                    dock.open(scope, 'terminal:' + tab.id, 'bottom');
+                  }}
+                >
+                  <SquareTerminal size={13} />
+                  <span>{tab.title}</span>
+                </button>
+                <button
+                  className="icon-button"
+                  aria-label={'关闭 ' + tab.title}
+                  onClick={() => {
+                    disposeTerminal(tab.id);
+                    store.closeTab(scope, tab.id);
+                    dock.close(scope, 'terminal:' + tab.id);
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </aside>
+      </section>
+    </>
+  );
   return (
     <div
       className="workbench-page"
@@ -180,7 +361,7 @@ export function Workbench({
       <aside
         className="agent-sidebar"
         hidden={!sidebarVisible}
-        style={{ width: preferences.sidebarWidth }}
+        style={{ width: Math.min(300, preferences.sidebarWidth) }}
       >
         <ProjectTree
           onSelect={onSelectProject}
@@ -218,31 +399,121 @@ export function Workbench({
         <EnvironmentPanel
           inventory={inventory}
           environments={environments}
-          selected={scope}
-          onSelect={onSelectProject}
-          onAdd={onAddProject}
-          onOpenProject={onTerminal}
-          onConnect={onConnect}
           visible={visible}
-          projectNavigation={false}
         />
       </aside>
       {sidebarVisible && (
         <ResizeHandle
-          value={preferences.sidebarWidth}
+          value={Math.min(300, preferences.sidebarWidth)}
+          max={300}
           onChange={(sidebarWidth) => preferences.set({ sidebarWidth })}
+          measureSibling
           label="调整项目侧栏宽度"
         />
       )}
-      <main className="agent-dock-area">
-        {tree && (
-          <DockLayout
-            scope={scope}
-            tree={tree}
-            describe={describe}
-            visible={visible}
-          />
-        )}
+      <main className="workspace-main">
+        <div className="workspace-actions">
+          <button
+            className="icon-button"
+            title={sidebarVisible ? '收起项目' : '展开项目'}
+            aria-label="切换项目侧栏"
+            onClick={() =>
+              preferences.set({ workbenchSidebar: !sidebarVisible })
+            }
+          >
+            <PanelLeft size={16} />
+          </button>
+          <span />
+          <button
+            className="icon-button"
+            title="文件"
+            aria-label="切换文件面板"
+            aria-pressed={!!rightOpen[scope]}
+            onClick={() => setRightOpen((s) => ({ ...s, [scope]: !s[scope] }))}
+          >
+            <FolderOpen size={16} />
+          </button>
+          <button
+            className="icon-button"
+            title="终端"
+            aria-label="切换终端面板"
+            aria-pressed={terminalOpen}
+            onClick={toggleTerminals}
+          >
+            <PanelBottom size={16} />
+          </button>
+        </div>
+        <div className="workspace-content">
+          <section className="workspace-chat-column">
+            <ChatPanel
+              scope={scope}
+              project={project}
+              onSelect={onSelectProject}
+            />
+            {!preferences.terminalWide && terminalPanel}
+          </section>
+          {rightOpen[scope] && (
+            <>
+              <ResizeHandle
+                value={preferences.workbenchRightWidth}
+                onChange={(workbenchRightWidth) =>
+                  preferences.set({ workbenchRightWidth })
+                }
+                min={240}
+                max={600}
+                reverse
+                measureSibling
+                label="调整文件面板宽度"
+              />
+              <aside
+                className="workspace-auxiliary"
+                style={{ width: preferences.workbenchRightWidth }}
+                aria-label="项目文件面板"
+              >
+                <header>
+                  <button
+                    className="icon-button"
+                    title="资源管理器"
+                    onClick={() =>
+                      setActiveFile((s) => ({ ...s, [scope]: '' }))
+                    }
+                  >
+                    <ArrowLeft size={14} />
+                  </button>
+                  <span>{activeFile[scope] ? '文件预览' : '资源管理器'}</span>
+                  <button
+                    className="icon-button"
+                    aria-label="收起文件面板"
+                    onClick={() =>
+                      setRightOpen((s) => ({ ...s, [scope]: false }))
+                    }
+                  >
+                    <X size={14} />
+                  </button>
+                </header>
+                {fileKeys.length > 0 && (
+                  <div className="workspace-file-tabs">
+                    {fileKeys.map((key) => (
+                      <button
+                        key={key}
+                        className={activeFile[scope] === key ? 'active' : ''}
+                        onClick={() =>
+                          setActiveFile((s) => ({ ...s, [scope]: key }))
+                        }
+                      >
+                        {describe(key).title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="workspace-file-content">
+                  {describe(activeFile[scope] || 'files').content(true)}
+                </div>
+              </aside>
+            </>
+          )}
+        </div>
+        {preferences.terminalWide && terminalPanel}
       </main>
     </div>
   );

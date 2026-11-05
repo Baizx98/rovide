@@ -124,3 +124,31 @@ describe('Board names', () => {
     ]);
   });
 });
+
+it('rearranges an existing split and returns a pane to its own tab without changing terminal IDs', () => {
+  const tabs = useVaultTabs.getState(),
+    a = tabs.open('terminal:a'),
+    b = tabs.open('terminal:b');
+  tabs.merge(
+    b,
+    'terminal:b',
+    a,
+    groups(useDockStore.getState().layouts[a])[0].id,
+    'right',
+  );
+  let tree = useDockStore.getState().layouts[a];
+  tabs.merge(
+    a,
+    'terminal:b',
+    a,
+    groups(tree).find((g) => g.active === 'terminal:a')!.id,
+    'top',
+  );
+  tree = useDockStore.getState().layouts[a];
+  expect(validDock(tree)).toBe(true);
+  expect(tree.type === 'split' && tree.axis).toBe('vertical');
+  expect(panels(tree).sort()).toEqual(['terminal:a', 'terminal:b']);
+  tabs.restore(a, 'terminal:b');
+  expect(useVaultTabs.getState().scopes).toHaveLength(2);
+  expect(panels(useDockStore.getState().layouts[a])).toEqual(['terminal:a']);
+});

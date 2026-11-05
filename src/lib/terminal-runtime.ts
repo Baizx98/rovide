@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { bundledThemes } from './bundled-themes';
 import { latestResize } from './terminal-resize';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -79,6 +80,12 @@ const queued = new Map<string, TerminalRequest>();
 function entryFor(id: string): Entry {
   let entry = entries.get(id);
   if (entry) return entry;
+  const customTheme =
+    usePreferences.getState().palette !== 'default'
+      ? bundledThemes[
+          usePreferences.getState().palette as keyof typeof bundledThemes
+        ]
+      : undefined;
   const terminal = new Terminal({
     fontFamily: usePreferences.getState().fontFamily,
     fontSize: usePreferences.getState().fontSize,
@@ -86,15 +93,17 @@ function entryFor(id: string): Entry {
     fontWeight: 400,
     fontWeightBold: 600,
     cursorBlink: usePreferences.getState().cursorBlink,
+    cursorInactiveStyle: 'none',
     scrollback: usePreferences.getState().scrollback,
     allowProposedApi: false,
     theme: {
-      ...terminalPalettes[
-        resolveTerminalAppearance(
-          usePreferences.getState().terminalTheme,
-          currentAppAppearance(),
-        )
-      ],
+      ...(customTheme ??
+        terminalPalettes[
+          resolveTerminalAppearance(
+            usePreferences.getState().terminalTheme,
+            currentAppAppearance(),
+          )
+        ]),
     },
   });
   const fit = new FitAddon();
@@ -412,7 +421,11 @@ export async function runSnippet(id: string, text: string) {
   entry.terminal.focus();
 }
 usePreferences.subscribe((value, previous) => {
-  if (value.terminalTheme !== previous.terminalTheme) syncTerminalAppearance();
+  if (
+    value.terminalTheme !== previous.terminalTheme ||
+    value.palette !== previous.palette
+  )
+    syncTerminalAppearance();
   if (
     ['fontSize', 'fontFamily', 'lineHeight', 'scrollback', 'cursorBlink'].some(
       (k) =>
@@ -433,14 +446,38 @@ usePreferences.subscribe((value, previous) => {
     }
 });
 function syncTerminalAppearance() {
-  const appearance = resolveTerminalAppearance(
-    usePreferences.getState().terminalTheme,
-    currentAppAppearance(),
-  );
-  if (typeof document !== 'undefined')
-    document.documentElement.dataset.terminalTheme = appearance;
+  const prefs = usePreferences.getState();
+  const custom =
+    prefs.palette !== 'default' ? bundledThemes[prefs.palette] : undefined;
+  const appearance = custom
+    ? custom.dark
+      ? 'dark'
+      : 'light'
+    : resolveTerminalAppearance(prefs.terminalTheme, currentAppAppearance());
+  const theme = custom ?? terminalPalettes[appearance];
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.dataset.terminalTheme = appearance;
+    root.dataset.palette = prefs.palette;
+    const colors = {
+      '--app-bg': theme.background,
+      '--terminal-bg': theme.background,
+      '--terminal-fg': theme.foreground,
+      '--terminal-muted':
+        custom?.muted ?? (appearance === 'dark' ? '#9aa5b1' : '#8490a1'),
+      '--terminal-border':
+        custom?.border ?? (appearance === 'dark' ? '#353b43' : '#D8DCDF'),
+      '--accent': custom?.accent ?? '#5485ca',
+      '--line':
+        custom?.border ?? (appearance === 'dark' ? '#353b43' : '#D8DCDF'),
+      '--muted': custom?.muted ?? '#8490a1',
+    };
+    for (const [key, value] of Object.entries(colors))
+      root.style.setProperty(key, value!);
+    root.style.colorScheme = appearance;
+  }
   for (const entry of entries.values())
-    entry.terminal.options.theme = { ...terminalPalettes[appearance] };
+    entry.terminal.options.theme = { ...theme };
 }
 if (typeof document !== 'undefined') {
   syncTerminalAppearance();

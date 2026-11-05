@@ -1,3 +1,4 @@
+import { bundledThemes } from '../lib/bundled-themes';
 import { useState, type ReactNode } from 'react';
 import {
   Settings2,
@@ -44,6 +45,12 @@ const groups = [
     label: '账户与同步',
     icon: Cloud,
     description: 'WebDAV 服务与安全存储',
+  },
+  {
+    id: 'status',
+    label: '状态栏',
+    icon: Settings2,
+    description: '选择状态栏组件与时长显示',
   },
   { id: 'about', label: '关于', icon: Info, description: 'Rovide 与本机配置' },
 ];
@@ -177,6 +184,57 @@ export function SettingsPanel({
                     aria-label="启动检查更新（示例）"
                   />
                 </div>
+              </>
+            )}
+            {section === 'status' && (
+              <>
+                <Row title="时长格式">
+                  <Select
+                    label="时长格式"
+                    value={prefs.durationFormat}
+                    onChange={(v) =>
+                      prefs.set({ durationFormat: v as 'units' | 'clock' })
+                    }
+                    options={[
+                      { value: 'units', label: '1h 24min · s/min/h/d/m/y' },
+                      { value: 'clock', label: '12:24:02' },
+                    ]}
+                  />
+                </Row>
+                <Row title="显示秒数">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="显示秒数"
+                    checked={prefs.durationSeconds}
+                    onChange={(e) =>
+                      prefs.set({ durationSeconds: e.target.checked })
+                    }
+                  />
+                </Row>
+                {(
+                  [
+                    ['statusProject', '项目与连接'],
+                    ['statusCwd', '当前目录'],
+                    ['statusMonitor', '监视器'],
+                    ['statusSessions', '连接与终端数量'],
+                    ['statusDuration', '终端时长'],
+                    ['statusAgent', 'Agent 状态'],
+                    ['statusSftp', 'SFTP 状态'],
+                    ['statusTerminalLayout', '终端布局'],
+                    ['statusErrors', '错误提示'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Row key={key} title={label}>
+                    <input
+                      aria-label={label}
+                      type="checkbox"
+                      role="switch"
+                      checked={prefs[key]}
+                      onChange={(e) => prefs.set({ [key]: e.target.checked })}
+                    />
+                  </Row>
+                ))}
               </>
             )}
             {section === 'terminal' && (
@@ -316,6 +374,7 @@ export function SettingsPanel({
                     onChange={(v) =>
                       prefs.set({
                         terminalTheme: v as 'auto' | 'light' | 'dark',
+                        palette: 'default',
                       })
                     }
                     options={[
@@ -330,7 +389,9 @@ export function SettingsPanel({
                     <button
                       className={'theme-preview ' + theme}
                       key={theme}
-                      onClick={() => prefs.set({ terminalTheme: theme })}
+                      onClick={() =>
+                        prefs.set({ terminalTheme: theme, palette: 'default' })
+                      }
                     >
                       <code>
                         rovide ~ ❯<br />
@@ -343,10 +404,39 @@ export function SettingsPanel({
                     </button>
                   ))}
                 </div>
-                <div className="settings-example">
-                  <span>规划示例</span>
-                  <strong>应用主题与强调色</strong>
-                  <p>应用主界面目前为浅色；自定义主题与强调色尚未开放。</p>
+                <Row title="内置主题" description="终端和应用共享背景">
+                  <Select
+                    label="内置主题"
+                    value={prefs.palette}
+                    onChange={(v) =>
+                      prefs.set({ palette: v as typeof prefs.palette })
+                    }
+                    options={[
+                      { value: 'default', label: 'Rovide' },
+                      ...Object.entries(bundledThemes).map(([id, t]) => ({
+                        value: id,
+                        label: t.label,
+                      })),
+                    ]}
+                  />
+                </Row>
+                <div className="theme-preview-grid">
+                  {Object.entries(bundledThemes).map(([id, t]) => (
+                    <button
+                      key={id}
+                      className="theme-preview"
+                      style={{ background: t.background, color: t.foreground }}
+                      onClick={() =>
+                        prefs.set({ palette: id as typeof prefs.palette })
+                      }
+                    >
+                      <code style={{ color: t.foreground }}>
+                        rovide ~ ❯<br />
+                        <span style={{ color: t.green }}>Connected</span>
+                      </code>
+                      <strong>{t.label}</strong>
+                    </button>
+                  ))}
                 </div>
               </>
             )}
