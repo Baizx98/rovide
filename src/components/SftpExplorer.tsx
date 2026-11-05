@@ -1,20 +1,56 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   ArrowUp,
   Download,
   File,
+  FilePlus2,
   Folder,
   FolderPlus,
   Link2,
   RefreshCw,
   Upload,
+  List,
+  Rows3,
+  Eye,
+  ArrowDownUp,
+  MoreHorizontal,
 } from 'lucide-react';
-import { backend, desktop, type Host, type SftpResult } from '../lib/backend';
-import { useVaultData, usePreferences } from '../lib/ui-store';
+import {
+  backend,
+  desktop,
+  type Host,
+  type SftpResult,
+  type SftpEntry,
+} from '../lib/backend';
+import { usePreferences, useVaultData } from '../lib/ui-store';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
 import { Select } from './ui/Select';
+import {
+  permissions,
+  fileSize,
+  sortedEntries,
+  parentPath,
+  remoteJoin,
+  directoryCache,
+  cacheDirectory,
+  invalidateDirectoryHost,
+  type SftpSort,
+} from '../lib/sftp-files';
+export interface RemoteFileSelection {
+  hostId: string;
+  path: string;
+  mode: 'right' | 'tab';
+}
+const columns: { key: SftpSort; label: string; width: number }[] = [
+  { key: 'name', label: '名称', width: 220 },
+  { key: 'size', label: '大小', width: 90 },
+  { key: 'permissions', label: '权限', width: 104 },
+  { key: 'owner', label: '所有者', width: 90 },
+  { key: 'group', label: '所属组', width: 90 },
+  { key: 'modified', label: '修改时间', width: 160 },
+];
 export function SftpExplorer({
   onClose,
   hosts,
@@ -26,6 +62,8 @@ export function SftpExplorer({
   cwd,
   terminalId,
   focusRevision = 0,
+  onOpenFile,
+  onOpenVSCode,
 }: {
   onClose?: () => void;
   hosts: Host[];
@@ -37,38 +75,66 @@ export function SftpExplorer({
   cwd?: string;
   terminalId?: string;
   focusRevision?: number;
+  onOpenFile?: (file: RemoteFileSelection) => void;
+  onOpenVSCode?: (hostId: string, path: string) => void;
 }) {
-  const preferences = usePreferences();
-  const [cache, setCache] = useState<Record<string, SftpResult>>({}),
+  const prefs = usePreferences();
+  const generation = useRef(0),
+    lastPaths = useRef<Record<string, string>>({});
+  const [current, setCurrent] = useState<SftpResult>(),
     [input, setInput] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [selected, setSelected] = useState<string>('');
-  const [preview, setPreview] = useState<{
-      path: string;
-      content: string;
-    } | null>(null),
-    [transfer, setTransfer] = useState<'upload' | 'download' | 'mkdir' | null>(
-      null,
-    ),
-    [local, setLocal] = useState(''),
-    [remote, setRemote] = useState(''),
+    [selected, setSelected] = useState(''),
     [notice, setNotice] = useState('');
-  const generation = useRef(0);
-  const current = hostId ? cache[hostId] : undefined;
-  const load = async (path: string) => {
+  const [details, setDetails] = useState(false),
+    [sort, setSort] = useState<SftpSort>('name'),
+    [descending, setDescending] = useState(false),
+    [widths, setWidths] = useState(columns.map((c) => c.width)),
+    [scroll, setScroll] = useState(0),
+    [viewport, setViewport] = useState(400);
+  const [menu, setMenu] = useState<{
+      entry?: SftpEntry;
+      x: number;
+      y: number;
+    }>(),
+    [properties, setProperties] = useState<SftpEntry>(),
+    [preview, setPreview] = useState<{ path: string; content: string }>();
+  const [action, setAction] = useState<
+      'upload' | 'download' | 'mkdir' | 'create' | 'rename' | 'remove'
+    >(),
+    [remote, setRemote] = useState(''),
+    [local, setLocal] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef(hostId);
+  hostRef.current = hostId;
+  const load = async (path: string, force = false) => {
     if (!hostId || !desktop) return;
     const owner = hostId,
       token = ++generation.current;
-    setBusy(true);
     setError('');
     setNotice('');
+    setSelected('');
+    setScroll(0);
+    if (listRef.current) listRef.current.scrollTop = 0;
+    const cached = directoryCache.get(JSON.stringify([owner, path]));
+    if (cached) {
+      setCurrent(cached.value);
+      setInput(cached.value.path);
+      if (!force && Date.now() - cached.at < 15000) {
+        setBusy(false);
+        return;
+      }
+    }
+    setBusy(true);
     try {
       const result = await backend.sftp(owner, 'list', path);
+      cacheDirectory(owner, path, result);
+      cacheDirectory(owner, result.path, result);
+      lastPaths.current[owner] = result.path;
       if (token !== generation.current) return;
-      setCache((s) => ({ ...s, [owner]: result }));
+      setCurrent(result);
       setInput(result.path);
-      setSelected('');
       useVaultData.getState().log({
         category: 'sftp',
         target: owner,
@@ -78,99 +144,180 @@ export function SftpExplorer({
       });
     } catch (e) {
       if (token === generation.current) setError(String(e));
-      useVaultData
-        .getState()
-        .log({ category: 'sftp', target: owner, event: 'error' });
     } finally {
       if (token === generation.current) setBusy(false);
     }
   };
   useEffect(() => {
     generation.current++;
-    setBusy(false);
-    setError('');
-    setNotice('');
+    setCurrent(undefined);
     setSelected('');
-    setPreview(null);
-    setTransfer(null);
-    if (visible && hostId) {
-      setInput((follow && cwd) || cache[hostId]?.path || '.');
-      if (follow && cwd && cache[hostId]?.path !== cwd) void load(cwd);
-      else if (!cache[hostId]) void load('.');
-    }
+    setAction(undefined);
+    setProperties(undefined);
+    setPreview(undefined);
+    setMenu(undefined);
+    setError('');
+    if (visible && hostId)
+      void load((follow && cwd) || lastPaths.current[hostId] || '.');
     return () => {
       generation.current++;
     };
   }, [hostId, visible, follow, cwd, terminalId, focusRevision]);
-  const open = async (path: string) => {
+  useEffect(() => {
+    const element = listRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() =>
+      setViewport(element.clientHeight),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const entries = useMemo(
+    () =>
+      sortedEntries(
+        current?.entries ?? [],
+        sort,
+        descending,
+        prefs.sftpShowHidden,
+        prefs.sftpDirectoriesFirst,
+      ),
+    [
+      current,
+      sort,
+      descending,
+      prefs.sftpShowHidden,
+      prefs.sftpDirectoriesFirst,
+    ],
+  );
+  const rowHeight = details ? 30 : 34,
+    start = Math.max(0, Math.floor(scroll / rowHeight) - 6),
+    end = Math.min(
+      entries.length,
+      start + Math.ceil(viewport / rowHeight) + 14,
+    );
+  const open = async (entry: SftpEntry, mode: 'right' | 'tab' = 'right') => {
+    if (entry.directory) {
+      void load(entry.path);
+      return;
+    }
     if (!hostId) return;
-    const token = ++generation.current;
-    setBusy(true);
+    const owner = hostId;
     setError('');
     try {
-      const result = await backend.sftp(hostId, 'read', path);
-      if (token === generation.current)
-        setPreview({ path, content: result.content ?? '' });
+      if (entry.symlink) {
+        const stat = await backend.sftp(owner, 'stat', entry.path);
+        if (hostRef.current !== owner) return;
+        if (stat.entries[0]?.targetDirectory) {
+          void load(entry.path);
+          return;
+        }
+      }
+      if (onOpenFile) {
+        onOpenFile({ hostId: owner, path: entry.path, mode });
+        return;
+      }
+      setBusy(true);
+      const value = await backend.sftp(owner, 'read', entry.path);
+      if (hostRef.current === owner)
+        setPreview({ path: entry.path, content: value.content ?? '' });
     } catch (e) {
-      if (token === generation.current) setError(String(e));
+      if (hostRef.current === owner) setError(String(e));
     } finally {
-      if (token === generation.current) setBusy(false);
+      if (hostRef.current === owner) setBusy(false);
     }
   };
+  const begin = (kind: NonNullable<typeof action>, entry?: SftpEntry) => {
+    setMenu(undefined);
+    setAction(kind);
+    setLocal('');
+    setRemote(entry?.path ?? remoteJoin(current?.path ?? '', ''));
+    setError('');
+  };
   const execute = async () => {
-    if (!hostId || !transfer) return;
+    if (!hostId || !action) return;
     const owner = hostId,
-      token = ++generation.current,
-      action = transfer;
+      kind = action;
     setBusy(true);
     setError('');
     try {
-      const result = await backend.sftp(
-        owner,
-        action,
-        remote,
-        action === 'mkdir' ? undefined : local,
-      );
+      if (kind === 'rename')
+        await backend.sftp(owner, 'rename', selected, undefined, remote);
+      else
+        await backend.sftp(
+          owner,
+          kind,
+          remote,
+          ['upload', 'download'].includes(kind) ? local : undefined,
+        );
+      invalidateDirectoryHost(owner);
       useVaultData.getState().log({
         category: 'sftp',
         target: owner,
-        event: `${action} completed`,
-        detail: `${result.bytes} bytes`,
+        event: kind + ' completed',
         directory: remote,
       });
-      if (token !== generation.current) return;
-      setTransfer(null);
-      setNotice(
-        action === 'mkdir'
-          ? '目录已创建'
-          : `传输完成 · ${result.bytes.toLocaleString()} bytes`,
-      );
-      if (action !== 'download') {
-        const listed = await backend.sftp(owner, 'list', current?.path ?? '.');
-        if (token === generation.current)
-          setCache((s) => ({ ...s, [owner]: listed }));
-      }
+      if (hostRef.current !== owner) return;
+      setAction(undefined);
+      setNotice('完成');
+      if (kind !== 'download') await load(current?.path ?? '.', true);
     } catch (e) {
-      useVaultData
-        .getState()
-        .log({ category: 'sftp', target: owner, event: `${action} failed` });
-      if (token === generation.current) setError(String(e));
+      if (hostRef.current === owner) setError(String(e));
     } finally {
-      if (token === generation.current) setBusy(false);
+      if (hostRef.current === owner) setBusy(false);
     }
   };
-  const begin = (action: 'upload' | 'download' | 'mkdir') => {
-    setTransfer(action);
-    setLocal('');
-    setRemote(
-      action === 'download'
-        ? selected
-        : `${(current?.path ?? '').replace(/\/$/, '')}/`,
-    );
-    setError('');
+  const inspect = async (entry: SftpEntry) => {
+    if (!hostId) return;
+    const owner = hostId;
+    setMenu(undefined);
+    setProperties(entry);
+    try {
+      const result = await backend.sftp(owner, 'stat', entry.path);
+      if (hostRef.current === owner) setProperties(result.entries[0]);
+    } catch (e) {
+      if (hostRef.current === owner) setError(String(e));
+    }
   };
+  const context = (e: React.MouseEvent, entry?: SftpEntry) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (entry) setSelected(entry.path);
+    setMenu({
+      entry,
+      x: Math.max(4, Math.min(e.clientX, window.innerWidth - 224)),
+      y: Math.max(4, Math.min(e.clientY, window.innerHeight - 330)),
+    });
+  };
+  const resize = (e: React.PointerEvent<HTMLElement>, index: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const initial = widths[index],
+      x = e.clientX;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const target = e.currentTarget;
+    const move = (next: PointerEvent) =>
+      setWidths((s) =>
+        s.map((v, i) =>
+          i === index
+            ? Math.max(70, Math.min(600, initial + next.clientX - x))
+            : v,
+        ),
+      );
+    const stop = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('lostpointercapture', stop);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('lostpointercapture', stop);
+  };
+  const template = widths.map((n) => n + 'px').join(' '),
+    chosen = current?.entries.find((e) => e.path === selected);
   return (
-    <aside className="sftp-explorer">
+    <aside
+      className={'sftp-explorer sftp-v2 ' + (details ? 'detailed' : 'compact')}
+    >
       <header>
         <Select
           label="SFTP 连接"
@@ -179,9 +326,8 @@ export function SftpExplorer({
           options={hosts.map((h) => ({ value: h.id, label: h.name }))}
           placeholder="选择连接"
         />
-
         <button
-          className={`icon-button ${follow ? 'enabled' : ''}`}
+          className={'icon-button ' + (follow ? 'enabled' : '')}
           title="跟随终端焦点"
           aria-label="SFTP 跟随终端焦点"
           aria-pressed={follow}
@@ -193,7 +339,7 @@ export function SftpExplorer({
           className="icon-button"
           aria-label="刷新 SFTP"
           disabled={busy || !hostId || !desktop}
-          onClick={() => void load(current?.path ?? '.')}
+          onClick={() => void load(current?.path ?? '.', true)}
         >
           <RefreshCw size={13} />
         </button>
@@ -201,7 +347,6 @@ export function SftpExplorer({
           <button
             className="icon-button"
             aria-label="关闭 SFTP"
-            title="关闭 SFTP"
             onClick={onClose}
           >
             <X size={14} />
@@ -211,12 +356,9 @@ export function SftpExplorer({
       <div className="sftp-path">
         <button
           className="icon-button"
-          title="上级目录"
           aria-label="SFTP 上级目录"
           disabled={busy || !current}
-          onClick={() =>
-            void load(current!.path.replace(/\/[^/]+\/?$/, '') || '/')
-          }
+          onClick={() => void load(parentPath(current!.path))}
         >
           <ArrowUp size={13} />
         </button>
@@ -229,6 +371,15 @@ export function SftpExplorer({
             if (e.key === 'Enter') void load(input);
           }}
         />
+        <button
+          className="icon-button"
+          title={details ? '紧凑视图' : '详细视图'}
+          aria-label="切换 SFTP 视图"
+          aria-pressed={details}
+          onClick={() => setDetails(!details)}
+        >
+          {details ? <List size={14} /> : <Rows3 size={14} />}
+        </button>
       </div>
       <div className="sftp-actions">
         <button
@@ -237,103 +388,381 @@ export function SftpExplorer({
           onClick={() => begin('upload')}
         >
           <Upload size={13} />
-          上传
         </button>
         <button
-          title="下载所选文件"
-          disabled={!desktop || busy || !selected}
-          onClick={() => begin('download')}
+          title="下载文件"
+          disabled={!chosen || chosen.directory || busy}
+          onClick={() => begin('download', chosen)}
         >
           <Download size={13} />
-          下载
+        </button>
+        <button
+          title="新建文件"
+          disabled={!current || busy}
+          onClick={() => begin('create')}
+        >
+          <FilePlus2 size={13} />
         </button>
         <button
           title="新建目录"
-          aria-label="SFTP 新建目录"
-          disabled={!desktop || busy || !current}
+          disabled={!current || busy}
           onClick={() => begin('mkdir')}
         >
-          <FolderPlus size={14} />
+          <FolderPlus size={13} />
         </button>
-      </div>
-      <div className="sftp-entries">
-        {current?.entries
-          .filter((e) => preferences.sftpShowHidden || !e.name.startsWith('.'))
-          .sort((a, b) =>
-            preferences.sftpDirectoriesFirst
-              ? Number(b.directory) - Number(a.directory) ||
-                a.name.localeCompare(b.name)
-              : a.name.localeCompare(b.name),
-          )
-          .map((entry) => (
-            <button
-              className={selected === entry.path ? 'selected' : ''}
-              key={entry.path}
-              title={entry.path}
-              onClick={() =>
-                entry.directory
-                  ? void load(entry.path)
-                  : setSelected(entry.path)
-              }
-              onDoubleClick={() =>
-                entry.directory ? undefined : void open(entry.path)
-              }
-            >
-              {entry.directory ? <Folder size={14} /> : <File size={14} />}
-              <span>{entry.name}</span>
-              {!entry.directory && (
-                <small>
-                  {entry.size < 1024
-                    ? `${entry.size} B`
-                    : `${(entry.size / 1024).toFixed(0)} K`}
-                </small>
-              )}
-            </button>
-          ))}
-        {!hostId && <div className="empty-caption">从 Hosts 打开连接</div>}
-        {busy && <div className="empty-caption">处理中…</div>}
-      </div>
-      {selected && (
+        <span />
         <button
-          className="sftp-preview-action"
-          disabled={busy}
-          onClick={() => void open(selected)}
+          title="隐藏文件"
+          aria-label="显示隐藏文件"
+          aria-pressed={prefs.sftpShowHidden}
+          onClick={() => prefs.set({ sftpShowHidden: !prefs.sftpShowHidden })}
         >
-          预览所选文件
+          <Eye size={13} />
         </button>
+        <button
+          title="排序"
+          aria-label="SFTP 排序"
+          onClick={() => {
+            setSort('name');
+            setDescending(!descending);
+          }}
+        >
+          <ArrowDownUp size={13} />
+        </button>
+        <button
+          title="更多操作"
+          aria-label="SFTP 更多操作"
+          disabled={!current}
+          onClick={(e) => context(e, chosen)}
+        >
+          <MoreHorizontal size={13} />
+        </button>
+      </div>
+      <div
+        ref={listRef}
+        className="sftp-file-list"
+        role="grid"
+        aria-label="远程文件"
+        aria-busy={busy}
+        aria-rowcount={entries.length + (details ? 1 : 0)}
+        onContextMenu={(e) => context(e)}
+        onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
+      >
+        {details && (
+          <div
+            className="sftp-table-heading"
+            role="row"
+            style={{
+              gridTemplateColumns: template,
+              width: widths.reduce((a, b) => a + b, 0),
+            }}
+          >
+            {columns.map((column, i) => (
+              <div
+                role="columnheader"
+                aria-sort={
+                  sort === column.key
+                    ? descending
+                      ? 'descending'
+                      : 'ascending'
+                    : 'none'
+                }
+                key={column.key}
+              >
+                <button
+                  onClick={() => {
+                    setDescending(sort === column.key ? !descending : false);
+                    setSort(column.key);
+                  }}
+                >
+                  {column.label}
+                  {sort === column.key ? (descending ? ' ↓' : ' ↑') : ''}
+                </button>
+                <span
+                  className="sftp-column-resize"
+                  onPointerDown={(e) => resize(e, i)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <div
+          className="sftp-virtual-space"
+          style={{
+            height: entries.length * rowHeight,
+            minWidth: details ? widths.reduce((a, b) => a + b, 0) : undefined,
+          }}
+        >
+          <div style={{ transform: `translateY(${start * rowHeight}px)` }}>
+            {entries.slice(start, end).map((entry, i) => (
+              <div
+                role="row"
+                aria-rowindex={start + i + 1 + (details ? 1 : 0)}
+                aria-selected={selected === entry.path}
+                tabIndex={0}
+                className={
+                  'sftp-file-row ' + (selected === entry.path ? 'selected' : '')
+                }
+                style={{
+                  height: rowHeight,
+                  gridTemplateColumns: details ? template : undefined,
+                }}
+                key={entry.path}
+                title={entry.path}
+                onClick={() => setSelected(entry.path)}
+                onDoubleClick={() => void open(entry)}
+                onContextMenu={(e) => context(e, entry)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void open(entry);
+                  }
+                  if (e.key === 'F2') {
+                    setSelected(entry.path);
+                    begin('rename', entry);
+                  }
+                  if (e.key === 'Delete') begin('remove', entry);
+                }}
+              >
+                <span role="gridcell" className="sftp-file-name">
+                  {entry.symlink ? (
+                    <Link2 size={14} />
+                  ) : entry.directory ? (
+                    <Folder size={14} />
+                  ) : (
+                    <File size={14} />
+                  )}
+                  <span>{entry.name}</span>
+                </span>
+                {details ? (
+                  <>
+                    <span role="gridcell">
+                      {entry.directory ? '—' : fileSize(entry.size)}
+                    </span>
+                    <span role="gridcell" className="sftp-permissions">
+                      {permissions(entry.permissions)}
+                    </span>
+                    <span role="gridcell">
+                      {entry.owner ?? entry.uid ?? '—'}
+                    </span>
+                    <span role="gridcell">
+                      {entry.group ?? entry.gid ?? '—'}
+                    </span>
+                    <span role="gridcell">
+                      {entry.modified
+                        ? new Date(entry.modified * 1000).toLocaleString()
+                        : '—'}
+                    </span>
+                  </>
+                ) : (
+                  <small>
+                    {entry.symlink
+                      ? '↗'
+                      : entry.directory
+                        ? ''
+                        : fileSize(entry.size)}
+                  </small>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+        {!hostId && <div className="empty-caption">选择 SSH 连接</div>}
+        {hostId && !busy && !entries.length && (
+          <div className="empty-caption">空目录</div>
+        )}
+      </div>
+      {busy && (
+        <div className="sftp-notice" role="status">
+          加载中…
+        </div>
       )}
       {error && (
         <div className="sftp-error" role="alert">
           <span>{error}</span>
-          <button aria-label="关闭错误提示" onClick={() => setError('')}>
-            关闭
+          <button onClick={() => setError('')}>关闭</button>
+          <button
+            disabled={busy}
+            onClick={() => void load(current?.path ?? '.', true)}
+          >
+            重试
           </button>
-          <button onClick={() => void load(current?.path ?? '.')}>重试</button>
         </div>
       )}
-      {notice && <div className="sftp-notice">{notice}</div>}
+      {notice && (
+        <div className="sftp-notice" role="status">
+          {notice}
+        </div>
+      )}
+      {menu && (
+        <>
+          <button
+            className="menu-dismiss"
+            aria-label="关闭文件菜单"
+            onClick={() => setMenu(undefined)}
+          />
+          <div
+            className="sftp-context-menu"
+            role="menu"
+            style={{ left: menu.x, top: menu.y }}
+          >
+            {menu.entry && (
+              <>
+                {!menu.entry.directory && (
+                  <>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        void open(menu.entry!, 'right');
+                        setMenu(undefined);
+                      }}
+                    >
+                      在右侧打开
+                    </button>
+                    <button
+                      role="menuitem"
+                      disabled={!onOpenFile}
+                      onClick={() => {
+                        void open(menu.entry!, 'tab');
+                        setMenu(undefined);
+                      }}
+                    >
+                      在新标签打开
+                    </button>
+                    {onOpenVSCode && (
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          onOpenVSCode(hostId!, menu.entry!.path);
+                          setMenu(undefined);
+                        }}
+                      >
+                        在 VS Code 中打开
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  role="menuitem"
+                  onClick={() => begin('rename', menu.entry)}
+                >
+                  重命名
+                </button>
+                <button
+                  role="menuitem"
+                  disabled={menu.entry.directory}
+                  onClick={() => begin('download', menu.entry)}
+                >
+                  下载
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => void inspect(menu.entry!)}
+                >
+                  属性
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    void navigator.clipboard
+                      .writeText(menu.entry!.path)
+                      .catch((e) => setError(String(e)));
+                    setMenu(undefined);
+                  }}
+                >
+                  复制路径
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => begin('remove', menu.entry)}
+                >
+                  删除
+                </button>
+              </>
+            )}
+            <button role="menuitem" onClick={() => begin('create')}>
+              新建文件
+            </button>
+            <button role="menuitem" onClick={() => begin('mkdir')}>
+              新建目录
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setMenu(undefined);
+                void load(current?.path ?? '.', true);
+              }}
+            >
+              刷新
+            </button>
+          </div>
+        </>
+      )}
+      <Modal
+        title="属性"
+        description={properties?.path ?? ''}
+        open={!!properties}
+        onClose={() => setProperties(undefined)}
+      >
+        <dl className="sftp-properties">
+          {properties &&
+            Object.entries({
+              名称: properties.name,
+              类型: properties.fileType,
+              大小: fileSize(properties.size),
+              权限:
+                permissions(properties.permissions) +
+                ' (' +
+                (properties.permissions & 0o7777).toString(8) +
+                ')',
+              所有者: properties.owner ?? properties.uid ?? '—',
+              所属组: properties.group ?? properties.gid ?? '—',
+              修改时间: properties.modified
+                ? new Date(properties.modified * 1000).toLocaleString()
+                : '—',
+              ...(properties.symlink
+                ? { 链接目标: properties.linkTarget ?? '不可用' }
+                : {}),
+            }).map(([key, value]) => (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+        </dl>
+      </Modal>
       <Modal
         title={preview?.path.split('/').at(-1) ?? '文件预览'}
         description={preview?.path ?? ''}
         open={!!preview}
-        onClose={() => setPreview(null)}
+        onClose={() => setPreview(undefined)}
       >
         <pre className="sftp-file-preview">{preview?.content}</pre>
       </Modal>
       <Modal
         title={
-          transfer === 'mkdir'
-            ? '新建目录'
-            : transfer === 'upload'
-              ? '上传文件'
-              : '下载文件'
+          action === 'remove'
+            ? '删除'
+            : action === 'rename'
+              ? '重命名'
+              : action === 'create'
+                ? '新建文件'
+                : action === 'mkdir'
+                  ? '新建目录'
+                  : action === 'upload'
+                    ? '上传'
+                    : '下载'
         }
         description={
-          transfer === 'mkdir' ? '' : '最多 64 MiB；目标文件必须不存在。'
+          action === 'remove'
+            ? '删除文件或空目录，操作不可撤销。'
+            : ['upload', 'download'].includes(action ?? '')
+              ? '最多 64 MiB，目标必须不存在。'
+              : ''
         }
-        open={!!transfer}
+        open={!!action}
         onClose={() => {
-          if (!busy) setTransfer(null);
+          if (!busy) setAction(undefined);
         }}
       >
         <form
@@ -346,12 +775,12 @@ export function SftpExplorer({
             远程路径
             <input
               required
-              disabled={busy}
+              disabled={busy || action === 'remove'}
               value={remote}
               onChange={(e) => setRemote(e.target.value)}
             />
           </label>
-          {transfer !== 'mkdir' && (
+          {['upload', 'download'].includes(action ?? '') && (
             <label className="form-field">
               本地文件绝对路径
               <input
@@ -359,14 +788,20 @@ export function SftpExplorer({
                 disabled={busy}
                 value={local}
                 onChange={(e) => setLocal(e.target.value)}
-                placeholder="C:\Users\…\file"
               />
             </label>
           )}
           {error && <div className="inline-error">{error}</div>}
           <div className="dialog-actions">
-            <Button disabled={busy} type="submit">
-              {busy ? '传输中…' : '确认'}
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setAction(undefined)}
+            >
+              取消
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? '处理中…' : action === 'remove' ? '删除' : '确认'}
             </Button>
           </div>
         </form>

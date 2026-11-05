@@ -31,15 +31,25 @@ export interface Identity {
   username: string;
   identityFile: string | null;
 }
+export interface SftpEntry {
+  name: string;
+  path: string;
+  directory: boolean;
+  size: number;
+  permissions: number;
+  uid: number | null;
+  gid: number | null;
+  owner: string | null;
+  group: string | null;
+  modified: number | null;
+  fileType: 'file' | 'directory' | 'symlink' | 'other';
+  symlink: boolean;
+  linkTarget: string | null;
+  targetDirectory: boolean;
+}
 export interface SftpResult {
   path: string;
-  entries: {
-    name: string;
-    path: string;
-    directory: boolean;
-    size: number;
-    permissions: number;
-  }[];
+  entries: SftpEntry[];
   content: string | null;
   bytes: number;
 }
@@ -125,6 +135,7 @@ export const backend = {
     action: string,
     path: string,
     localPath?: string,
+    target?: string,
   ) => {
     useOperations.setState((s) => ({ sftpPending: s.sftpPending + 1 }));
     try {
@@ -133,6 +144,7 @@ export const backend = {
         action,
         path,
         localPath: localPath ?? null,
+        target: target ?? null,
       });
     } finally {
       useOperations.setState((s) => ({

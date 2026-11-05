@@ -12,10 +12,15 @@ async fn sftp_operation(
     action: String,
     path: String,
     local_path: Option<String>,
+    target: Option<String>,
 ) -> Result<crate::sftp::SftpResult, String> {
     let host = config.host(&host_id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::sftp::operation(&host, &action, &path, local_path.as_deref())
+        if action == "rename" {
+            crate::sftp::rename(&host, &path, target.as_deref().ok_or("缺少目标路径")?)
+        } else {
+            crate::sftp::operation(&host, &action, &path, local_path.as_deref())
+        }
     })
     .await
     .map_err(|e| e.to_string())?

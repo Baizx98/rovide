@@ -54,7 +54,7 @@ fn status(mut r: Reply) -> Result<(), String> {
         Err(format!("SFTP {code}: {message}"))
     }
 }
-struct Client {
+pub(crate) struct Client {
     input: std::process::ChildStdin,
     output: std::process::ChildStdout,
     id: u32,
@@ -193,6 +193,61 @@ impl Client {
         result?;
         closed
     }
+
+    pub(crate) fn stat(&mut self, path: &str, follow: bool) -> Result<Attributes, String> {
+        let mut r = self.request(if follow { 17 } else { 7 }, path_payload(path))?;
+        if r.kind == 101 {
+            status(r)?;
+            return Err("SFTP 缺少属性".into());
+        }
+        if r.kind != 105 {
+            return Err("SFTP 属性响应错误".into());
+        }
+        attributes(&mut r.body)
+    }
+    fn entry(&mut self, path: &str) -> Result<SftpEntry, String> {
+        let a = self.stat(path, false)?;
+        let mut e = SftpEntry::new(
+            path.rsplit('/').next().unwrap_or(path).into(),
+            path.into(),
+            a,
+        );
+        if e.symlink {
+            let mut r = self.request(19, path_payload(path))?;
+            if r.kind == 104 && u32v(&mut r.body)? > 0 {
+                e.link_target =
+                    Some(crate::utf8::decode(&string(&mut r.body)?, "链接目标")?.to_owned());
+            }
+            e.target_directory = self
+                .stat(path, true)
+                .map(|a| a.permissions & 0o170000 == 0o040000)
+                .unwrap_or(false);
+        }
+        Ok(e)
+    }
+    fn resolve_owners(&mut self, entries: &mut [SftpEntry]) {
+        let users = self
+            .read_file("/etc/passwd", 524288)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .map(|s| account_names(&s))
+            .unwrap_or_default();
+        let groups = self
+            .read_file("/etc/group", 524288)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .map(|s| account_names(&s))
+            .unwrap_or_default();
+        for e in entries {
+            if let Some(name) = e.uid.and_then(|id| users.get(&id)) {
+                e.owner = Some(name.clone());
+            }
+            if let Some(name) = e.gid.and_then(|id| groups.get(&id)) {
+                e.group = Some(name.clone());
+            }
+        }
+    }
+
     fn list(&mut self, path: &str) -> Result<SftpResult, String> {
         let canonical = self.realpath(path)?;
         let handle = self.handle(11, path_payload(&canonical))?;
@@ -206,6 +261,7 @@ impl Client {
                     let position = reply.body.position();
                     let code = u32v(&mut reply.body)?;
                     if code == 1 {
+                        self.resolve_owners(&mut entries);
                         entries.sort_by(|a: &SftpEntry, b| {
                             b.directory
                                 .cmp(&a.directory)
@@ -226,27 +282,25 @@ impl Client {
                     return Err("SFTP 目录响应错误".into());
                 }
                 let count = u32v(&mut reply.body)?;
-                if count > 2000 {
-                    return Err("目录超过 2000 项".into());
+                if count > 20000 {
+                    return Err("SFTP 目录数据包条目过多".into());
                 }
                 for _ in 0..count {
                     let name =
                         String::from_utf8(string(&mut reply.body)?).map_err(|e| e.to_string())?;
                     let _longname = string(&mut reply.body)?;
-                    let (size, permissions) = attributes(&mut reply.body)?;
+                    let attr = attributes(&mut reply.body)?;
                     if name == "." || name == ".." {
                         continue;
                     }
                     if name.contains(['/', '\0']) {
                         return Err("SFTP 文件名无效".into());
                     }
-                    entries.push(SftpEntry {
-                        name: name.clone(),
-                        path: format!("{}/{}", canonical.trim_end_matches('/'), name),
-                        directory: permissions & 0o170000 == 0o040000,
-                        size,
-                        permissions,
-                    });
+                    entries.push(SftpEntry::new(
+                        name.clone(),
+                        format!("{}/{}", canonical.trim_end_matches('/'), name),
+                        attr,
+                    ));
                     if entries.len() > 2000 {
                         return Err("目录超过 2000 项".into());
                     }
@@ -260,18 +314,29 @@ impl Client {
         Ok(value)
     }
 }
-fn attributes(c: &mut Cursor<Vec<u8>>) -> Result<(u64, u32), String> {
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Attributes {
+    pub size: u64,
+    pub permissions: u32,
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+    pub modified: Option<u32>,
+}
+fn attributes(c: &mut Cursor<Vec<u8>>) -> Result<Attributes, String> {
     let flags = u32v(c)?;
     let size = if flags & 1 != 0 { u64v(c)? } else { 0 };
-    if flags & 2 != 0 {
-        u32v(c)?;
-        u32v(c)?;
-    }
+    let (uid, gid) = if flags & 2 != 0 {
+        (Some(u32v(c)?), Some(u32v(c)?))
+    } else {
+        (None, None)
+    };
     let permissions = if flags & 4 != 0 { u32v(c)? } else { 0 };
-    if flags & 8 != 0 {
+    let modified = if flags & 8 != 0 {
         u32v(c)?;
-        u32v(c)?;
-    }
+        Some(u32v(c)?)
+    } else {
+        None
+    };
     if flags & 0x80000000 != 0 {
         let count = u32v(c)?;
         if count > 64 {
@@ -285,9 +350,15 @@ fn attributes(c: &mut Cursor<Vec<u8>>) -> Result<(u64, u32), String> {
     if flags & !0x8000000f != 0 {
         return Err("未知 SFTP 属性".into());
     }
-    Ok((size, permissions))
+    Ok(Attributes {
+        size,
+        permissions,
+        uid,
+        gid,
+        modified,
+    })
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SftpEntry {
     pub name: String,
@@ -295,6 +366,42 @@ pub struct SftpEntry {
     pub directory: bool,
     pub size: u64,
     pub permissions: u32,
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+    pub owner: Option<String>,
+    pub group: Option<String>,
+    pub modified: Option<u32>,
+    pub file_type: String,
+    pub symlink: bool,
+    pub link_target: Option<String>,
+    pub target_directory: bool,
+}
+impl SftpEntry {
+    fn new(name: String, path: String, a: Attributes) -> Self {
+        let kind = a.permissions & 0o170000;
+        Self {
+            name,
+            path,
+            directory: kind == 0o040000,
+            size: a.size,
+            permissions: a.permissions,
+            uid: a.uid,
+            gid: a.gid,
+            owner: a.uid.map(|id| id.to_string()),
+            group: a.gid.map(|id| id.to_string()),
+            modified: a.modified,
+            file_type: match kind {
+                0o040000 => "directory",
+                0o120000 => "symlink",
+                0o100000 => "file",
+                _ => "other",
+            }
+            .into(),
+            symlink: kind == 0o120000,
+            link_target: None,
+            target_directory: false,
+        }
+    }
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -310,10 +417,12 @@ pub fn operation(
     path: &str,
     local_path: Option<&str>,
 ) -> Result<SftpResult, String> {
-    if path.contains(['\0', '\n', '\r']) || path.len() > 32768 {
-        return Err("远程路径无效".into());
-    }
-    if !["list", "read", "upload", "download", "mkdir"].contains(&action) {
+    validate_path(path)?;
+    if ![
+        "list", "read", "upload", "download", "mkdir", "stat", "create", "remove",
+    ]
+    .contains(&action)
+    {
         return Err("未知 SFTP 操作".into());
     }
     let action = action.to_string();
@@ -328,6 +437,105 @@ pub fn operation(
             return Err("本地文件路径必须是绝对路径".into());
         }
     }
+    with_client(host, move |c| {
+        if action == "list" {
+            return c.list(&path);
+        }
+        let mut result = SftpResult {
+            path: path.clone(),
+            entries: vec![],
+            content: None,
+            bytes: 0,
+        };
+        match action.as_str() {
+            "stat" => {
+                let mut entry = c.entry(&path)?;
+                c.resolve_owners(std::slice::from_mut(&mut entry));
+                result.entries.push(entry);
+            }
+            "read" => {
+                let bytes = c.read_file(&path, 524288)?;
+                result.bytes = bytes.len();
+                result.content = Some(crate::utf8::preview(&bytes)?.to_owned());
+            }
+            "download" => {
+                let bytes = c.read_file(&path, LIMIT)?;
+                let mut f = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(local.ok_or("缺少本地文件路径")?)
+                    .map_err(|e| e.to_string())?;
+                f.write_all(&bytes)
+                    .and_then(|_| f.sync_all())
+                    .map_err(|e| e.to_string())?;
+                result.bytes = bytes.len();
+            }
+            "upload" => {
+                let mut bytes = vec![];
+                std::fs::File::open(local.ok_or("缺少本地文件路径")?)
+                    .map_err(|e| e.to_string())?
+                    .take((LIMIT + 1) as u64)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| e.to_string())?;
+                if bytes.len() > LIMIT {
+                    return Err("上传限制为 64 MiB".into());
+                }
+                c.upload(&path, &bytes)?;
+                result.bytes = bytes.len();
+            }
+            "create" => c.upload(&path, &[])?,
+            "mkdir" => {
+                let mut data = path_payload(&path);
+                data.extend(0u32.to_be_bytes());
+                status(c.request(14, data)?)?;
+            }
+            "remove" => {
+                let a = c.stat(&path, false)?;
+                status(c.request(
+                    if a.permissions & 0o170000 == 0o040000 {
+                        15
+                    } else {
+                        13
+                    },
+                    path_payload(&path),
+                )?)?;
+            }
+            _ => return Err("未知操作".into()),
+        };
+        Ok(result)
+    })
+}
+pub fn rename(host: &Host, path: &str, target: &str) -> Result<SftpResult, String> {
+    validate_path(path)?;
+    validate_path(target)?;
+    if target.is_empty() {
+        return Err("目标路径不能为空".into());
+    }
+    let path = path.to_owned();
+    let target = target.to_owned();
+    with_client(host, move |c| {
+        let mut data = path_payload(&path);
+        put(&mut data, target.as_bytes());
+        status(c.request(18, data)?)?;
+        Ok(SftpResult {
+            path: target,
+            entries: vec![],
+            content: None,
+            bytes: 0,
+        })
+    })
+}
+pub(crate) fn validate_path(path: &str) -> Result<(), String> {
+    if path.contains(['\0', '\n', '\r']) || path.len() > 32768 {
+        Err("远程路径无效".into())
+    } else {
+        Ok(())
+    }
+}
+pub(crate) fn with_client<T: Send + 'static>(
+    host: &Host,
+    operation: impl FnOnce(&mut Client) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let mut command = Command::new(ssh_program());
     command
         .args(ssh_arguments(host)?)
@@ -358,59 +566,7 @@ pub fn operation(
             output,
             id: 0,
         };
-        let result = (|| {
-            c.init()?;
-            if action == "list" {
-                return c.list(&path);
-            }
-            let mut result = SftpResult {
-                path: path.clone(),
-                entries: vec![],
-                content: None,
-                bytes: 0,
-            };
-            match action.as_str() {
-                "read" => {
-                    let bytes = c.read_file(&path, 524288)?;
-                    result.bytes = bytes.len();
-                    result.content = Some(crate::utf8::preview(&bytes)?.to_owned());
-                }
-                "download" => {
-                    let local = local.ok_or("缺少本地文件路径")?;
-                    let bytes = c.read_file(&path, LIMIT)?;
-                    let mut f = std::fs::OpenOptions::new()
-                        .write(true)
-                        .create_new(true)
-                        .open(&local)
-                        .map_err(|e| e.to_string())?;
-                    f.write_all(&bytes)
-                        .and_then(|_| f.sync_all())
-                        .map_err(|e| e.to_string())?;
-                    result.bytes = bytes.len();
-                }
-                "upload" => {
-                    let local = local.ok_or("缺少本地文件路径")?;
-                    let mut bytes = vec![];
-                    std::fs::File::open(local)
-                        .map_err(|e| e.to_string())?
-                        .take((LIMIT + 1) as u64)
-                        .read_to_end(&mut bytes)
-                        .map_err(|e| e.to_string())?;
-                    if bytes.len() > LIMIT {
-                        return Err("上传限制为 64 MiB".into());
-                    }
-                    c.upload(&path, &bytes)?;
-                    result.bytes = bytes.len();
-                }
-                "mkdir" => {
-                    let mut data = path_payload(&path);
-                    data.extend(0u32.to_be_bytes());
-                    status(c.request(14, data)?)?;
-                }
-                _ => return Err("未知操作".into()),
-            };
-            Ok(result)
-        })();
+        let result = c.init().and_then(|_| operation(&mut c));
         let _ = tx.send(result);
     });
     let result = rx
@@ -429,6 +585,14 @@ pub fn operation(
         Err(e) => Err(e),
     }
 }
+fn account_names(text: &str) -> std::collections::HashMap<u32, String> {
+    text.lines()
+        .filter_map(|line| {
+            let fields: Vec<_> = line.split(':').collect();
+            Some((fields.get(2)?.parse().ok()?, fields.first()?.to_string()))
+        })
+        .collect()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -446,7 +610,12 @@ mod tests {
         bytes.extend(1u32.to_be_bytes());
         assert_eq!(
             attributes(&mut Cursor::new(bytes)).unwrap(),
-            (123, 0o040755)
+            Attributes {
+                size: 123,
+                permissions: 0o040755,
+                modified: Some(1),
+                ..Default::default()
+            }
         );
     }
 }

@@ -7319,3 +7319,160 @@ code {
 .environment-status-row small {
   color: var(--muted);
 }
+/* SSH Vault SFTP: compact and virtualized detail views share one surface. */
+.sftp-v2 .sftp-actions {
+  align-items: center;
+  gap: 3px;
+}
+.sftp-v2 .sftp-actions > span {
+  flex: 1;
+}
+.sftp-v2 .sftp-actions > button {
+  padding: 5px;
+  min-width: 25px;
+}
+.sftp-v2 .sftp-path {
+  gap: 3px;
+  min-width: 0;
+}
+.sftp-v2 .sftp-path input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.sftp-file-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  overscroll-behavior: contain;
+  contain: layout paint;
+}
+.sftp-virtual-space {
+  position: relative;
+  flex-shrink: 0;
+}
+.sftp-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 12px;
+  cursor: default;
+  user-select: none;
+  min-width: 0;
+  color: var(--terminal-fg);
+  border-radius: 5px;
+}
+.sftp-file-row:hover {
+  background: var(--terminal-hover);
+}
+.sftp-file-row.selected {
+  background: color-mix(in srgb, var(--accent) 10%, var(--app-bg));
+}
+.sftp-file-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.sftp-file-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sftp-file-row > small {
+  color: var(--muted);
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.detailed .sftp-file-row {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.detailed .sftp-file-row > span {
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.sftp-table-heading {
+  display: grid;
+  height: 30px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--app-bg);
+  color: var(--muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+.sftp-table-heading > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.sftp-table-heading button {
+  font-size: 11px;
+  flex: 1;
+  text-align: left;
+  padding: 5px 8px;
+  background: transparent;
+}
+.sftp-column-resize {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 100%;
+  width: 5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sftp-column-resize:hover {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.sftp-permissions {
+  font-family: Consolas, monospace;
+}
+.sftp-context-menu {
+  position: fixed;
+  z-index: 120;
+  min-width: 220px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--app-bg);
+  color: var(--terminal-fg);
+  box-shadow: 0 5px 20px #0000000c;
+}
+.sftp-context-menu > button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  font-size: 12px;
+  border-radius: 5px;
+  background: transparent;
+}
+.sftp-context-menu > button:hover {
+  background: var(--terminal-hover);
+}
+.sftp-properties > div {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 12px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.sftp-properties dt {
+  color: var(--muted);
+}
+.sftp-properties dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
