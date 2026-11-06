@@ -894,7 +894,7 @@ pre {
     monospace;
   tab-size: 4;
 }
-.line-numbers {
+.code-scroll > .line-numbers {
   padding: 15px 13px;
   color: #c0c5d1;
   background: #fcfcfe;
@@ -7299,11 +7299,11 @@ code {
 :root[data-terminal-theme] .code-scroll,
 :root[data-terminal-theme] .code-path,
 :root[data-terminal-theme] .explorer-project,
-:root[data-terminal-theme] .line-numbers {
+:root[data-terminal-theme] .code-scroll > .line-numbers {
   background: var(--app-bg);
   color: var(--terminal-fg);
 }
-:root[data-terminal-theme] .line-numbers {
+:root[data-terminal-theme] .code-scroll > .line-numbers {
   color: var(--muted);
 }
 .environment-status-row {
