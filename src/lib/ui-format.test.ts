@@ -1,11 +1,28 @@
 import { describe, it, expect } from 'vitest';
-import { formatElapsed, snippetFields } from './ui-format';
+import {
+  formatElapsed,
+  formatDuration,
+  resolveDurationStyle,
+  snippetFields,
+} from './ui-format';
 describe('compact elapsed units', () => {
   it('uses s, min and h at the boundaries', () => {
     expect(
       [0, 59, 60, 61, 3599, 3600, 3660].map((value) => formatElapsed(value)),
     ).toEqual(['0s', '59s', '1min', '1min 1s', '59min 59s', '1h', '1h 1min']);
   });
+});
+it('preserves older precision preferences and formats long or invalid durations safely', () => {
+  expect(resolveDurationStyle(undefined, 'clock', false)).toBe('clock-minutes');
+  expect(resolveDurationStyle(undefined, 'units', false)).toBe('units-minutes');
+  expect(resolveDurationStyle('compact', 'clock', true)).toBe('compact');
+  expect(formatDuration(93784, 'days-clock')).toBe('1d 02:03:04');
+  expect(formatDuration(93784, 'clock-seconds')).toBe('26:03:04');
+  expect(formatDuration(93784, 'compact')).toBe('1d 2h');
+  expect(formatDuration(3661, 'total-minutes')).toBe('61min');
+  expect(formatDuration(-1, 'clock-seconds')).toBe('00:00:00');
+  expect(formatDuration(Infinity, 'total-seconds')).toBe('0s');
+  expect(formatDuration(3661, 'verbose')).toBe('1 hour 1 minute 1 second');
 });
 it('supports clocks, hidden seconds and calendar units', () => {
   expect(formatElapsed(3661, 'units', true)).toBe('1h 1min 1s');

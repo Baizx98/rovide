@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useState } from 'react';
 import {
   ChevronDown,
@@ -33,17 +34,17 @@ export function ProjectTree({
   return (
     <section className="projects-section">
       <div className="projects-heading">
-        <h2>项目</h2>
+        <h2>{t('项目')}</h2>
         <button
           className="icon-button"
-          aria-label="添加项目"
-          title="添加项目"
+          aria-label={t('添加项目')}
+          title={t('添加项目')}
           onClick={onAdd}
         >
           <Plus size={16} />
         </button>
       </div>
-      <div className="project-tree" role="tree" aria-label="项目与会话">
+      <div className="project-tree" role="tree" aria-label={t('项目与会话')}>
         {store.workspaces.map((project) => {
           const active = store.activeId === project.id,
             expanded = active && !store.collapsedProjects[project.id];
@@ -59,7 +60,7 @@ export function ProjectTree({
               <div className={`project-tree-row ${active ? 'selected' : ''}`}>
                 <button
                   className="project-expand"
-                  aria-label={`${expanded ? '折叠' : '展开'} ${project.name}`}
+                  aria-label={`${expanded ? t('折叠') : t('展开')} ${project.name}`}
                   onClick={() =>
                     active
                       ? store.toggleProject(project.id)
@@ -82,7 +83,7 @@ export function ProjectTree({
                 </button>
                 <button
                   className="icon-button project-options"
-                  aria-label={`${project.name} 项目菜单`}
+                  aria-label={t('{0} 项目菜单', project.name)}
                   aria-expanded={menu === project.id}
                   onClick={() =>
                     setMenu(menu === project.id ? null : project.id)
@@ -94,7 +95,7 @@ export function ProjectTree({
                   <>
                     <button
                       className="menu-dismiss"
-                      aria-label="关闭项目菜单"
+                      aria-label={t('关闭项目菜单')}
                       onClick={() => setMenu(null)}
                     />
                     <div className="project-tree-menu">
@@ -105,7 +106,7 @@ export function ProjectTree({
                         }}
                       >
                         <Settings2 size={13} />
-                        项目设置
+                        {t('项目设置')}
                       </button>
                       <button
                         onClick={() => {
@@ -114,7 +115,7 @@ export function ProjectTree({
                         }}
                       >
                         <Trash2 size={13} />
-                        移除项目
+                        {t('移除项目')}
                       </button>
                     </div>
                   </>
@@ -135,16 +136,16 @@ export function ProjectTree({
                     >
                       <MessageSquare size={12} />
                       <span>{chat.title}</span>
-                      <small>草稿</small>
+                      <small>{t('草稿')}</small>
                     </button>
                   ))}
                   <button
                     className={`project-new-session ${active && store.currentConversations[project.id] === null ? 'current' : ''}`}
                     onClick={() => onNew(project.id)}
-                    aria-label={`${project.name} 新建会话`}
+                    aria-label={t('{0} 新建会话', project.name)}
                   >
                     <Plus size={12} />
-                    新建会话
+                    {t('新建会话')}
                   </button>
                 </div>
               )}
@@ -152,11 +153,11 @@ export function ProjectTree({
           );
         })}
         {!store.workspaces.length && (
-          <div className="empty-caption">添加项目以开始工作</div>
+          <div className="empty-caption">{t('添加项目以开始工作')}</div>
         )}
         {!!store.conversations[GLOBAL]?.length && (
           <div className="unassigned-history">
-            <span>未关联项目</span>
+            <span>{t('未关联项目')}</span>
             {store.conversations[GLOBAL].map((chat) => (
               <button
                 className="project-session"
@@ -165,21 +166,24 @@ export function ProjectTree({
               >
                 <MessageSquare size={12} />
                 <span>{chat.title}</span>
-                <small>草稿</small>
+                <small>{t('草稿')}</small>
               </button>
             ))}
           </div>
         )}
       </div>
       <Modal
-        title="移除项目？"
-        description={`仅移除 ${removing?.name ?? ''} 的 Rovide 记录。真实文件与原生 Agent 历史不会删除，已有终端继续运行。`}
+        title={t('移除项目？')}
+        description={t(
+          '仅移除 {0} 的 Rovide 记录。真实文件与原生 Agent 历史不会删除，已有终端继续运行。',
+          removing?.name ?? '',
+        )}
         open={!!removing}
         onClose={() => setRemoving(null)}
       >
         <div className="dialog-actions">
           <Button variant="outline" onClick={() => setRemoving(null)}>
-            取消
+            {t('取消')}
           </Button>
           <Button
             onClick={() => {
@@ -187,7 +191,7 @@ export function ProjectTree({
               setRemoving(null);
             }}
           >
-            移除记录
+            {t('移除记录')}
           </Button>
         </div>
       </Modal>

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -60,7 +61,7 @@ export function KeyExportPanel({
                 ...previous.sessions[id],
                 status: 'closed',
                 code: null,
-                message: '终端已关闭，上传结果未知。',
+                message: t('终端已关闭，上传结果未知。'),
               };
       }
       if (Object.keys(changes).length) onResults(changes);
@@ -86,7 +87,7 @@ export function KeyExportPanel({
           { type: 'upload', hostId: id, privatePath: keyFile.privatePath },
           'Export public key · ' + (host?.name ?? id),
         );
-        if (typeof terminal !== 'string') throw Error('无法创建上传终端');
+        if (typeof terminal !== 'string') throw Error(t('无法创建上传终端'));
         next[id] = terminal;
         onJobs({ ...next });
         await startBackgroundUpload(terminal);
@@ -120,13 +121,14 @@ export function KeyExportPanel({
         Key properties
       </button>
       <p className="key-help">
-        选择目标主机，将公钥安装至对应用户的
-        authorized_keys。需要认证时，打开上传终端继续。
+        {t(
+          '选择目标主机，将公钥安装至对应用户的 authorized_keys。需要认证时，打开上传终端继续。',
+        )}
       </p>
       <label className="library-search export-host-search">
         <Search size={14} />
         <input
-          aria-label="搜索导出目标"
+          aria-label={t('搜索导出目标')}
           placeholder="Search hosts"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -194,10 +196,10 @@ export function KeyExportPanel({
                   )}
                   <span>
                     {success
-                      ? '公钥已安装'
+                      ? t('公钥已安装')
                       : failed
-                        ? errors[host.id] || status?.message || '上传失败'
-                        : '上传中 · 如需认证请打开终端'}
+                        ? errors[host.id] || status?.message || t('上传失败')
+                        : t('上传中 · 如需认证请打开终端')}
                   </span>
                   {id && (
                     <button
@@ -209,7 +211,7 @@ export function KeyExportPanel({
                         )
                       }
                     >
-                      打开终端
+                      {t('打开终端')}
                     </button>
                   )}
                 </div>
@@ -218,7 +220,7 @@ export function KeyExportPanel({
           );
         })}
       </div>
-      {!hosts.length && <p className="quiet-empty">没有可选择的主机</p>}
+      {!hosts.length && <p className="quiet-empty">{t('没有可选择的主机')}</p>}
     </PropertyPanel>
   );
 }

@@ -1,0 +1,630 @@
+/* Settings use separate surfaces and whitespace instead of row dividers. */
+:root[data-ui-style] .settings-panel-layout .settings-row {
+  border: 0;
+  margin: 8px 0;
+  padding: 16px;
+  border-radius: var(--ui-radius);
+  background: var(--vault-field);
+  gap: 20px;
+}
+:root[data-ui-style] .settings-panel-layout .settings-row:focus-within {
+  background: var(--vault-hover);
+}
+.settings-group {
+  margin: 0 0 28px;
+}
+.settings-group > header {
+  margin: 22px 2px 14px;
+}
+.settings-group > header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--vault-ink);
+}
+.settings-group > header p {
+  margin: 7px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--vault-secondary);
+}
+.duration-preview {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 16px;
+  border-radius: var(--ui-radius);
+  background: var(--vault-selected);
+}
+.duration-preview > span {
+  font-size: 11px;
+  color: var(--vault-secondary);
+}
+.duration-preview code {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vault-action);
+  overflow-wrap: anywhere;
+}
+.status-preview {
+  padding: 18px;
+  border-radius: var(--ui-panel-radius);
+  background: var(--vault-field);
+}
+.status-preview > small {
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  color: var(--vault-secondary);
+}
+.status-preview > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+}
+.status-preview > div > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--vault-hover);
+  padding: 7px 10px;
+  color: var(--vault-ink);
+  font-size: 12px;
+}
+.status-preview[data-appearance='minimal'] > div > span {
+  background: none;
+}
+.status-preview[data-density='compact'] > div > span {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+:root[data-ui-style] .status-bar {
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
+  padding: 4px 10px;
+  gap: 5px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  align-items: center;
+}
+:root[data-ui-style] .status-bar[data-density='compact'] {
+  height: 30px;
+  min-height: 30px;
+  padding-block: 3px;
+  gap: 3px;
+}
+.status-bar > button[data-status] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--vault-field);
+  color: var(--vault-secondary);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.status-bar > button[data-status]:is(:hover, [aria-expanded='true']) {
+  background: var(--vault-selected);
+  color: var(--vault-action);
+}
+.status-bar[data-appearance='minimal'] > button[data-status] {
+  background: transparent;
+}
+.status-bar[data-density='compact'] > button[data-status] {
+  min-height: 23px;
+  padding: 3px 6px;
+  font-size: 10px;
+  gap: 4px;
+}
+.status-bar[data-labels='false'] .status-label {
+  display: none;
+}
+.status-bar .status-context-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-bar .status-context-path {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-bar > button[data-status='Project'] {
+  color: var(--vault-ink);
+}
+.status-bar > button b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.status-bar > button small {
+  color: var(--vault-secondary);
+  font-size: inherit;
+}
+.status-bar > button[data-tone='live'] {
+  color: var(--vault-action);
+}
+.status-bar > button[data-tone='error'] {
+  color: var(--vault-danger);
+  background: color-mix(in srgb, var(--vault-danger) 8%, var(--vault-surface));
+}
+.status-bar > button[data-tone='busy'] {
+  color: var(--vault-action);
+  background: var(--vault-selected);
+}
+.status-local-clock {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+  color: var(--vault-ink);
+}
+.status-spacer {
+  flex: 1 0 6px;
+}
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--vault-secondary);
+  opacity: 0.65;
+}
+.status-dot[data-state='connected'] {
+  background: var(--vault-action);
+  opacity: 1;
+}
+:root[data-ui-style] .status-dashboard.status-popover {
+  width: min(480px, calc(100vw - 24px));
+  max-height: min(680px, calc(100dvh - 80px));
+  bottom: 46px;
+  padding: 24px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-panel-radius);
+  color: var(--vault-ink);
+  box-shadow: 0 14px 48px #0003;
+}
+.status-dashboard > h2,
+.status-dashboard > p {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.status-dashboard .modal-close {
+  right: 15px;
+  top: 15px;
+}
+.status-card-heading {
+  margin: 0 0 22px;
+  padding-right: 24px;
+}
+.status-eyebrow {
+  color: var(--vault-secondary);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.status-card-heading h3 {
+  margin: 8px 0 4px;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.status-card-heading p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--vault-secondary);
+  overflow-wrap: anywhere;
+}
+.status-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--ui-radius);
+  background: var(--vault-selected);
+  margin-bottom: 14px;
+}
+.status-hero > svg {
+  flex-shrink: 0;
+  color: var(--vault-action);
+}
+.status-hero > div {
+  min-width: 0;
+  flex: 1;
+}
+.status-hero strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.status-hero div > span {
+  display: block;
+  margin-top: 6px;
+  color: var(--vault-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.status-state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  color: var(--vault-secondary);
+  background: var(--vault-hover);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.status-state-badge::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.status-state-badge:is(
+  [data-state='connected'],
+  [data-state='running'],
+  [data-state='connecting']
+) {
+  color: var(--vault-action);
+}
+.status-state-badge[data-state='error'] {
+  color: var(--vault-danger);
+}
+.status-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.status-metric-grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.status-metric {
+  padding: 15px;
+  background: var(--vault-field);
+  border-radius: var(--ui-radius);
+  min-width: 0;
+}
+.status-metric > span {
+  display: block;
+  color: var(--vault-secondary);
+  font-size: 11px;
+  margin-bottom: 9px;
+}
+.status-metric > strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.status-metric[data-tone='error'] > strong {
+  color: var(--vault-danger);
+}
+.status-metric:is([data-tone='live'], [data-tone='busy']) > strong {
+  color: var(--vault-action);
+}
+.status-info-grid {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.status-info-grid > div {
+  padding: 12px 14px;
+  background: var(--vault-field);
+  border-radius: var(--ui-radius);
+}
+.status-info-grid dt {
+  font-size: 10px;
+  color: var(--vault-secondary);
+}
+.status-info-grid dd {
+  font-size: 12px;
+  margin: 6px 0 0;
+  line-height: 1.6;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.status-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.status-card-actions button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--vault-selected);
+  color: var(--vault-action);
+  border-radius: var(--ui-radius);
+  font-size: 11px;
+}
+.status-copy-notice {
+  margin-bottom: 0;
+  font-size: 11px;
+  color: var(--vault-secondary);
+}
+.status-dashboard .status-session-list {
+  display: grid;
+  gap: 8px;
+}
+.status-dashboard .status-session-list > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--ui-radius);
+  background: var(--vault-field);
+  text-align: start;
+  border: 0;
+}
+.status-dashboard .status-session-list > button:is(:hover, .selected) {
+  background: var(--vault-selected);
+}
+.status-dashboard .status-session-list > button > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.status-session-icon {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--vault-hover);
+  color: var(--vault-action);
+}
+.status-session-list strong {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.status-session-list small {
+  display: block;
+  margin-top: 5px;
+  color: var(--vault-secondary);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.status-empty {
+  padding: 26px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--vault-secondary);
+}
+.status-empty strong {
+  font-size: 14px;
+  color: var(--vault-ink);
+}
+.status-empty p,
+.status-explanation {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--vault-secondary);
+}
+.status-event-history h4 {
+  font-size: 12px;
+  margin: 20px 0 12px;
+}
+.status-event-history > div {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--vault-field);
+  border-radius: var(--ui-radius);
+}
+.status-event-history > div > div {
+  min-width: 0;
+  flex: 1;
+}
+.status-event-history strong {
+  font-size: 12px;
+  display: block;
+}
+.status-event-history small {
+  font-size: 10px;
+  display: block;
+  color: var(--vault-secondary);
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.status-event-history time {
+  font-size: 10px;
+  color: var(--vault-secondary);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.status-event-history > p {
+  font-size: 12px;
+  color: var(--vault-secondary);
+}
+.status-error-list article {
+  padding: 14px;
+  border-radius: var(--ui-radius);
+  background: color-mix(in srgb, var(--vault-danger) 6%, var(--vault-surface));
+  margin-bottom: 10px;
+}
+.status-error-list article > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--vault-danger);
+}
+.status-error-list p,
+.status-error-list pre {
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.resource-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.resource-toolbar > span {
+  margin-right: auto;
+}
+.resource-toolbar button {
+  padding: 7px;
+  display: flex;
+  border-radius: 7px;
+  background: var(--vault-field);
+  color: var(--vault-secondary);
+}
+.resource-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.resource-card {
+  min-width: 0;
+  padding: 16px;
+  background: var(--vault-field);
+  border-radius: var(--ui-radius);
+}
+.resource-card-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.resource-card-top strong {
+  font-size: 12px;
+  color: var(--vault-secondary);
+}
+.resource-card-top > span {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.resource-card-top small {
+  font-size: 14px;
+  color: var(--vault-secondary);
+  margin-left: 2px;
+  font-weight: 400;
+}
+.resource-gauge {
+  height: 5px;
+  background: var(--vault-pressed);
+  border-radius: 5px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.resource-gauge > span {
+  display: block;
+  width: var(--resource-progress);
+  height: 100%;
+  border-radius: 5px;
+  background: var(--vault-action);
+}
+.resource-card > small {
+  font-size: 10px;
+  color: var(--vault-secondary);
+}
+.resource-card svg {
+  display: block;
+  width: 100%;
+  height: 52px;
+  margin-top: 16px;
+  overflow: visible;
+}
+.resource-card polyline {
+  stroke: var(--vault-action);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.resource-chart-grid {
+  fill: none;
+  stroke: var(--vault-divider);
+  stroke-width: 1;
+}
+.resource-history-hint {
+  font-size: 10px;
+  line-height: 1.5;
+  margin: 16px 0 0;
+  color: var(--vault-secondary);
+}
+.resource-updated {
+  font-size: 10px;
+  color: var(--vault-secondary);
+  margin: 16px 0;
+}
+.resource-loading {
+  border-radius: var(--ui-radius);
+  padding: 24px;
+  background: var(--vault-field);
+  color: var(--vault-secondary);
+  font-size: 12px;
+}
+.resource-error {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--vault-danger);
+  line-height: 1.6;
+  background: var(--vault-field);
+  border-radius: var(--ui-radius);
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.resource-error button {
+  display: block;
+  margin-top: 8px;
+  text-decoration: underline;
+}
+.resource-sample-table {
+  font-size: 11px;
+  color: var(--vault-secondary);
+}
+.resource-sample-table summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.resource-sample-table table {
+  width: 100%;
+  border-spacing: 0 6px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.resource-sample-table td,
+.resource-sample-table th {
+  padding: 6px;
+  font-size: 11px;
+}
+@media (max-width: 850px) {
+  :root[data-ui-style] .settings-panel-layout .settings-row {
+    padding: 14px;
+    gap: 12px;
+  }
+  .status-bar .status-context-name {
+    max-width: 120px;
+  }
+  .status-bar .status-context-path {
+    max-width: 140px;
+  }
+}

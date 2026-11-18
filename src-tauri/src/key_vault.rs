@@ -212,32 +212,53 @@ pub fn generate(store: &ConfigStore, name: &str, algorithm: &str) -> Result<Publ
     register(store, &path, name, false)
 }
 pub fn pick_file() -> Result<Option<String>, String> {
+    pick_local_path(false, true)
+}
+pub fn pick_transfer_path(save: bool) -> Result<Option<String>, String> {
+    pick_local_path(save, false)
+}
+fn pick_local_path(save: bool, private_key: bool) -> Result<Option<String>, String> {
+    let title = if private_key {
+        "Select SSH private key"
+    } else if save {
+        "Save downloaded file"
+    } else {
+        "Select file to upload"
+    };
     #[cfg(windows)]
     let mut cmd = {
         let mut c = Command::new(
             PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()))
                 .join("System32/WindowsPowerShell/v1.0/powershell.exe"),
         );
-        c.args(["-NoProfile","-Sta","-Command","Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Title='Select SSH private key'; if($d.ShowDialog() -eq 'OK'){[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write($d.FileName)}"]);
+        let dialog = if save {
+            "SaveFileDialog"
+        } else {
+            "OpenFileDialog"
+        };
+        let script = format!("Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.{dialog}; $d.Title='{title}'; if($d.ShowDialog() -eq 'OK'){{[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write($d.FileName)}}");
+        c.args(["-NoProfile", "-Sta", "-Command", &script]);
         c
     };
     #[cfg(target_os = "macos")]
     let mut cmd = {
         let mut c = Command::new("osascript");
-        c.args([
-            "-e",
-            "try",
-            "-e",
-            "POSIX path of (choose file with prompt \"Select SSH private key\")",
-            "-e",
-            "end try",
-        ]);
+        let action = if save {
+            "choose file name"
+        } else {
+            "choose file"
+        };
+        let script = format!("POSIX path of ({action} with prompt \"{title}\")");
+        c.args(["-e", "try", "-e", &script, "-e", "end try"]);
         c
     };
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut cmd = {
         let mut c = Command::new("zenity");
-        c.args(["--file-selection", "--title=Select SSH private key"]);
+        c.args(["--file-selection", "--title", title]);
+        if save {
+            c.arg("--save");
+        }
         c
     };
     #[cfg(windows)]

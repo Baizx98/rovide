@@ -174,4 +174,16 @@ describe('remote documents', () => {
     e.closeGroup(g);
     expect(useRemoteDocuments.getState().files).toEqual({});
   });
+  it('reorders editor files without replacing the active document', () => {
+    const editors = useRemoteEditors.getState();
+    const group = editors.create();
+    const other = { ...file, path: '/second.txt' };
+    editors.open(group, file);
+    editors.open(group, other);
+    editors.reorder(group, documentId(other), documentId(file));
+    expect(useRemoteEditors.getState().groups[group]).toMatchObject({
+      files: [other, file],
+      active: documentId(other),
+    });
+  });
 });

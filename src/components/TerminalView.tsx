@@ -1,4 +1,6 @@
+import { t, ui } from '../lib/i18n';
 import { recoveryNotice } from '../lib/terminal-recovery';
+import { connectionPrompt } from '../lib/connection-prompt';
 import { HostIcon, HostSummary } from './HostIdentity';
 import { useEffect, useRef, useState } from 'react';
 import { Power, RotateCw, LoaderCircle, Unplug } from 'lucide-react';
@@ -9,6 +11,7 @@ import {
   hasTerminal,
   restoreTerminal,
   queueTerminal,
+  sendConnectionInput,
   useTerminalStatus,
 } from '../lib/terminal-runtime';
 import type { WorkTab } from '../lib/store';
@@ -67,18 +70,20 @@ export function TerminalTabInfo(props: TerminalProps) {
   }, [props.host]);
   const username = props.host?.username || resolvedUser;
   const labels = {
-    idle: '未连接',
-    connecting: '连接中',
-    connected: '已连接',
-    running: '运行中',
-    closed: '已断开',
-    error: '连接异常',
+    idle: t('未连接'),
+    connecting: t('连接中'),
+    connected: t('已连接'),
+    running: t('运行中'),
+    closed: t('已断开'),
+    error: t('连接异常'),
   };
   return (
     <div className="terminal-tab-info">
       <span
         className="terminal-user"
-        title={username ? 'SSH 用户' : '用户名沿用 SSH Config，未单独解析'}
+        title={
+          username ? t('SSH 用户') : t('用户名沿用 SSH Config，未单独解析')
+        }
       >
         {username || 'SSH Config'}
       </span>
@@ -88,13 +93,13 @@ export function TerminalTabInfo(props: TerminalProps) {
         aria-label={labels[status?.status ?? 'idle']}
       >
         <i />
-        {status?.status === 'connecting' && <small>连接中</small>}
+        {status?.status === 'connecting' && <small>{t('连接中')}</small>}
       </span>
       {running ? (
         <button
           className="icon-button"
-          title="断开"
-          aria-label="断开终端"
+          title={t('断开')}
+          aria-label={t('断开终端')}
           onClick={() => disconnectTerminal(props.tab.id)}
         >
           <Power size={14} />
@@ -104,8 +109,8 @@ export function TerminalTabInfo(props: TerminalProps) {
         props.host && (
           <button
             className="icon-button"
-            title="重新连接"
-            aria-label="重新连接终端"
+            title={t('重新连接')}
+            aria-label={t('重新连接终端')}
             disabled={!desktop || !props.visible}
             onClick={connect}
           >
@@ -151,10 +156,21 @@ export function TerminalView(
   }, [status?.status, retried]);
   const recovery = recoveryNotice(status, retried);
   const [showLogs, setShowLogs] = useState(false);
+  const [submittedPrompt, setSubmittedPrompt] = useState('');
+  const [manualAuth, setManualAuth] = useState(false);
+  const [authValue, setAuthValue] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
   useEffect(() => {
-    if (status?.status === 'error') setShowLogs(true);
-    if (status?.status === 'connecting') setShowLogs(false);
-  }, [status?.status]);
+    setShowLogs(false);
+    setSubmittedPrompt('');
+    setManualAuth(false);
+    setAuthValue('');
+    setAuthError('');
+  }, [status?.startedAt]);
+  const prompt = connectionPrompt(status?.connectionOutput);
+  const awaitingInput =
+    !!prompt && submittedPrompt !== status?.connectionOutput;
   const [everConnected, setEverConnected] = useState(false);
   useEffect(() => {
     if (status?.status === 'connected' || status?.status === 'running')
@@ -223,12 +239,12 @@ export function TerminalView(
         <div className="terminal-tools">
           <span>{tab.directory ?? host?.target ?? ''}</span>
           <div>
-            {status?.status === 'connecting' && <small>连接中…</small>}
+            {status?.status === 'connecting' && <small>{t('连接中…')}</small>}
             {running ? (
               <button
                 className="icon-button"
-                title="断开"
-                aria-label="断开终端"
+                title={t('断开')}
+                aria-label={t('断开终端')}
                 onClick={() => disconnectTerminal(tab.id)}
               >
                 <Power size={14} />
@@ -241,8 +257,8 @@ export function TerminalView(
               ['ssh', 'local', 'wsl'].includes(status?.operation ?? '') && (
                 <button
                   className="icon-button"
-                  title="重新连接"
-                  aria-label="重新连接终端"
+                  title={t('重新连接')}
+                  aria-label={t('重新连接终端')}
                   disabled={!desktop || !visible}
                   onClick={connect}
                 >
@@ -256,90 +272,231 @@ export function TerminalView(
       <div
         className={progress ? 'connection-card-shell' : 'terminal-live-shell'}
       >
-        {progress && (
-          <div className="connection-progress">
-            <header className="connection-card-heading">
-              <HostIcon host={host} size={32} />
-              <div>
-                <h3>{host?.name}</h3>
-                <HostSummary host={host} />
-              </div>
-              <button
-                className="connection-log-toggle"
-                onClick={() => setShowLogs((v) => !v)}
-                aria-expanded={showLogs}
-              >
-                {showLogs ? 'Hide logs' : 'Show logs'}
-              </button>
-            </header>
-            <div
-              className={'connection-route ' + (ended ? 'ended' : '')}
-              role="progressbar"
-              aria-label={ended ? 'Connection ended' : 'Connecting'}
-            >
-              <span />
-              <i />
-            </div>
-            <strong>
-              {status?.status === 'connecting'
-                ? 'Connecting…'
-                : status?.status === 'closed'
-                  ? 'Disconnected'
-                  : 'Connection failed'}
-            </strong>
-            {ended && status?.message && (
-              <p className="connection-error-detail">{status.message}</p>
-            )}
-            {ended && (
-              <div className="connection-actions">
-                <Button variant="outline" onClick={props.onClose}>
-                  Close
-                </Button>
-                <Button variant="outline" onClick={props.onEdit}>
-                  Edit Host
-                </Button>
-                <Button onClick={connect}>Start over</Button>
-              </div>
-            )}
-            {!ended && (
-              <div className="connection-actions">
-                <Button variant="outline" onClick={props.onClose}>
-                  Close
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
         <div
-          className="terminal-screen"
-          ref={ref}
-          style={{
-            display: initialized && (!progress || showLogs) ? 'block' : 'none',
-          }}
-          aria-label={`${tab.title} 交互终端`}
-        />
+          className={progress ? 'connection-progress' : 'terminal-live-content'}
+        >
+          {progress && (
+            <>
+              <header className="connection-card-heading">
+                <HostIcon host={host} size={32} />
+                <div>
+                  <h3>{host?.name}</h3>
+                  <HostSummary host={host} />
+                </div>
+                <button
+                  className="connection-log-toggle"
+                  onClick={() => setShowLogs((v) => !v)}
+                  aria-expanded={showLogs}
+                >
+                  {showLogs
+                    ? ui('Hide logs', '隐藏日志')
+                    : ui('Show logs', '显示日志')}
+                </button>
+              </header>
+              <div
+                className={'connection-route ' + (ended ? 'ended' : '')}
+                role="progressbar"
+                aria-label={
+                  ended
+                    ? ui('Connection ended', '连接已结束')
+                    : ui('Connecting', '连接中')
+                }
+              >
+                <span />
+                <i />
+              </div>
+              <strong>
+                {status?.status === 'connecting'
+                  ? t('连接中…')
+                  : status?.status === 'closed'
+                    ? t('已断开')
+                    : ui('Connection failed', '连接失败')}
+              </strong>
+            </>
+          )}
+          <div
+            className={progress ? 'connection-log' : 'terminal-output'}
+            style={{
+              display: progress && !showLogs ? 'none' : undefined,
+            }}
+          >
+            {progress && showLogs && (
+              <ol
+                className="connection-log-events"
+                aria-label={ui('Connection log', '连接日志')}
+                aria-live="polite"
+              >
+                {status?.startedAt && (
+                  <li>
+                    <time>
+                      {new Date(status.startedAt).toLocaleTimeString()}
+                    </time>
+                    <span>
+                      {ui('Opening SSH connection to', '正在连接至')}{' '}
+                      {host?.target}
+                    </span>
+                  </li>
+                )}
+                {status?.ptyStartedAt && (
+                  <li>
+                    <time>
+                      {new Date(status.ptyStartedAt).toLocaleTimeString()}
+                    </time>
+                    <span>
+                      {ui(
+                        'SSH process started. Waiting for the remote shell.',
+                        'SSH 进程已启动，正在等待远端 Shell。',
+                      )}
+                    </span>
+                  </li>
+                )}
+                {ended && (
+                  <li>
+                    <span>
+                      {status?.message ||
+                        ui(
+                          'The connection ended before the remote shell was ready.',
+                          '远端 Shell 就绪前连接已结束。',
+                        )}
+                    </span>
+                  </li>
+                )}
+              </ol>
+            )}
+            {progress && showLogs && status?.connectionOutput?.trim() && (
+              <pre className="connection-log-output">
+                {status.connectionOutput}
+              </pre>
+            )}
+            {progress &&
+              showLogs &&
+              !ended &&
+              !awaitingInput &&
+              !manualAuth && (
+                <button
+                  className="connection-log-toggle"
+                  onClick={() => setManualAuth(true)}
+                >
+                  {ui('Send verification input…', '发送验证输入…')}
+                </button>
+              )}
+            <div
+              className={
+                'terminal-screen' +
+                (progress ? ' connection-terminal-buffer' : '')
+              }
+              aria-hidden={progress}
+              ref={ref}
+              style={{
+                display:
+                  initialized && (!progress || (status?.hasOutput && showLogs))
+                    ? 'block'
+                    : 'none',
+              }}
+              aria-label={t('{0} 交互终端', tab.title)}
+            />
+          </div>
+
+          {progress && ended && !showLogs && (
+            <p className="connection-error-summary">
+              {status?.code != null
+                ? ui('Exit code ' + status.code, '退出码 ' + status.code)
+                : ui(
+                    'Show logs for the failure reason.',
+                    '显示日志可查看失败原因。',
+                  )}
+            </p>
+          )}
+          {progress && !ended && (awaitingInput || manualAuth) && (
+            <div className="connection-auth">
+              <form
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (authBusy) return;
+                  setAuthBusy(true);
+                  setAuthError('');
+                  try {
+                    await sendConnectionInput(tab.id, authValue);
+                    setSubmittedPrompt(status?.connectionOutput ?? '');
+                    setManualAuth(false);
+                    setAuthValue('');
+                  } catch (error) {
+                    setAuthError(String(error));
+                  } finally {
+                    setAuthBusy(false);
+                  }
+                }}
+              >
+                <label>
+                  {prompt === 'confirmation'
+                    ? ui(
+                        'Confirm host fingerprint (yes/no)',
+                        '确认主机指纹（yes/no）',
+                      )
+                    : ui(
+                        'SSH password or verification code',
+                        'SSH 密码或验证码',
+                      )}
+                  <input
+                    autoFocus
+                    type={prompt === 'confirmation' ? 'text' : 'password'}
+                    autoComplete="off"
+                    value={authValue}
+                    disabled={authBusy}
+                    onChange={(event) => setAuthValue(event.target.value)}
+                  />
+                </label>
+                <Button type="submit" disabled={authBusy}>
+                  {ui('Send', '发送')}
+                </Button>
+                {authError && <p role="alert">{authError}</p>}
+              </form>
+            </div>
+          )}
+          {progress && ended && (
+            <div className="connection-actions">
+              <Button variant="outline" onClick={props.onClose}>
+                {t('关闭')}
+              </Button>
+              <Button variant="outline" onClick={props.onEdit}>
+                {ui('Edit host', '编辑主机')}
+              </Button>
+              <Button onClick={connect}>{t('重新连接')}</Button>
+            </div>
+          )}
+          {progress && !ended && (
+            <div className="connection-actions">
+              <Button variant="outline" onClick={props.onClose}>
+                {t('关闭')}
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
       {props.compactConnection && status?.status === 'connecting' && (
         <div className="compact-connecting">
           <LoaderCircle className="spin" size={13} />
-          Connecting…
+          {t('连接中…')}
         </div>
       )}
       {!progress && recovery && (
         <div
           className={'terminal-inline-notice ' + recovery.phase}
-          title={recovery.detail}
+          title={recovery.detail
+            .split(' · ')
+            .map((part) => t(part))
+            .join(' · ')}
           role="status"
         >
           <Unplug size={14} />
           <div>
-            <strong>{recovery.label}</strong>
+            <strong>{t(recovery.label)}</strong>
           </div>
           {ended && (
             <>
               {props.onEdit && (
                 <button className="inline-edit" onClick={props.onEdit}>
-                  Edit Host
+                  {ui('Edit Host', '编辑主机')}
                 </button>
               )}
               <Button
@@ -347,14 +504,14 @@ export function TerminalView(
                 disabled={!desktop || !visible}
                 onClick={connect}
               >
-                重连 · 新 Shell
+                {t('重连 · 新 Shell')}
               </Button>
               <button
                 className="inline-close"
-                aria-label="关闭终端"
+                aria-label={t('关闭终端')}
                 onClick={props.onClose}
               >
-                关闭
+                {t('关闭')}
               </button>
             </>
           )}

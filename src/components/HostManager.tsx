@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { useVaultTabs, panels, boardName } from '../lib/vault-tabs';
 import { useDockStore } from '../lib/dock-store';
 import { groups } from '../lib/dock';
@@ -106,6 +107,8 @@ function HostLibrary({
   );
   const [usernameHost, setUsernameHost] = useState<Host | null>(null);
   const [username, setUsername] = useState('');
+  const [usernameBusy, setUsernameBusy] = useState(false);
+  const [usernameError, setUsernameError] = useState('');
   const [emptyDiscard, setEmptyDiscard] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
   const [query, setQuery] = useState(''),
@@ -143,6 +146,7 @@ function HostLibrary({
     if (h.source === 'app' && !h.username && !h.identityId) {
       setUsernameHost(h);
       setUsername('');
+      setUsernameError('');
       return;
     }
     if (h.id.startsWith('draft:')) {
@@ -191,18 +195,18 @@ function HostLibrary({
         <VaultToolbar
           query={query}
           onQuery={setQuery}
-          placeholder="Search hosts"
+          placeholder={ui('Search hosts', '搜索主机')}
           actions={
             <div className="host-toolbar-actions">
               <AnchoredPopover
-                label="筛选标签"
+                label={t('筛选标签')}
                 icon={<Tags size={16} />}
                 active={!!tags.length}
               >
                 <div className="tag-filter-heading">
-                  <strong>标签</strong>
+                  <strong>{t('标签')}</strong>
                   {!!tags.length && (
-                    <button onClick={() => setTags([])}>清除</button>
+                    <button onClick={() => setTags([])}>{t('清除')}</button>
                   )}
                 </div>
                 {allTags.length ? (
@@ -227,7 +231,7 @@ function HostLibrary({
                     <span>
                       <Tag size={23} fill="currentColor" strokeWidth={1.2} />
                     </span>
-                    <strong>Add tags</strong>
+                    <strong>{ui('Add tags', '添加标签')}</strong>
                     <p>
                       Tags help you filter your hosts.
                       <br />
@@ -238,14 +242,14 @@ function HostLibrary({
               </AnchoredPopover>
               <div className="view-switch">
                 <button
-                  aria-label="网格展示"
+                  aria-label={t('网格展示')}
                   aria-pressed={preferences.hostView === 'grid'}
                   onClick={() => preferences.set({ hostView: 'grid' })}
                 >
                   <Grid2X2 size={15} />
                 </button>
                 <button
-                  aria-label="列表展示"
+                  aria-label={t('列表展示')}
                   aria-pressed={preferences.hostView === 'list'}
                   onClick={() => preferences.set({ hostView: 'list' })}
                 >
@@ -254,8 +258,8 @@ function HostLibrary({
               </div>
               <button
                 className="icon-button"
-                aria-label="刷新主机"
-                title="刷新主机"
+                aria-label={t('刷新主机')}
+                title={t('刷新主机')}
                 disabled={!desktop}
                 onClick={() => void refresh()}
               >
@@ -263,8 +267,8 @@ function HostLibrary({
               </button>
               <button
                 className="icon-button"
-                aria-label="打开本地终端"
-                title="打开本地终端"
+                aria-label={t('打开本地终端')}
+                title={t('打开本地终端')}
                 disabled={!desktop}
                 onClick={() => onLaunch({ type: 'local' }, 'Local Terminal')}
               >
@@ -276,7 +280,7 @@ function HostLibrary({
                 onClick={() => open({ ...blank })}
               >
                 <Plus size={14} />
-                New Host
+                {ui('New Host', '新建主机')}
               </Button>
             </div>
           }
@@ -291,7 +295,9 @@ function HostLibrary({
         >
           {editing && !editing.id && (
             <VaultCard
-              title={preview?.name || preview?.target || 'New Host'}
+              title={
+                preview?.name || preview?.target || ui('New Host', '新建主机')
+              }
               icon={<HostIcon host={preview ?? editing} size={26} />}
               detail={<HostSummary host={preview ?? editing} />}
               selected
@@ -333,7 +339,7 @@ function HostLibrary({
                 ...(boards.length
                   ? [
                       {
-                        label: 'Add to Board',
+                        label: ui('Add to Board', '添加到分屏'),
                         action: () => {},
                         children: boards.map((scope, i) => ({
                           label: boardName(i),
@@ -360,12 +366,15 @@ function HostLibrary({
                     ]
                   : []),
                 {
-                  label: 'Quick Connect',
+                  label: ui('Quick Connect', '快速连接'),
                   action: () => connectHost(h),
                 },
-                { label: 'Edit host details', action: () => open(h) },
                 {
-                  label: 'Remove',
+                  label: ui('Edit host details', '编辑主机详情'),
+                  action: () => open(h),
+                },
+                {
+                  label: ui('Remove', '移除'),
                   action: () => guard.request(() => setRemove(h)),
                   disabled: h.source === 'system',
                   danger: true,
@@ -375,7 +384,9 @@ function HostLibrary({
           ))}
         </div>
         {!filtered.length && (
-          <p className="quiet-empty">{query ? '没有匹配的主机' : '暂无主机'}</p>
+          <p className="quiet-empty">
+            {query ? t('没有匹配的主机') : t('暂无主机')}
+          </p>
         )}
         {inventory?.warnings.map((w, i) => (
           <div key={i} className="inline-error">
@@ -413,14 +424,14 @@ function HostLibrary({
         />
       )}
       <Modal
-        title="放弃编辑？"
-        description="尚未填写主机名称或地址。"
+        title={t('放弃编辑？')}
+        description={t('尚未填写主机名称或地址。')}
         open={emptyDiscard}
         onClose={() => setEmptyDiscard(false)}
       >
         <div className="dialog-actions">
           <Button variant="outline" onClick={() => setEmptyDiscard(false)}>
-            返回
+            {t('返回')}
           </Button>
           <Button
             onClick={() => {
@@ -434,56 +445,95 @@ function HostLibrary({
         </div>
       </Modal>
       <Modal
-        title="Username"
-        description={usernameHost?.name ?? ''}
+        title={ui('SSH username', 'SSH 用户名')}
+        description="Enter the account to use for this connection."
+        className="ssh-username-dialog"
         open={!!usernameHost}
-        onClose={() => setUsernameHost(null)}
+        onClose={() => {
+          if (!usernameBusy) setUsernameHost(null);
+        }}
       >
-        <input
-          aria-label="SSH Username"
-          placeholder="Username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-        />
-        <div className="dialog-actions">
-          <Button variant="outline" onClick={() => setUsernameHost(null)}>
-            关闭
-          </Button>
-          <Button
-            disabled={!username.trim()}
-            onClick={() => {
-              if (!usernameHost) return;
-              void backend
-                .saveHost({
-                  ...usernameHost,
-                  id: usernameHost.id.startsWith('draft:')
-                    ? ''
-                    : usernameHost.id,
-                  name: usernameHost.name || usernameHost.target,
-                  username: username.trim(),
-                })
-                .then(async (h) => {
-                  await refresh();
-                  setUsernameHost(null);
-                  onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
-                })
-                .catch((e) => setActionError(String(e)));
-            }}
-          >
-            继续并保存
-          </Button>
-        </div>
+        {usernameHost && (
+          <div className="ssh-username-host">
+            <HostIcon host={usernameHost} size={28} />
+            <div>
+              <strong>{usernameHost.name || usernameHost.target}</strong>
+              <small>{usernameHost.target}</small>
+            </div>
+          </div>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!usernameHost || !username.trim() || usernameBusy) return;
+            setUsernameBusy(true);
+            setUsernameError('');
+            void backend
+              .saveHost({
+                ...usernameHost,
+                id: usernameHost.id.startsWith('draft:') ? '' : usernameHost.id,
+                name: usernameHost.name || usernameHost.target,
+                username: username.trim(),
+              })
+              .then(async (h) => {
+                if (usernameHost.id.startsWith('draft:'))
+                  useVaultData.setState((s) => ({
+                    hostDrafts: s.hostDrafts.filter(
+                      (host) => host.id !== usernameHost.id,
+                    ),
+                  }));
+                await refresh();
+                setUsernameHost(null);
+                onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
+              })
+              .catch((error) => setUsernameError(String(error)))
+              .finally(() => setUsernameBusy(false));
+          }}
+        >
+          <label className="icon-field">
+            <UserRound size={16} />
+            <input
+              autoFocus
+              autoComplete="username"
+              disabled={usernameBusy}
+              aria-label={ui('SSH Username', 'SSH 用户名')}
+              placeholder={ui('Username', '用户名')}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </label>
+          {usernameError && (
+            <p className="inline-error" role="alert">
+              {usernameError}
+            </p>
+          )}
+          <div className="dialog-actions">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={usernameBusy}
+              onClick={() => setUsernameHost(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!username.trim() || usernameBusy}>
+              {usernameBusy ? 'Saving…' : 'Save and connect'}
+            </Button>
+          </div>
+        </form>
       </Modal>
       {guard.confirmation}
       <Modal
-        title="删除主机？"
-        description="仅移除 Rovide 主机记录，不会删除 Identity、SSH Key 或真实文件。"
+        title={t('删除主机？')}
+        description={t(
+          '仅移除 Rovide 主机记录，不会删除 Identity、SSH Key 或真实文件。',
+        )}
         open={!!remove}
         onClose={() => setRemove(null)}
       >
         <div className="dialog-actions">
           <Button variant="outline" onClick={() => setRemove(null)}>
-            取消
+            {t('取消')}
           </Button>
           <Button
             onClick={() => {
@@ -499,7 +549,7 @@ function HostLibrary({
                 .catch((e) => setActionError(String(e)));
             }}
           >
-            删除
+            {t('删除')}
           </Button>
         </div>
       </Modal>
@@ -567,7 +617,7 @@ function HostEditor({
           setKeys(k);
           setIdentities(i);
         })
-        .catch(() => setError('无法读取本机凭据'));
+        .catch(() => setError(t('无法读取本机凭据')));
   };
   useEffect(load, []);
   useEffect(
@@ -590,11 +640,11 @@ function HostEditor({
   const save = async (connect: boolean) => {
     setError('');
     if (!value.target.trim()) {
-      setError('请输入主机地址');
+      setError(t('请输入主机地址'));
       return;
     }
     if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) {
-      setError('端口范围：1–65535');
+      setError(t('端口范围：1–65535'));
       return;
     }
     setBusy(true);
@@ -629,7 +679,7 @@ function HostEditor({
       return true;
     }
     if (password || proxyPassword) {
-      setError('请输入地址以保存凭据');
+      setError(t('请输入地址以保存凭据'));
       return true;
     }
     return false;
@@ -694,7 +744,9 @@ function HostEditor({
     );
   return (
     <PropertyPanel
-      title={host.id ? 'Host Properties' : 'New Host'}
+      title={
+        host.id ? ui('Host Properties', '主机属性') : ui('New Host', '新建主机')
+      }
       source={
         readonly
           ? `Local SSH Config · ${inventory?.systemConfigPath ?? ''}`
@@ -707,8 +759,8 @@ function HostEditor({
         !readonly && (
           <button
             className="icon-button"
-            title="Save Host"
-            aria-label="Save Host"
+            title={ui('Save Host', '保存主机')}
+            aria-label={ui('Save Host', '保存主机')}
             disabled={busy || !value.target.trim()}
             onClick={() => void save(false)}
           >
@@ -722,19 +774,19 @@ function HostEditor({
           disabled={busy || !value.target.trim()}
           onClick={() => void save(true)}
         >
-          Connect
+          {ui('Connect', '连接')}
         </Button>
       }
     >
-      {readonly && <p className="key-help">SSH Config · 只读</p>}
+      {readonly && <p className="key-help">{t('SSH Config · 只读')}</p>}
       <section className="property-section property-address">
-        <h3>Address</h3>
+        <h3>{ui('Address', '地址')}</h3>
         <div>
           <HostIcon host={value} size={25} />
           <input
-            aria-label="IP or Hostname"
+            aria-label={ui('IP or Hostname', 'IP 或主机名')}
             readOnly={readonly}
-            placeholder="IP or Hostname"
+            placeholder={ui('IP or Hostname', 'IP 或主机名')}
             value={
               readonly ? (resolved?.hostname ?? value.target) : value.target
             }
@@ -743,14 +795,14 @@ function HostEditor({
         </div>
       </section>
       <section className="property-section">
-        <h3>General</h3>
+        <h3>{ui('General', '常规')}</h3>
         <label className="icon-field">
           <TextCursorInput size={16} />
           <input
-            aria-label="Label"
+            aria-label={ui('Label', '名称')}
             disabled={readonly}
             value={value.name}
-            placeholder="Label"
+            placeholder={ui('Label', '名称')}
             maxLength={120}
             onChange={(e) => set('name', e.target.value)}
           />
@@ -758,20 +810,20 @@ function HostEditor({
         <label className="icon-field">
           <Tag size={16} />
           <input
-            aria-label="Tags"
+            aria-label={ui('Tags', '标签')}
             disabled={readonly}
             value={(value.tags ?? []).join(', ')}
-            placeholder="Tags"
+            placeholder={ui('Tags', '标签')}
             onChange={(e) => set('tags', e.target.value.split(/[,，]/))}
           />
         </label>
       </section>
       <section className="property-section">
-        <h3>SSH & Credentials</h3>
+        <h3>{ui('SSH & Credentials', 'SSH 与凭据')}</h3>
         <label className="host-port-line">
-          <span>SSH on</span>
+          <span>{ui('SSH on', 'SSH 端口')}</span>
           <input
-            aria-label="SSH Port"
+            aria-label={ui('SSH Port', 'SSH 端口')}
             disabled={readonly}
             inputMode="numeric"
             value={readonly ? (resolved?.port ?? port) : port}
@@ -783,14 +835,14 @@ function HostEditor({
         <label className="icon-field">
           <UserRound size={16} />
           <input
-            aria-label="Username"
+            aria-label={ui('Username', '用户名')}
             disabled={readonly}
             value={
               readonly
                 ? (resolved?.username ?? value.username ?? '')
                 : (value.username ?? '')
             }
-            placeholder="Username"
+            placeholder={ui('Username', '用户名')}
             onChange={(e) => set('username', e.target.value || null)}
           />
         </label>
@@ -798,11 +850,11 @@ function HostEditor({
           <label className="icon-field">
             <LockKeyhole size={16} />
             <input
-              aria-label="Password"
+              aria-label={ui('Password', '密码')}
               type="password"
               autoComplete="new-password"
               value={password}
-              placeholder="Password"
+              placeholder={ui('Password', '密码')}
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
@@ -811,11 +863,11 @@ function HostEditor({
           <label className="form-field">
             SSH Key files
             <textarea
-              aria-label="SSH Key files"
+              aria-label={ui('SSH Key files', 'SSH 密钥文件')}
               rows={4}
               readOnly
               value={resolved?.identityFiles.join('\n') ?? ''}
-              placeholder="读取中…"
+              placeholder={t('读取中…')}
             />
           </label>
         )}
@@ -878,7 +930,9 @@ function HostEditor({
               <button onClick={() => setNested('identity')}>
                 New Identity
               </button>
-              <button onClick={() => setNested('import')}>Import Key</button>
+              <button onClick={() => setNested('import')}>
+                {ui('Import Key', '导入密钥')}
+              </button>
               <button onClick={() => setNested('generate')}>
                 Generate Key
               </button>
@@ -894,7 +948,7 @@ function HostEditor({
               (value.jumpHosts?.length || value.proxyJump ? 'configured' : '')
             }
             onClick={() => setSubpage('chain')}
-            title="Host Chaining"
+            title={ui('Host Chaining', '跳板链')}
           >
             <Network size={16} />
             <span>
@@ -905,7 +959,7 @@ function HostEditor({
                         inventory?.hosts.find((h) => h.id === id)?.name ?? id,
                     )
                     .join(' → ')
-                : value.proxyJump || 'Host Chaining'}
+                : value.proxyJump || ui('Host Chaining', '跳板链')}
             </span>
             <ChevronRight size={14} />
           </button>
@@ -915,7 +969,7 @@ function HostEditor({
               (value.proxy || value.proxyCommand ? 'configured' : '')
             }
             onClick={() => setSubpage('proxy')}
-            title="Proxy"
+            title={ui('Proxy', '代理')}
           >
             <Globe size={16} />
             <span>
@@ -927,7 +981,7 @@ function HostEditor({
                   value.proxy.port
                 : value.proxyCommand
                   ? 'ProxyCommand'
-                  : 'Proxy'}
+                  : ui('Proxy', '代理')}
             </span>
             <ChevronRight size={14} />
           </button>
@@ -936,22 +990,21 @@ function HostEditor({
               'host-option-field ' + (value.environment ? 'configured' : '')
             }
             onClick={() => setSubpage('environment')}
-            title="Environment Variables"
+            title={ui('Environment Variables', '环境变量')}
           >
             <TextCursorInput size={16} />
             <span>
               {value.environment
                 ? value.environment.split('\n').filter(Boolean).join(' · ')
-                : 'Environment Variables'}
+                : ui('Environment Variables', '环境变量')}
             </span>
             <ChevronRight size={14} />
           </button>
-          <label className="host-option-field encoding-field">
+          <div className="host-option-field encoding-field">
             <Globe size={16} />
-            <select aria-label="Character Encoding" defaultValue="utf-8">
-              <option value="utf-8">UTF-8</option>
-            </select>
-          </label>
+            <span>{ui('Character encoding', '字符编码')}</span>
+            <small>UTF-8</small>
+          </div>
         </section>
       )}
       {error && (

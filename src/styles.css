@@ -2871,42 +2871,6 @@ pre {
   color: #7c90b0;
   min-width: 0;
 }
-.sftp-path {
-  display: flex;
-  align-items: center;
-  padding: 0 7px;
-  gap: 3px;
-}
-.sftp-path input {
-  min-width: 0;
-  width: 100%;
-  border: 0;
-  background: none;
-  color: #92a1ba;
-  font-size: 10px;
-  padding: 6px 3px;
-}
-.sftp-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 9px;
-  border-bottom: 1px solid #eef2f9;
-}
-.sftp-actions button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #8a9fbe;
-  background: #f1f5fc;
-  border-radius: 5px;
-  padding: 5px 8px;
-  font-size: 9px;
-}
-.sftp-actions button:last-child {
-  margin-left: auto;
-  padding: 5px;
-}
 .sftp-entries {
   flex: 1;
   overflow: auto;
@@ -4123,10 +4087,6 @@ select {
 .vault-sftp-wrap {
   border-color: transparent;
   background: var(--terminal-bg);
-}
-.vault-page .sftp-explorer > header,
-.vault-page .sftp-actions {
-  border-bottom: 0;
 }
 .rovide-app.vault .application-bar {
   border-bottom-color: transparent;
@@ -6163,17 +6123,18 @@ svg.lucide,
   height: 0;
 }
 .vault-tab-scroll .vault-global-tab {
-  flex: 0 0 126px;
+  flex: 0 0 136px;
   min-width: 0;
-  max-width: 126px;
+  max-width: 136px;
+  gap: 6px;
+  padding-inline: 8px 4px;
   transition:
-    flex-basis 0.22s ease,
-    max-width 0.22s ease,
-    background-color 0.2s;
+    background-color 0.12s,
+    border-color 0.12s;
 }
 .vault-tab-scroll .vault-global-tab.active {
-  flex-basis: 198px;
-  max-width: 198px;
+  flex-basis: 180px;
+  max-width: 180px;
 }
 .vault-global-tabs > .vault-global-add,
 .vault-global-tabs > .vault-sftp-reopen {
@@ -6301,7 +6262,7 @@ svg.lucide,
 .connection-actions .button:first-child:hover {
   background: #4779be;
 }
-.vault-global-tab > span:nth-child(2) {
+.vault-tab-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -6309,7 +6270,10 @@ svg.lucide,
   white-space: nowrap;
 }
 .vault-global-tab .global-tab-close {
-  flex: 0 0 20px;
+  flex: 0 0 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
   margin-left: auto;
 }
 .vault-terminal-dock .dock-separator {
@@ -6415,6 +6379,14 @@ svg.lucide,
   flex-direction: column;
   width: 100%;
 }
+.terminal-live-content,
+.terminal-output {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
 .connection-card-shell {
   display: flex;
   flex-direction: column;
@@ -6436,6 +6408,8 @@ svg.lucide,
   padding: 22px;
   margin: 0;
   animation: none;
+  min-height: 0;
+  overflow: auto;
 }
 .connection-card-heading {
   width: 100%;
@@ -6510,13 +6484,18 @@ svg.lucide,
   background: #5485ca;
   color: white;
 }
-.terminal-view.connection-layout .terminal-screen {
+.terminal-view.connection-layout .connection-terminal-buffer {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-height: 220px;
-  flex: 1 1 180px;
+  height: 160px;
+  min-height: 160px;
+  flex: none;
   border: 0;
   border-radius: 0;
-  padding: 10px 12px 12px;
+  padding: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 @keyframes connection-travel {
   0% {
@@ -7199,7 +7178,7 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workspace-terminal-tab:not(:hover) > .icon-button {
+.workspace-terminal-tab:not(:hover):not(:focus-within) > .icon-button {
   opacity: 0;
 }
 .workbench-page .agent-sidebar {
@@ -7320,26 +7299,6 @@ code {
   color: var(--muted);
 }
 /* SSH Vault SFTP: compact and virtualized detail views share one surface. */
-.sftp-v2 .sftp-actions {
-  align-items: center;
-  gap: 3px;
-}
-.sftp-v2 .sftp-actions > span {
-  flex: 1;
-}
-.sftp-v2 .sftp-actions > button {
-  padding: 5px;
-  min-width: 25px;
-}
-.sftp-v2 .sftp-path {
-  gap: 3px;
-  min-width: 0;
-}
-.sftp-v2 .sftp-path input {
-  flex: 1;
-  width: 0;
-  min-width: 0;
-}
 .sftp-file-list {
   flex: 1;
   min-height: 0;
@@ -7487,9 +7446,6 @@ code {
   border-left: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
   overflow: hidden;
 }
-.vault-session-body:has(.vault-remote-editor-side) .vault-sftp-wrap {
-  max-width: 28%;
-}
 .remote-editor {
   height: 100%;
   min-width: 0;
@@ -7507,8 +7463,6 @@ code {
   min-height: 32px;
   flex-shrink: 0;
   padding: 3px 7px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .remote-editor-heading > span {
   font-size: 11px;

@@ -105,6 +105,9 @@ pub fn terminal_command(
     marker: &str,
 ) -> Result<CommandBuilder, String> {
     let mut cmd = CommandBuilder::new(ssh_program());
+    // OpenSSH sends TERM when allocating the remote PTY. A desktop launch may
+    // inherit no terminal type, which leaves ncurses programs with TERM=dumb.
+    cmd.env("TERM", "xterm-256color");
     cmd.args(ssh_arguments(host)?);
     cmd.arg("-tt");
     cmd.arg(&host.target);
@@ -147,8 +150,20 @@ unset ROVIDE_BOOTSTRAP ROVIDE_ZDOTDIR"#;
         "rovide_boot=$(mktemp -d /tmp/rovide-shell.XXXXXXXX) || exec \"$SHELL\" -i; printf '%s\\n' {} > \"$rovide_boot/.zshenv\"; printf '%s\\n' {} > \"$rovide_boot/.zshrc\"; ROVIDE_ZDOTDIR=\"${{ZDOTDIR:-$HOME}}\" ROVIDE_BOOTSTRAP=\"$rovide_boot\" ZDOTDIR=\"$rovide_boot\" exec \"$SHELL\" -i",
         shell_quote(zsh_env), shell_quote(zsh_rc)
     );
+    // Show actual remote metadata and the available server welcome message.
+    let greeting = r#"printf '\n\033[1;36mRovide · SSH\033[0m\n'
+printf 'Host    %s\n' "$(hostname 2>/dev/null)"
+printf 'User    %s\n' "$(id -un 2>/dev/null)"
+printf 'System  %s\n' "$(uname -sr 2>/dev/null)"
+printf 'Uptime  %s\n\n' "$(uptime 2>/dev/null)"
+if [ ! -e "$HOME/.hushlogin" ]; then
+  if [ -r /run/motd.dynamic ]; then cat /run/motd.dynamic
+  elif [ -r /etc/motd ]; then cat /etc/motd
+  fi
+fi
+"#;
     cmd.arg(format!(
-        "{cd}if [ -r /etc/os-release ]; then printf '\\033]778;rovide-os=%s\\007' \"$(sed -n 's/^ID=//p' /etc/os-release | tr -d '\"' | head -c 32)\"; fi; printf '\\033]777;{marker}\\007'; case \"${{SHELL##*/}}\" in bash) exec bash -c {};; zsh) {zsh};; *) exec \"${{SHELL:-/bin/sh}}\" -i;; esac",
+        "{cd}if [ -r /etc/os-release ]; then printf '\\033]778;rovide-os=%s\\007' \"$(sed -n 's/^ID=//p' /etc/os-release | tr -d '\"' | head -c 32)\"; fi; printf '\\033]777;{marker}\\007'; {greeting}case \"${{SHELL##*/}}\" in bash) exec bash -c {};; zsh) {zsh};; *) exec \"${{SHELL:-/bin/sh}}\" -i;; esac",
         shell_quote(&bash),
     ));
     Ok(cmd)

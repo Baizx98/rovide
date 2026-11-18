@@ -1,0 +1,877 @@
+/* Vault chrome uses the terminal palette as its surface and a separate UI text scale. */
+:root {
+  --vault-surface: var(--terminal-bg, #fafafa);
+  --vault-ink: color-mix(in srgb, var(--terminal-fg, #596579) 25%, #303945);
+  --vault-secondary: color-mix(
+    in srgb,
+    var(--terminal-fg, #596579) 20%,
+    #555f70
+  );
+  --vault-divider: color-mix(
+    in srgb,
+    var(--vault-ink) 14%,
+    var(--vault-surface)
+  );
+  --vault-field: color-mix(in srgb, var(--vault-ink) 3%, var(--vault-surface));
+  --vault-hover: color-mix(in srgb, var(--vault-ink) 6%, var(--vault-surface));
+  --vault-pressed: color-mix(
+    in srgb,
+    var(--vault-ink) 11%,
+    var(--vault-surface)
+  );
+  --vault-action: color-mix(in srgb, var(--accent, #5485ca) 68%, #18345d);
+  --vault-selected: color-mix(
+    in srgb,
+    var(--vault-action) 11%,
+    var(--vault-surface)
+  );
+  --vault-selection-line: color-mix(
+    in srgb,
+    var(--vault-action) 45%,
+    var(--vault-surface)
+  );
+  --vault-on-action: #fff;
+  --vault-danger: #a13f4c;
+  --vault-text-meta: 12px;
+  --vault-text-control: 13px;
+  --vault-text-title: 15px;
+  --vault-gap: 8px;
+  --vault-radius: 6px;
+  --vault-radius-panel: 8px;
+  --vault-target: 28px;
+  --vault-focus: 2px solid var(--vault-action);
+}
+
+:root[data-terminal-theme='dark'] {
+  --vault-ink: var(--terminal-fg);
+  --vault-secondary: color-mix(
+    in srgb,
+    var(--vault-ink) 84%,
+    var(--vault-surface)
+  );
+  --vault-action: color-mix(in srgb, var(--accent) 65%, var(--vault-ink));
+  --vault-on-action: var(--vault-surface);
+  --vault-danger: #f0a4ad;
+}
+
+.rovide-app.vault :is(.application-bar, .status-bar, .vault-page) {
+  --icon-blue: var(--vault-action);
+  color: var(--vault-ink);
+}
+
+.rovide-app.vault .page-switcher > button,
+.rovide-app.vault .vault-global-tab {
+  font-size: var(--vault-text-control);
+  color: var(--vault-secondary);
+}
+
+:root[data-terminal-theme]
+  .rovide-app.vault
+  .page-switcher
+  > button[aria-selected='true'],
+.rovide-app.vault .vault-global-tab.active {
+  background: var(--vault-selected);
+  color: var(--vault-ink);
+}
+
+.rovide-app.vault .vault-global-tab.active {
+  border-color: var(--vault-selection-line);
+}
+
+.rovide-app.vault .vault-global-tab:not(.active):hover,
+.rovide-app.vault .vault-global-tab .global-tab-close:hover {
+  background: var(--vault-hover);
+}
+
+.rovide-app.vault .vault-global-tab .global-tab-close {
+  border-radius: var(--vault-radius);
+}
+
+/* Reserve a usable terminal when the remote editor shares this workspace. */
+.vault-session-body:has(> .vault-remote-editor-side) > .vault-terminal-dock {
+  min-width: min(320px, 32%);
+}
+
+.vault-terminal-dock:has(.dock-split) .dock-group {
+  border-color: var(--vault-divider);
+  border-radius: var(--vault-radius-panel);
+}
+
+.vault-terminal-dock:has(.dock-split) .dock-group[data-pane-active='true'] {
+  border-color: var(--vault-selection-line);
+}
+
+.vault-terminal-dock .dock-separator::after {
+  background: var(--vault-divider);
+}
+
+.vault-terminal-dock
+  .dock-separator:is(:hover, :focus-visible, [data-resizing='true'])::after {
+  background: var(--vault-action);
+}
+
+.vault-terminal-dock .vault-pane-heading {
+  gap: 6px;
+  padding-inline: 8px;
+  color: var(--vault-ink);
+  font-size: var(--vault-text-control);
+}
+
+.vault-terminal-dock .vault-pane-heading > span:first-child {
+  flex: 0 0 auto;
+  max-width: calc(100% - 56px);
+}
+
+.vault-terminal-dock .vault-pane-heading .host-summary {
+  flex: 1 1 0;
+  color: var(--vault-secondary);
+}
+
+.vault-terminal-dock .vault-pane-hover {
+  gap: 2px;
+}
+
+.vault-terminal-dock .vault-pane-hover button {
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--vault-radius);
+  color: var(--vault-secondary);
+}
+
+.vault-terminal-dock .vault-pane-hover button:hover {
+  background: var(--vault-hover);
+}
+
+.vault-terminal-dock .connection-card-shell {
+  border-color: var(--vault-divider);
+  border-radius: var(--vault-radius-panel);
+  background: var(--vault-field);
+  color: var(--vault-ink);
+}
+
+.vault-terminal-dock
+  :is(.connection-log-toggle, .terminal-inline-notice small) {
+  font-size: var(--vault-text-meta);
+  color: var(--vault-secondary);
+}
+
+.vault-terminal-dock .connection-route:not(.ended) > span {
+  background: var(--vault-action);
+}
+
+.vault-terminal-dock .connection-error-detail {
+  color: var(--vault-danger);
+}
+
+.vault-terminal-dock
+  .connection-card-shell
+  .connection-actions
+  .button:first-child {
+  color: var(--vault-danger);
+  background: color-mix(in srgb, var(--vault-danger) 7%, var(--vault-surface));
+}
+
+.vault-terminal-dock
+  .connection-card-shell
+  .connection-actions
+  .button:last-child:not(:first-child) {
+  color: var(--vault-on-action);
+  background: var(--vault-action);
+}
+
+.vault-terminal-dock
+  :is(
+    .vault-pane-hover button,
+    .connection-card-shell button,
+    .terminal-inline-notice button
+  ):focus-visible {
+  outline: var(--vault-focus);
+  outline-offset: -2px;
+}
+
+.rovide-app.vault .status-bar {
+  height: var(--vault-target);
+  gap: var(--vault-gap);
+  font-size: var(--vault-text-meta);
+  border-color: var(--vault-divider);
+}
+
+.rovide-app.vault .status-bar > :is(span, button) {
+  color: var(--vault-secondary);
+}
+
+.rovide-app.vault .status-bar > button {
+  font-variant-numeric: tabular-nums;
+}
+
+.rovide-app.vault .vault-toolbar .library-search {
+  background: var(--vault-field);
+  border-color: var(--vault-divider);
+  border-radius: var(--vault-radius);
+}
+
+.rovide-app.vault .vault-toolbar .view-switch {
+  background: var(--vault-field);
+  border-radius: var(--vault-radius);
+}
+
+.rovide-app.vault .vault-toolbar .view-switch button[aria-pressed='true'] {
+  background: var(--vault-selected);
+  box-shadow: none;
+}
+
+.rovide-app.vault .library-search > input {
+  background: transparent;
+  color: var(--vault-ink);
+  font-size: var(--vault-text-control);
+  outline: none;
+}
+
+.rovide-app.vault
+  :is(
+    .library-search input,
+    .property-section input,
+    .property-section textarea
+  )::placeholder {
+  color: var(--vault-secondary);
+  opacity: 1;
+}
+
+.rovide-app.vault .vault-card {
+  border-color: var(--vault-divider);
+  border-radius: var(--vault-radius-panel);
+  box-shadow: none;
+}
+
+.rovide-app.vault .vault-card:is(:hover, :focus-within) {
+  border-color: var(--vault-selection-line);
+  box-shadow: none;
+}
+
+.rovide-app.vault .vault-card.selected {
+  border-color: var(--vault-action);
+}
+
+.rovide-app.vault .vault-card h2 {
+  color: var(--vault-ink);
+  font-size: var(--vault-text-title);
+  font-weight: 600;
+}
+
+.rovide-app.vault
+  :is(
+    .vault-card .host-card-copy > p,
+    .host-summary,
+    .key-section-title,
+    .vault-property-panel header small,
+    .key-help,
+    .vault-empty-state p,
+    .vault-library-page .quiet-empty,
+    .log-table-header,
+    .log-table-row small,
+    .log-duration
+  ) {
+  color: var(--vault-secondary);
+  font-size: var(--vault-text-meta);
+}
+
+.rovide-app.vault :is(.vault-empty-state h2, .vault-property-panel h2) {
+  color: var(--vault-ink);
+  font-size: var(--vault-text-title);
+}
+
+.rovide-app.vault
+  :is(
+    .vault-property-panel,
+    .property-section,
+    .icon-field,
+    .log-entry,
+    .log-table-header
+  ) {
+  border-color: var(--vault-divider);
+}
+
+.rovide-app.vault .property-section {
+  border-radius: var(--vault-radius-panel);
+  background: var(--vault-field);
+}
+
+.rovide-app.vault .property-section.key-export-section {
+  background: transparent;
+}
+
+.rovide-app.vault :is(.log-table-row:hover, .log-entry.expanded) {
+  background: var(--vault-hover);
+}
+
+.rovide-app.vault .log-table-row strong {
+  color: var(--vault-ink);
+}
+
+.rovide-app.vault .log-event.failed strong {
+  color: var(--vault-danger);
+}
+
+.rovide-app.vault
+  :is(.vault-toolbar-actions, .vault-property-panel > header)
+  .icon-button {
+  min-width: var(--vault-target);
+  min-height: var(--vault-target);
+}
+
+.rovide-app.vault :is(.vault-toolbar, .vault-property-panel) .button {
+  border-radius: var(--vault-radius);
+  font-size: var(--vault-text-control);
+}
+
+:root[data-terminal-theme]
+  .rovide-app.vault
+  :is(.vault-toolbar, .vault-property-panel)
+  .button-primary {
+  background: var(--vault-action);
+  color: var(--vault-on-action);
+}
+
+:root[data-terminal-theme]
+  .rovide-app.vault
+  :is(.vault-toolbar, .vault-property-panel)
+  .button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--vault-action) 90%, var(--vault-ink));
+}
+
+.rovide-app.vault
+  :is(.application-bar, .status-bar, .vault-library-page, .vault-property-panel)
+  :is(
+    .icon-button,
+    .button-ghost,
+    .button-outline,
+    .status-bar > button
+  ):hover:not(:disabled) {
+  background: var(--vault-hover);
+  color: var(--vault-ink);
+}
+
+.rovide-app.vault
+  :is(.application-bar, .status-bar, .vault-library-page, .vault-property-panel)
+  :is(
+    .icon-button,
+    .button-ghost,
+    .button-outline,
+    .status-bar > button
+  ):active:not(:disabled) {
+  background: var(--vault-pressed);
+}
+
+.vault-card-menu,
+.anchored-popover:has(
+  .vault-dropdown-navigation,
+  .tag-empty-state,
+  .tag-filter-option
+) {
+  border-color: var(--vault-divider);
+  border-radius: var(--vault-radius-panel);
+  background: var(--vault-surface);
+  color: var(--vault-ink);
+  box-shadow: 0 3px 10px color-mix(in srgb, #000 10%, transparent);
+}
+
+.vault-card-menu :is(button, .vault-submenu),
+.vault-dropdown-navigation button,
+.tag-empty-state {
+  color: var(--vault-ink);
+  font-size: var(--vault-text-control);
+}
+
+.vault-card-menu .danger {
+  color: var(--vault-danger);
+}
+
+.vault-card-menu :is(button, .vault-submenu):is(:hover, :focus-visible),
+.vault-dropdown-navigation button:is(:hover, .selected) {
+  background: var(--vault-hover);
+}
+
+.rovide-app.vault
+  :is(.application-bar, .status-bar, .vault-library-page, .vault-property-panel)
+  :is(button, a, [tabindex], input, textarea, select):focus-visible,
+.rovide-app.vault
+  :is(
+    .vault-toolbar .library-search,
+    .vault-property-panel .icon-field
+  ):focus-within,
+.vault-card-menu :is(button, .vault-submenu):focus-visible,
+.vault-dropdown-navigation button:focus-visible {
+  outline: var(--vault-focus);
+  outline-offset: -2px;
+}
+
+.rovide-app.vault
+  :is(.library-search, .property-section .icon-field)
+  > input:focus-visible {
+  outline: none;
+}
+.proxy-form > .styled-select {
+  width: 100%;
+  margin: 0;
+}
+
+.proxy-form > .styled-select > button {
+  width: 100%;
+}
+
+.encoding-field small {
+  margin-inline-start: auto;
+  color: var(--vault-secondary);
+}
+
+.ssh-username-dialog.dialog-content {
+  width: min(400px, calc(100vw - 32px));
+}
+
+.ssh-username-host {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border-radius: var(--vault-radius-panel);
+  background: var(--vault-field);
+}
+
+.ssh-username-host div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ssh-username-host small {
+  display: block;
+  color: var(--vault-secondary);
+}
+
+.ssh-username-dialog .icon-field > input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+
+.ssh-username-dialog .icon-field:focus-within {
+  outline: var(--vault-focus);
+  outline-offset: -2px;
+}
+
+.connection-log {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-height: 320px;
+  flex-shrink: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--vault-radius);
+  background: var(--vault-hover);
+  color: var(--vault-ink);
+  font-size: var(--vault-text-meta);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.connection-log-events {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connection-log-output {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.connection-error-summary {
+  margin: 0;
+  color: var(--vault-danger);
+  font-size: var(--vault-text-meta);
+}
+
+.connection-auth {
+  width: 100%;
+  font-size: var(--vault-text-meta);
+  color: var(--vault-secondary);
+}
+
+.connection-auth form,
+.connection-auth label {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.connection-auth label {
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.connection-log li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.connection-log time {
+  flex-shrink: 0;
+  color: var(--vault-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sftp-v2 > header.sftp-controls {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  padding: 6px var(--vault-gap) 8px;
+  border-bottom: 1px solid var(--vault-divider);
+}
+
+.sftp-controls
+  :is(.sftp-connection, .sftp-location, .sftp-toolbar, .sftp-action-group) {
+  display: flex;
+  align-items: center;
+}
+
+.sftp-controls :is(.sftp-connection, .sftp-location) {
+  gap: 6px;
+}
+
+.sftp-controls :is(.styled-select, .sftp-location input) {
+  flex: 1;
+  min-width: 0;
+}
+
+.sftp-controls :is(.sftp-location input, .styled-select > button) {
+  height: var(--vault-target);
+  border: 1px solid var(--vault-divider);
+  border-radius: var(--vault-radius);
+  background: var(--vault-field);
+  padding: 0 8px;
+  color: var(--vault-ink);
+  font-size: var(--vault-text-meta);
+}
+
+.sftp-controls .styled-select > button {
+  gap: 6px;
+}
+
+.sftp-controls .styled-select svg {
+  flex-shrink: 0;
+}
+
+.sftp-controls .select-options span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sftp-controls .sftp-location input:not(:focus) {
+  text-overflow: ellipsis;
+}
+
+.sftp-controls .icon-button {
+  flex: none;
+  width: var(--vault-target);
+  height: var(--vault-target);
+  padding: 0;
+  border-radius: var(--vault-radius);
+  color: var(--vault-action);
+}
+
+.sftp-controls .sftp-follow {
+  width: auto;
+  gap: 5px;
+  padding-inline: 7px;
+  font-size: var(--vault-text-meta);
+}
+
+.sftp-controls .icon-button:hover:not(:disabled) {
+  background: var(--vault-hover);
+}
+
+.sftp-controls .icon-button[aria-pressed='true'] {
+  background: var(--vault-selected);
+}
+
+.sftp-controls .icon-button:disabled {
+  opacity: 0.44;
+  background: transparent;
+}
+
+.sftp-controls :is(button, input):focus-visible {
+  outline: var(--vault-focus);
+  outline-offset: -2px;
+}
+
+.sftp-controls .sftp-toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px var(--vault-gap);
+}
+
+.sftp-controls .sftp-action-group {
+  flex: none;
+  gap: 2px;
+}
+
+.sftp-open-with summary {
+  padding: 7px 8px;
+  border-radius: var(--vault-radius);
+  cursor: pointer;
+}
+
+.sftp-open-with > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px 4px 20px;
+  border-radius: var(--vault-radius);
+  text-align: start;
+}
+
+.sftp-open-with :is(summary, button:not(:disabled)):hover {
+  background: var(--vault-hover);
+}
+
+.vault-session-body > .vault-remote-editor-side {
+  max-width: 49%;
+}
+
+.vault-session-body > .vault-sftp-wrap {
+  max-width: 38%;
+}
+
+.vault-session-body:has(> .vault-remote-editor-side) > .vault-sftp-wrap {
+  max-width: 28%;
+}
+
+.vault-session-body:has(> .vault-sftp-wrap[data-open='true'])
+  > .vault-remote-editor-side {
+  max-width: 34%;
+}
+
+.remote-editor[data-layout='tab'] .remote-editor-chrome {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--vault-divider);
+}
+
+.remote-editor[data-layout='tab'] .remote-editor-heading {
+  order: 2;
+  margin-inline-start: auto;
+  max-width: 55%;
+}
+
+.remote-editor[data-layout='tab'] .remote-editor-heading > :is(span, svg) {
+  display: none;
+}
+
+.remote-editor[data-layout='tab'] .remote-file-tabs {
+  min-width: 0;
+}
+
+.remote-file-tab > button[role='tab'] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.remote-file-tab > button[role='tab']:active {
+  cursor: grabbing;
+}
+
+.remote-file-tab:not(.active):focus-within > .icon-button {
+  opacity: 1;
+}
+
+.settings-panel-dialog {
+  --icon-blue: var(--vault-action);
+}
+
+.settings-panel-dialog .settings-panel-layout > nav {
+  border-color: var(--vault-divider);
+}
+
+.settings-panel-dialog .settings-panel-layout > nav > button {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.settings-panel-layout main .settings-row {
+  min-height: 62px;
+  border-color: var(--vault-divider);
+}
+
+.settings-panel-layout .settings-row p,
+.settings-panel-layout main > header p,
+.settings-panel-layout main > footer {
+  color: var(--vault-secondary);
+  font-size: var(--vault-text-meta);
+}
+
+.settings-panel-layout .settings-control {
+  min-width: 0;
+}
+
+.settings-panel-layout .settings-control .styled-select > button {
+  color: var(--vault-ink);
+  border-color: var(--vault-divider);
+  background: var(--vault-field);
+}
+
+.settings-panel-layout :is(button, input, select):focus-visible {
+  outline: var(--vault-focus);
+  outline-offset: -2px;
+}
+
+.sftp-local-path {
+  display: flex;
+  align-items: stretch;
+  gap: var(--vault-gap);
+}
+
+.sftp-local-path > input {
+  min-width: 0;
+  flex: 1;
+}
+
+.sftp-local-path > button {
+  flex-shrink: 0;
+}
+
+.sftp-file-list:focus-visible {
+  outline: var(--vault-focus);
+  outline-offset: -2px;
+}
+
+.remote-editor-chrome {
+  position: relative;
+  z-index: 1;
+}
+
+.remote-editor-more {
+  flex-shrink: 0;
+}
+
+.remote-editor-heading {
+  position: relative;
+}
+
+.remote-editor-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 4px;
+  z-index: 1;
+  width: max-content;
+  max-width: min(210px, calc(100% - 8px));
+  padding: 4px;
+  background: var(--vault-surface);
+  color: var(--vault-ink);
+  border: 1px solid var(--terminal-border);
+  border-radius: var(--vault-radius-panel);
+  box-shadow: 0 8px 24px #0003;
+}
+
+.remote-editor-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--vault-radius);
+  font-size: var(--vault-text-control);
+  text-align: start;
+}
+
+.remote-editor-menu button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--vault-hover);
+}
+
+.theme-preview[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--vault-action);
+}
+
+:root[data-terminal-theme]
+  .workbench-page
+  :is(.agent-sidebar, .workspace-auxiliary, .workspace-terminal-tabs) {
+  background: var(--vault-field) !important;
+}
+
+.workbench-page :is(.workspace-actions, .workspace-auxiliary > header) {
+  border-bottom: 1px solid var(--vault-divider);
+}
+
+.workbench-page .workspace-actions > button[aria-pressed='true'] {
+  background: var(--vault-selected);
+  color: var(--vault-action);
+}
+
+.workbench-page .project-tree-row.selected,
+.workbench-page .project-session.current,
+.workbench-page .workspace-terminal-tab.active {
+  background: var(--vault-selected);
+  color: var(--vault-ink);
+  box-shadow: inset 2px 0 var(--vault-action);
+}
+
+.workbench-page
+  :is(.project-session, .project-new-session, .workspace-file-tabs > button) {
+  font-size: var(--vault-text-control);
+  color: var(--vault-ink);
+}
+
+.workbench-page
+  :is(
+    .project-session small,
+    .current-session-heading small,
+    .new-session-label p,
+    .composer-path
+  ) {
+  font-size: var(--vault-text-meta);
+  color: var(--vault-secondary);
+}
+
+.workbench-page .new-session-label {
+  gap: 8px;
+}
+
+.workbench-page .new-session-label h1 {
+  color: var(--vault-ink);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+:root[data-terminal-theme] .workbench-page .agent-composer {
+  background: var(--vault-field) !important;
+  border-color: var(--terminal-border);
+  box-shadow: none;
+}
+
+.workbench-page .agent-composer:focus-within {
+  outline: 2px solid var(--vault-action);
+  outline-offset: -1px;
+}
+
+.workbench-page .agent-composer textarea::placeholder {
+  color: var(--vault-secondary);
+}

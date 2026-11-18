@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { appStorage } from './app-storage';
+import { moveItem } from './utils';
 import { backend, type RemoteDocument, type RemoteSaveResult } from './backend';
 import { invalidateDirectoryHost } from './sftp-files';
 export interface RemoteRef {
@@ -275,6 +276,7 @@ interface Editors {
   create: () => string;
   open: (group: string, file: RemoteRef) => void;
   select: (group: string, id: string) => void;
+  reorder: (group: string, source: string, target: string) => void;
   remove: (group: string, id: string) => void;
   attach: (group: string, scope: string) => void;
   detach: (group: string) => void;
@@ -286,7 +288,7 @@ export const useRemoteEditors = create<Editors>()(
     (set) => ({
       groups: {},
       right: {},
-      width: 560,
+      width: 420,
       create: () => {
         const id = crypto.randomUUID();
         set((s) => ({ groups: { ...s.groups, [id]: { id, files: [] } } }));
@@ -315,6 +317,19 @@ export const useRemoteEditors = create<Editors>()(
         set((s) => ({
           groups: { ...s.groups, [group]: { ...s.groups[group], active: id } },
         })),
+      reorder: (group, source, target) =>
+        set((s) => {
+          const g = s.groups[group];
+          if (!g) return s;
+          const files = moveItem(
+            g.files,
+            g.files.findIndex((file) => documentId(file) === source),
+            g.files.findIndex((file) => documentId(file) === target),
+          );
+          return files === g.files
+            ? s
+            : { groups: { ...s.groups, [group]: { ...g, files } } };
+        }),
       remove: (group, id) =>
         set((s) => {
           const g = s.groups[group];

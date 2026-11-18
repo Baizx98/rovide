@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useState } from 'react';
 import { Braces, FileCode2, Plug, Plus, Trash2, Wand2 } from 'lucide-react';
 import { Modal } from './Modal';
@@ -42,7 +43,7 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
   }, [category]);
   return (
     <section className="tools-section">
-      <div className="sidebar-label">工具</div>
+      <div className="sidebar-label">{t('工具')}</div>
       <div>
         {categories.map((item) => (
           <button
@@ -51,7 +52,7 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
             onClick={() => setCategory(item.kind)}
           >
             <item.icon size={15} />
-            <span>{item.label}</span>
+            <span>{t(item.label)}</span>
             <small>
               {
                 store.items.filter((i) => i.kind === item.kind && i.enabled)
@@ -62,8 +63,8 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
         ))}
       </div>
       <Modal
-        title={current?.label ?? '工具'}
-        description={current?.description ?? ''}
+        title={t(current?.label ?? '工具')}
+        description={t(current?.description ?? '')}
         open={!!category}
         onClose={() => setCategory(null)}
       >
@@ -81,7 +82,7 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
                   }}
                 >
                   {item.name}
-                  <small>{item.enabled ? '已配置' : '已停用'}</small>
+                  <small>{item.enabled ? t('已配置') : t('已停用')}</small>
                 </button>
                 {category === 'instruction' && (
                   <button
@@ -91,12 +92,12 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
                       setCategory(null);
                     }}
                   >
-                    插入草稿
+                    {t('插入草稿')}
                   </button>
                 )}
                 <button
                   className="icon-button"
-                  aria-label={`移除工具 ${item.name}`}
+                  aria-label={t('移除工具 {0}', item.name)}
                   onClick={() => store.remove(item.id)}
                 >
                   <Trash2 size={13} />
@@ -118,7 +119,7 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
                     Array.isArray(config) ||
                     (!config.command && !config.url)
                   )
-                    throw Error('MCP 配置需要 command 或 url 字段。');
+                    throw Error(t('MCP 配置需要 command 或 url 字段。'));
                 }
                 store.save({
                   id: editing.id,
@@ -135,7 +136,7 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
             }}
           >
             <label className="form-field">
-              名称
+              {t('名称')}
               <input
                 required
                 value={editing.name ?? ''}
@@ -145,11 +146,11 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
               />
             </label>
             <label className="form-field">
-              {category === 'skill' ? '目录' : '内容'}
+              {category === 'skill' ? t('目录') : t('内容')}
               <textarea
                 required
                 value={editing.value ?? ''}
-                placeholder={current?.placeholder}
+                placeholder={t(current?.placeholder ?? '')}
                 onChange={(e) =>
                   setEditing((v) => ({ ...v, value: e.target.value }))
                 }
@@ -163,7 +164,7 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
                   setEditing((v) => ({ ...v, enabled: e.target.checked }))
                 }
               />
-              启用此配置
+              {t('启用此配置')}
             </label>
             {error && (
               <p className="inline-error" role="alert">
@@ -176,9 +177,9 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
                 variant="outline"
                 onClick={() => setEditing(null)}
               >
-                取消
+                {t('取消')}
               </Button>
-              <Button type="submit">保存</Button>
+              <Button type="submit">{t('保存')}</Button>
             </div>
           </form>
         ) : (
@@ -188,7 +189,7 @@ export function ToolsPanel({ onInsert }: { onInsert: (text: string) => void }) {
               onClick={() => setEditing({ kind: category!, enabled: true })}
             >
               <Plus size={14} />
-              添加{current?.label}
+              {t('添加 {0}', t(current?.label ?? '工具'))}
             </Button>
           </div>
         )}

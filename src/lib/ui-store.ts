@@ -3,9 +3,24 @@ import { appStorage } from './app-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { TerminalThemeMode } from './terminal-appearance';
+import type { InterfaceStyle } from './ui-appearance';
+import { resolveDurationStyle, type DurationStyle } from './ui-format';
 interface Preferences {
+  language: 'en' | 'zh-CN';
+  interfaceStyle: InterfaceStyle;
   durationFormat: 'units' | 'clock';
   durationSeconds: boolean;
+  durationStyle: DurationStyle;
+  statusDensity: 'compact' | 'comfortable';
+  statusAppearance: 'pills' | 'minimal';
+  statusShowLabels: boolean;
+  statusShowIdle: boolean;
+  statusShowHostAddress: boolean;
+  statusDetailed: boolean;
+  statusClock: boolean;
+  statusClockFormat: '24h' | '24h-seconds' | '12h' | '12h-seconds';
+  monitorInterval: 3 | 5 | 10 | 30;
+  monitorHistory: boolean;
   statusProject: boolean;
   statusCwd: boolean;
   statusMonitor: boolean;
@@ -18,7 +33,7 @@ interface Preferences {
   workbenchSidebar: boolean;
   workbenchRightWidth: number;
   workbenchTerminalHeight: number;
-  palette: 'default' | 'latte' | 'frappe' | 'macchiato' | 'mocha';
+  palette: 'default' | keyof typeof import('./bundled-themes').bundledThemes;
   sidebarWidth: number;
   toolsHeight: number;
   environmentHeight: number;
@@ -42,8 +57,21 @@ interface Preferences {
 export const usePreferences = create<Preferences>()(
   persist(
     (set) => ({
+      language: 'en',
+      interfaceStyle: 'flat',
       durationFormat: 'units',
       durationSeconds: true,
+      durationStyle: 'units-seconds',
+      statusDensity: 'comfortable',
+      statusAppearance: 'pills',
+      statusShowLabels: true,
+      statusShowIdle: true,
+      statusShowHostAddress: false,
+      statusDetailed: true,
+      statusClock: false,
+      statusClockFormat: '24h',
+      monitorInterval: 5,
+      monitorHistory: true,
       statusProject: true,
       statusCwd: true,
       statusMonitor: true,
@@ -82,6 +110,18 @@ export const usePreferences = create<Preferences>()(
       name: 'rovide:preferences',
       version: 1,
       storage: createJSONStorage(() => appStorage),
+      merge: (saved, current) => {
+        const value = (saved ?? {}) as Partial<Preferences>;
+        return {
+          ...current,
+          ...value,
+          durationStyle: resolveDurationStyle(
+            value.durationStyle,
+            value.durationFormat,
+            value.durationSeconds,
+          ),
+        };
+      },
     },
   ),
 );

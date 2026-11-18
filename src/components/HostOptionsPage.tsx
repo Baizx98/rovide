@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { t, ui } from '../lib/i18n';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, Plus, Trash2 } from 'lucide-react';
 import type { Host, HostInventory, HostProxy } from '../lib/backend';
 import { PropertyPanel, useDiscardGuard } from './PropertyPanel';
@@ -9,7 +10,7 @@ import { Select } from './ui/Select';
 // These pages edit a local draft. Only Save applies it to the parent Host form.
 export function HostOptionFrame({
   title,
-  source = 'Host Properties',
+  source = ui('Host Properties', '主机属性'),
   dirty,
   valid,
   onDirty,
@@ -48,7 +49,7 @@ export function HostOptionFrame({
             disabled={!valid}
             onClick={onSave}
           >
-            Save
+            {ui('Save', '保存')}
           </Button>
         }
         footer={footer}
@@ -95,6 +96,35 @@ export function HostOptionsPage({
       }),
   );
   const [dirty, setDirty] = useState(false);
+  const [touchedVariables, setTouchedVariables] = useState<number[]>([]);
+  const variableFields = useRef<Array<HTMLInputElement | null>>([]);
+  const newVariable = useRef<number>(undefined);
+  const variableId = useId();
+  useEffect(() => {
+    if (newVariable.current === undefined) return;
+    variableFields.current[newVariable.current]?.focus();
+    newVariable.current = undefined;
+  }, [variables.length]);
+  const environmentRows = variables.filter((v) => v.name || v.value);
+  const environmentText = environmentRows
+    .map((v) => v.name + '=' + v.value)
+    .join('\n');
+  const variableErrors = variables.map((v) => {
+    if (!v.name && !v.value) return '';
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.name))
+      return ui(
+        'Start the name with a letter or underscore and use only letters, numbers, or underscores.',
+        '变量名须以字母或下划线开头，且只包含字母、数字或下划线。',
+      );
+    if (environmentRows.filter((row) => row.name === v.name).length > 1)
+      return ui('This variable name is already used.', '此变量名已重复。');
+    if (/[\x00-\x1f]/.test(v.value))
+      return ui(
+        'The value contains a control character.',
+        '变量值包含控制字符。',
+      );
+    return '';
+  });
   const change = (action: () => void) => {
     action();
     setDirty(true);
@@ -125,11 +155,7 @@ export function HostOptionsPage({
           new TextEncoder().encode(proxy.username).length <= 255 &&
           new TextEncoder().encode(password).length <= 255 &&
           (proxy.protocol !== 'http' || !proxy.username.includes(':'))
-        : variables.every(
-            (v) =>
-              /^[A-Za-z_][A-Za-z0-9_]*$/.test(v.name) &&
-              !/[\x00-\x1f]/.test(v.value),
-          ) && new Set(variables.map((v) => v.name)).size === variables.length;
+        : variableErrors.every((error) => !error);
   const save = () => {
     if (!valid) return;
     if (page === 'chain')
@@ -148,21 +174,23 @@ export function HostOptionsPage({
         },
         passwordChanged ? password : proxyPassword,
       );
-    else
-      onApply({
-        environment: variables.map((v) => `${v.name}=${v.value}`).join('\n'),
-      });
+    else onApply({ environment: environmentText });
   };
   return (
     <HostOptionFrame
       title={
         page === 'chain'
-          ? 'Host Chaining'
+          ? ui('Host Chaining', '跳板链')
           : page === 'proxy'
-            ? 'Proxy'
-            : 'Environment Variables'
+            ? ui('Proxy', '代理')
+            : ui('Environment Variables', '环境变量')
       }
-      dirty={dirty}
+      dirty={
+        page === 'environment'
+          ? environmentText !==
+            (host.environment ?? '').split('\n').filter(Boolean).join('\n')
+          : dirty
+      }
       valid={valid}
       onDirty={onDirty}
       onBack={onBack}
@@ -174,7 +202,7 @@ export function HostOptionsPage({
             variant="outline"
             onClick={() => change(() => setNodes([]))}
           >
-            Clear
+            {ui('Clear', '清除')}
           </Button>
         ) : undefined
       }
@@ -182,20 +210,20 @@ export function HostOptionsPage({
       {page === 'chain' ? (
         <>
           <section className="property-section">
-            <p className="key-help">按顺序添加跳板，连接至目标主机。</p>
+            <p className="key-help">{t('按顺序添加跳板，连接至目标主机。')}</p>
             <button
               className="chain-add"
               disabled={nodes.length >= 8}
               onClick={() => setChoosing((v) => !v)}
             >
               <Plus size={15} />
-              Add a Host
+              {ui('Add a Host', '添加主机')}
             </button>
           </section>
           {choosing && (
             <section
               className="property-section chain-picker"
-              aria-label="选择跳板主机"
+              aria-label={t('选择跳板主机')}
             >
               {candidates.map((h) => (
                 <button
@@ -217,8 +245,9 @@ export function HostOptionsPage({
               ))}
               {!candidates.length && (
                 <p className="key-help">
-                  没有可添加的主机。请先在 Hosts
-                  中保存一个未配置代理或跳板链的主机。
+                  {t(
+                    '没有可添加的主机。请先在 Hosts 中保存一个未配置代理或跳板链的主机。',
+                  )}
                 </p>
               )}
             </section>
@@ -229,12 +258,12 @@ export function HostOptionsPage({
                 <div className="host-chain-card">
                   <HostIcon host={h} size={26} />
                   <span>
-                    <strong>{h?.name ?? '主机不可用'}</strong>
+                    <strong>{h?.name ?? t('主机不可用')}</strong>
                     {h && <HostSummary host={h} />}
                   </span>
                   <button
                     className="icon-button node-remove"
-                    aria-label={`移除跳板 ${i + 1}`}
+                    aria-label={t('移除跳板 {0}', i + 1)}
                     onClick={() =>
                       change(() => setNodes((v) => v.filter((_, j) => i !== j)))
                     }
@@ -248,7 +277,9 @@ export function HostOptionsPage({
             <div className="host-chain-card destination">
               <HostIcon host={host} size={26} />
               <span>
-                <strong>{host.name || host.target || 'Destination'}</strong>
+                <strong>
+                  {host.name || host.target || ui('Destination', '目标主机')}
+                </strong>
                 <HostSummary host={host} />
               </span>
             </div>
@@ -258,11 +289,11 @@ export function HostOptionsPage({
         <section className="property-section proxy-form">
           {host.proxyCommand && !host.proxy && (
             <p className="key-help">
-              此主机使用旧版 ProxyCommand；保存后将替换为以下代理配置。
+              {t('此主机使用旧版 ProxyCommand；保存后将替换为以下代理配置。')}
             </p>
           )}
           <Select
-            label="Proxy protocol"
+            label={ui('Proxy protocol', '代理协议')}
             value={proxy.protocol}
             options={[
               { value: 'http', label: 'HTTP' },
@@ -280,8 +311,8 @@ export function HostOptionsPage({
           />
           <div className="proxy-address-row">
             <input
-              aria-label="Proxy hostname"
-              placeholder="Hostname"
+              aria-label={ui('Proxy hostname', '代理地址')}
+              placeholder={ui('Hostname', '主机名')}
               value={proxy.hostname}
               onChange={(e) =>
                 change(() =>
@@ -290,16 +321,16 @@ export function HostOptionsPage({
               }
             />
             <input
-              aria-label="Proxy port"
-              placeholder="Port"
+              aria-label={ui('Proxy port', '代理端口')}
+              placeholder={ui('Port', '端口')}
               inputMode="numeric"
               value={port}
               onChange={(e) => change(() => setPort(e.target.value))}
             />
           </div>
           <input
-            aria-label="Proxy username"
-            placeholder="Username"
+            aria-label={ui('Proxy username', '代理用户名')}
+            placeholder={ui('Username', '用户名')}
             autoComplete="off"
             value={proxy.username}
             onChange={(e) =>
@@ -309,8 +340,8 @@ export function HostOptionsPage({
             }
           />
           <input
-            aria-label="Proxy password"
-            placeholder="Password"
+            aria-label={ui('Proxy password', '代理密码')}
+            placeholder={ui('Password', '密码')}
             type="password"
             autoComplete="new-password"
             value={password}
@@ -324,11 +355,11 @@ export function HostOptionsPage({
           {host.proxy?.hasPassword &&
             !passwordChanged &&
             proxyPassword === undefined && (
-              <p className="key-help">已保存密码</p>
+              <p className="key-help">{t('已保存密码')}</p>
             )}
           {!valid && (
             <p className="field-hint">
-              请输入有效的地址和端口；填写密码时需同时填写用户名。
+              {t('请输入有效的地址和端口；填写密码时需同时填写用户名。')}
             </p>
           )}
         </section>
@@ -336,34 +367,55 @@ export function HostOptionsPage({
         <>
           <section className="property-section">
             <p className="key-help">
-              设置远端环境变量，需服务器允许 AcceptEnv。
+              {t('设置远端环境变量，需服务器允许 AcceptEnv。')}
             </p>
             <button
               className="chain-add"
-              onClick={() =>
-                change(() =>
-                  setVariables((v) => [...v, { name: '', value: '' }]),
-                )
-              }
+              onClick={() => {
+                newVariable.current = variables.length;
+                setVariables((v) => [...v, { name: '', value: '' }]);
+              }}
             >
               <Plus size={15} />
-              Add a variable
+              {ui('Add a variable', '添加变量')}
             </button>
           </section>
           {variables.map((v, i) => (
-            <section className="property-section host-variable-card" key={i}>
+            <section
+              className="property-section host-variable-card"
+              key={i}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget))
+                  setTouchedVariables((indices) =>
+                    indices.includes(i) ? indices : [...indices, i],
+                  );
+              }}
+            >
               <button
                 className="icon-button variable-remove"
-                aria-label={`删除变量 ${i + 1}`}
-                onClick={() =>
-                  change(() => setVariables((v) => v.filter((_, j) => j !== i)))
-                }
+                aria-label={t('删除变量 {0}', i + 1)}
+                onClick={() => {
+                  setVariables((v) => v.filter((_, j) => j !== i));
+                  setTouchedVariables((indices) =>
+                    indices
+                      .filter((index) => index !== i)
+                      .map((index) => (index > i ? index - 1 : index)),
+                  );
+                }}
               >
                 <Trash2 size={14} />
               </button>
               <input
-                aria-label={`变量名 ${i + 1}`}
-                placeholder="Variable"
+                ref={(element) => {
+                  variableFields.current[i] = element;
+                }}
+                aria-label={t('变量名 {0}', i + 1)}
+                aria-describedby={
+                  touchedVariables.includes(i) && variableErrors[i]
+                    ? variableId + '-' + i
+                    : undefined
+                }
+                placeholder={ui('Variable', '变量')}
                 value={v.name}
                 onChange={(e) =>
                   change(() =>
@@ -376,8 +428,13 @@ export function HostOptionsPage({
                 }
               />
               <input
-                aria-label={`变量值 ${i + 1}`}
-                placeholder="Value"
+                aria-label={t('变量值 {0}', i + 1)}
+                aria-describedby={
+                  touchedVariables.includes(i) && variableErrors[i]
+                    ? variableId + '-' + i
+                    : undefined
+                }
+                placeholder={ui('Value', '值')}
                 value={v.value}
                 onChange={(e) =>
                   change(() =>
@@ -389,13 +446,17 @@ export function HostOptionsPage({
                   )
                 }
               />
+              {touchedVariables.includes(i) && variableErrors[i] && (
+                <p
+                  id={variableId + '-' + i}
+                  role="alert"
+                  className="inline-error"
+                >
+                  {variableErrors[i]}
+                </p>
+              )}
             </section>
           ))}
-          {!valid && (
-            <p role="alert" className="inline-error">
-              变量名需唯一，以字母或下划线开头；值不能包含控制字符。
-            </p>
-          )}
         </>
       )}
     </HostOptionFrame>

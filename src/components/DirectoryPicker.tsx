@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Folder, RefreshCw } from 'lucide-react';
 import { backend } from '../lib/backend';
@@ -75,19 +76,24 @@ export function DirectoryPicker({
   const join = (relative: string) =>
     `${path.replace(/[\\/]+$/, '')}${source.kind === 'local' ? '\\' : '/'}${relative.replaceAll('/', source.kind === 'local' ? '\\' : '/')}`;
   return (
-    <Modal title="选择项目目录" description="" open={open} onClose={onClose}>
+    <Modal
+      title={t('选择项目目录')}
+      description=""
+      open={open}
+      onClose={onClose}
+    >
       <div className="directory-location">
         <button
           className="icon-button"
-          title="上级目录"
-          aria-label="上级目录"
+          title={t('上级目录')}
+          aria-label={t('上级目录')}
           disabled={busy}
           onClick={() => void load(parentDirectory(path, source.kind))}
         >
           <ArrowUp size={14} />
         </button>
         <input
-          aria-label="浏览目录路径"
+          aria-label={t('浏览目录路径')}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -99,7 +105,7 @@ export function DirectoryPicker({
         />
         <button
           className="icon-button"
-          aria-label="转到目录"
+          aria-label={t('转到目录')}
           disabled={busy}
           onClick={() => void load(input)}
         >
@@ -116,9 +122,9 @@ export function DirectoryPicker({
             {folder.name}
           </button>
         ))}
-        {busy && <div className="empty-caption">读取目录…</div>}
+        {busy && <div className="empty-caption">{t('读取目录…')}</div>}
         {!busy && !error && !folders.length && (
-          <div className="empty-caption">没有子目录</div>
+          <div className="empty-caption">{t('没有子目录')}</div>
         )}
       </div>
       {error && (
@@ -128,7 +134,7 @@ export function DirectoryPicker({
       )}
       <div className="dialog-actions">
         <Button variant="outline" onClick={onClose}>
-          取消
+          {t('取消')}
         </Button>
         <Button
           disabled={busy || !!error || !path}
@@ -137,7 +143,7 @@ export function DirectoryPicker({
             onClose();
           }}
         >
-          选择此目录
+          {t('选择此目录')}
         </Button>
       </div>
     </Modal>

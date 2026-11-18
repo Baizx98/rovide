@@ -101,19 +101,29 @@ describe('live terminal theme switching', () => {
       await Promise.resolve();
       await Promise.resolve();
       const terminal = fake.terminals[0];
+      const output = [
+        'ssh: Could not resolve hostname example.invalid',
+        'Connection failed',
+      ];
+      terminal.buffer.normal.length = output.length;
+      terminal.buffer.normal.getLine = (index: number) => ({
+        isWrapped: false,
+        translateToString: () => output[index],
+      });
+      terminal.parsed();
+      expect(
+        useTerminalStatus.getState().sessions['theme-test'].connectionOutput,
+      ).toBe(output.join('\n'));
       expect(terminal.options.theme.background).toBe('#FAFAFA');
       usePreferences.getState().set({ terminalTheme: 'dark' });
-      expect(terminal.options.theme.background).toBe('#17191C');
+      expect(terminal.options.theme.background).toBe('#28313D');
       usePreferences.getState().set({ terminalTheme: 'light' });
       expect(terminal.options.theme.foreground).toBe('#596579');
       expect(terminal.options.cursorInactiveStyle).toBe('none');
       expect(terminal.options.cursorBlink).toBe(true);
-      for (const palette of [
-        'latte',
-        'frappe',
-        'macchiato',
-        'mocha',
-      ] as const) {
+      for (const palette of Object.keys(
+        bundledThemes,
+      ) as (keyof typeof bundledThemes)[]) {
         usePreferences.getState().set({ palette });
         expect(terminal.options.theme.background).toBe(
           bundledThemes[palette].background,
@@ -146,7 +156,7 @@ describe('live terminal theme switching', () => {
       expect(terminal.options.scrollback).toBe(10000);
       terminal.modes.bracketedPasteMode = false;
       expect(() => pasteSnippet('theme-test', 'echo one\necho two')).toThrow(
-        '括号粘贴',
+        'Bracketed paste',
       );
       await runSnippet('theme-test', 'echo fixture');
       expect(fake.write.mock.calls.at(-2)?.[1]).toBe('echo fixture');

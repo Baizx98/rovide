@@ -10,6 +10,7 @@ import {
   type Edge,
 } from './dock';
 import { useDockStore } from './dock-store';
+import { moveItem } from './utils';
 export const panels = (tree?: DockNode) =>
   tree
     ? groups(tree)
@@ -50,6 +51,7 @@ export const useVaultTabs = create<{
   initialized: boolean;
   open: (panel: string) => string;
   activate: (scope: string) => void;
+  reorder: (source: string, target: string) => void;
   prune: (validTerminalIds?: Set<string>) => void;
   restore: (scope: string, panel: string) => void;
   merge: (
@@ -74,6 +76,14 @@ export const useVaultTabs = create<{
         return scope;
       },
       activate: (active) => set({ active }),
+      reorder: (source, target) =>
+        set((s) => ({
+          scopes: moveItem(
+            s.scopes,
+            s.scopes.indexOf(source),
+            s.scopes.indexOf(target),
+          ),
+        })),
       prune: (validTerminalIds) => {
         if (validTerminalIds)
           useDockStore.setState((s) => {

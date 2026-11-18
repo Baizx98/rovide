@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import type { ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
@@ -35,7 +36,10 @@ export function Modal({
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description>{description}</Dialog.Description>
           <Dialog.Close asChild>
-            <button className="icon-button modal-close" aria-label="关闭对话框">
+            <button
+              className="icon-button modal-close"
+              aria-label={t('关闭对话框')}
+            >
               <X size={18} />
             </button>
           </Dialog.Close>

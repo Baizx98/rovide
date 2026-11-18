@@ -362,12 +362,14 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Terminals::default())
         .manage(crate::connections::EnvironmentConnections::default())
+        .manage(crate::webdav_sync::SyncManager::default())
         .setup(|app| {
             let home = app.path().home_dir()?;
             let old = app.path().app_config_dir()?;
             let root = home.join(".rovide");
             let config = ConfigStore::new(root, home);
             crate::secure_store::migrate_legacy(&config, &old).map_err(std::io::Error::other)?;
+            crate::webdav_sync::recover(&config).map_err(std::io::Error::other)?;
             app.manage(config);
             Ok(())
         })
@@ -380,6 +382,12 @@ pub fn run() {
             read_webdav_settings,
             save_webdav_settings,
             test_webdav_connection,
+            webdav_sync_status,
+            preview_webdav_sync,
+            commit_webdav_sync,
+            cancel_webdav_sync,
+            enable_webdav_sync,
+            forget_webdav_account,
             write_ui_state,
             list_hosts,
             save_host,
@@ -387,6 +395,7 @@ pub fn run() {
             resolve_host,
             list_keys,
             pick_private_key,
+            pick_transfer_path,
             register_private_key,
             import_key_text,
             preview_private_key,
@@ -426,6 +435,12 @@ pub fn run() {
 #[tauri::command]
 async fn pick_private_key() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(crate::key_vault::pick_file)
+        .await
+        .map_err(|_| "文件选择器失败")?
+}
+#[tauri::command]
+async fn pick_transfer_path(save: bool) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::key_vault::pick_transfer_path(save))
         .await
         .map_err(|_| "文件选择器失败")?
 }
@@ -522,6 +537,7 @@ async fn test_webdav_connection(
     username: String,
     password: Option<String>,
 ) -> Result<String, String> {
+    let endpoint = crate::webdav_sync::normalized_base(&endpoint)?;
     let url = tauri::Url::parse(endpoint.trim()).map_err(|_| "地址无效")?;
     if !["http", "https"].contains(&url.scheme())
         || url.host_str().is_none()
@@ -540,28 +556,83 @@ async fn test_webdav_connection(
     .map_err(|_| "验证任务失败")?
 }
 #[tauri::command]
-fn save_webdav_settings(
+async fn save_webdav_settings(
     config: tauri::State<'_, ConfigStore>,
+    sync: tauri::State<'_, crate::webdav_sync::SyncManager>,
     endpoint: String,
     username: String,
     password: Option<String>,
 ) -> Result<(), String> {
-    let url = tauri::Url::parse(endpoint.trim()).map_err(|_| "WebDAV 地址无效")?;
-    if !["https", "http"].contains(&url.scheme())
-        || url.host_str().is_none()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return Err("请填写不含账号、密码、查询参数或片段的 HTTP(S) WebDAV 地址".into());
-    }
-    crate::secure_store::save_webdav_settings(
-        &config,
-        url.to_string(),
-        username.trim().into(),
-        password,
-    )
+    let store = config.inner().clone();
+    let sync = sync.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        sync.save_account(&store, endpoint, username.trim().into(), password)
+    })
+    .await
+    .map_err(|_| "保存 WebDAV 账号失败")?
+}
+#[tauri::command]
+fn webdav_sync_status(
+    config: tauri::State<'_, ConfigStore>,
+    sync: tauri::State<'_, crate::webdav_sync::SyncManager>,
+) -> Result<crate::webdav_sync::SyncStatus, String> {
+    sync.status(&config)
+}
+#[tauri::command]
+async fn preview_webdav_sync(
+    config: tauri::State<'_, ConfigStore>,
+    sync: tauri::State<'_, crate::webdav_sync::SyncManager>,
+    phrase: String,
+    request_id: String,
+) -> Result<crate::webdav_sync::Preview, String> {
+    let store = config.inner().clone();
+    let sync = sync.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || sync.preview(&store, phrase, request_id))
+        .await
+        .map_err(|_| "同步预览任务失败")?
+}
+#[tauri::command]
+async fn commit_webdav_sync(
+    config: tauri::State<'_, ConfigStore>,
+    sync: tauri::State<'_, crate::webdav_sync::SyncManager>,
+    id: String,
+    choices: Vec<crate::webdav_sync::Resolution>,
+) -> Result<(), String> {
+    let store = config.inner().clone();
+    let sync = sync.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || sync.commit(&store, id, choices))
+        .await
+        .map_err(|_| "同步提交任务失败，请重新预览")?
+}
+#[tauri::command]
+fn cancel_webdav_sync(
+    sync: tauri::State<'_, crate::webdav_sync::SyncManager>,
+    id: Option<String>,
+) -> Result<(), String> {
+    sync.cancel(id)
+}
+#[tauri::command]
+async fn enable_webdav_sync(
+    config: tauri::State<'_, ConfigStore>,
+    sync: tauri::State<'_, crate::webdav_sync::SyncManager>,
+    enabled: bool,
+) -> Result<(), String> {
+    let store = config.inner().clone();
+    let sync = sync.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || sync.set_enabled(&store, enabled))
+        .await
+        .map_err(|_| "更新云同步状态失败")?
+}
+#[tauri::command]
+async fn forget_webdav_account(
+    config: tauri::State<'_, ConfigStore>,
+    sync: tauri::State<'_, crate::webdav_sync::SyncManager>,
+) -> Result<(), String> {
+    let store = config.inner().clone();
+    let sync = sync.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || sync.forget(&store))
+        .await
+        .map_err(|_| "解除云同步关联失败")?
 }
 
 #[tauri::command]

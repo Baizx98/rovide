@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { VaultToolbar } from './VaultToolbar';
 import { KeyExportPanel } from './KeyExportPanel';
 import { useTerminalStatus, type RuntimeStatus } from '../lib/terminal-runtime';
@@ -141,7 +142,7 @@ export function KeyVault({
         .keys()
         .then((values) => {
           const key = values.find((k) => k.name === pending.name);
-          if (!key) throw Error('生成完成但未找到公钥，请刷新');
+          if (!key) throw Error(t('生成完成但未找到公钥，请刷新'));
           return backend.registerPrivateKey(key.privatePath, key.name, true);
         })
         .then(async (key) => {
@@ -151,12 +152,12 @@ export function KeyVault({
           onReturn?.();
         })
         .catch(() => {
-          setError('密钥生成后登记失败，请从 Key Vault 刷新或重新导入。');
+          setError(t('密钥生成后登记失败，请从 Key Vault 刷新或重新导入。'));
           onReturn?.();
         })
         .finally(() => setPending(null));
     } else {
-      setError('密钥生成未完成。可在终端查看结果，不会覆盖已有文件。');
+      setError(t('密钥生成未完成。可在终端查看结果，不会覆盖已有文件。'));
       setPending(null);
       onReturn?.();
     }
@@ -167,11 +168,16 @@ export function KeyVault({
       setKeys(k);
       setIdentities(i);
     } catch {
-      setError('无法读取本机 Key Vault');
+      setError(t('无法读取本机 Key Vault'));
     } finally {
       setLoading(false);
     }
   };
+  useEffect(() => {
+    const synced = () => { void load(); };
+    window.addEventListener('rovide:vault-synced', synced);
+    return () => window.removeEventListener('rovide:vault-synced', synced);
+  }, []);
   useEffect(() => {
     if (desktop && visible) void load();
   }, [visible]);
@@ -231,7 +237,7 @@ export function KeyVault({
         if (cancelled) fn();
         else stop = fn;
       })
-      .catch(() => setError('拖拽不可用，请使用文件选择器'));
+      .catch(() => setError(t('拖拽不可用，请使用文件选择器')));
     return () => {
       cancelled = true;
       stop?.();
@@ -251,7 +257,7 @@ export function KeyVault({
     try {
       if (mode === 'generate' && protectedKey) {
         if (!/^[a-zA-Z0-9_-]{1,64}$/.test(label.trim()))
-          throw Error('密钥文件名仅支持 1–64 位字母、数字、下划线和连字符');
+          throw Error(t('密钥文件名仅支持 1–64 位字母、数字、下划线和连字符'));
         const id = onLaunch(
           {
             type: 'keygen',
@@ -260,7 +266,7 @@ export function KeyVault({
           },
           'Generate SSH Key',
         );
-        if (typeof id !== 'string') throw Error('无法创建密钥生成终端');
+        if (typeof id !== 'string') throw Error(t('无法创建密钥生成终端'));
         setPending({ id, name: label.trim() });
         return;
       }
@@ -326,7 +332,7 @@ export function KeyVault({
                 : 'Import Key'
         }
         source={
-          selected?.source === 'system' ? 'Local SSH · 只读' : 'Rovide Vault'
+          selected?.source === 'system' ? t('Local SSH · 只读') : 'Rovide Vault'
         }
         onClose={() => {
           if (!busy) close();
@@ -339,8 +345,8 @@ export function KeyVault({
               dirty && (
                 <button
                   className="icon-button"
-                  aria-label="Save Identity"
-                  title="Save Identity"
+                  aria-label={ui('Save Identity', '保存身份')}
+                  title={ui('Save Identity', '保存身份')}
                   disabled={busy}
                   onClick={() => void save()}
                 >
@@ -349,11 +355,13 @@ export function KeyVault({
               )}
             {!isIdentity && (
               <AnchoredPopover
-                label="密钥操作"
+                label={t('密钥操作')}
                 icon={<MoreHorizontal size={16} />}
               >
                 <p className="key-help">
-                  已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。
+                  {t(
+                    '已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。',
+                  )}
                 </p>
                 {selected && (
                   <button
@@ -361,7 +369,7 @@ export function KeyVault({
                     onClick={() =>
                       void navigator.clipboard
                         .writeText(selected.fingerprint)
-                        .catch(() => setError('复制失败'))
+                        .catch(() => setError(t('复制失败')))
                     }
                   >
                     Copy fingerprint
@@ -374,7 +382,7 @@ export function KeyVault({
         footer={
           <>
             <Button variant="outline" onClick={close} disabled={busy}>
-              返回
+              {t('返回')}
             </Button>
             {!isIdentity && (
               <Button
@@ -391,13 +399,13 @@ export function KeyVault({
                 }
               >
                 {busy || pending
-                  ? '处理中…'
+                  ? t('处理中…')
                   : mode === 'generate'
                     ? 'Generate'
                     : mode === 'import'
                       ? 'Import'
                       : onPick
-                        ? '保存并使用'
+                        ? t('保存并使用')
                         : 'Save'}
               </Button>
             )}
@@ -406,12 +414,12 @@ export function KeyVault({
       >
         {isIdentity ? (
           <section className="property-section">
-            <h3>Identity</h3>
+            <h3>{ui('Identity', '身份')}</h3>
             <label className="icon-field">
               <TextCursorInput size={16} />
               <input
-                aria-label="Identity Label"
-                placeholder="Label"
+                aria-label={ui('Identity Label', '身份名称')}
+                placeholder={ui('Label', '名称')}
                 value={identity.name}
                 onChange={(e) =>
                   setIdentity({ ...identity, name: e.target.value })
@@ -421,8 +429,8 @@ export function KeyVault({
             <label className="icon-field">
               <UserRound size={16} />
               <input
-                aria-label="Identity Username"
-                placeholder="Username"
+                aria-label={ui('Identity Username', '身份用户名')}
+                placeholder={ui('Username', '用户名')}
                 value={identity.username}
                 onChange={(e) =>
                   setIdentity({ ...identity, username: e.target.value })
@@ -432,11 +440,11 @@ export function KeyVault({
             <label className="icon-field">
               <LockKeyhole size={16} />
               <input
-                aria-label="Identity Password"
+                aria-label={ui('Identity Password', '身份密码')}
                 placeholder={
                   identity.id
-                    ? 'Password · 留空保留已保存密码'
-                    : 'Password · 可选'
+                    ? t('Password · 留空保留已保存密码')
+                    : t('Password · 可选')
                 }
                 type="password"
                 autoComplete="new-password"
@@ -462,14 +470,15 @@ export function KeyVault({
               />
             </label>
             <p className="key-help">
-              用户名、受保护密码或托管密钥可被多个 Host
-              复用。已保存密码不会载入表单。
+              {t(
+                '用户名、受保护密码或托管密钥可被多个 Host 复用。已保存密码不会载入表单。',
+              )}
             </p>
           </section>
         ) : (
           <>
             <section className="property-section">
-              <h3>General</h3>
+              <h3>{ui('General', '常规')}</h3>
               <label className="form-field">
                 Label
                 <input
@@ -484,11 +493,11 @@ export function KeyVault({
                   <label className="form-field">
                     Algorithm
                     <Select
-                      label="密钥算法"
+                      label={t('密钥算法')}
                       value={algorithm}
                       onChange={setAlgorithm}
                       options={[
-                        { value: 'ed25519', label: 'Ed25519 · 推荐' },
+                        { value: 'ed25519', label: t('Ed25519 · 推荐') },
                         { value: 'rsa', label: 'RSA · 3072 bit' },
                       ]}
                     />
@@ -499,7 +508,7 @@ export function KeyVault({
                       checked={protectedKey}
                       onChange={(e) => setProtectedKey(e.target.checked)}
                     />
-                    设置 Passphrase（推荐）
+                    {t('设置 Passphrase（推荐）')}
                   </label>
                   {!protectedKey && (
                     <label className="credential-checkbox">
@@ -508,30 +517,31 @@ export function KeyVault({
                         checked={ack}
                         onChange={(e) => setAck(e.target.checked)}
                       />
-                      确认生成无口令密钥，仅保存在本机受保护目录
+                      {t('确认生成无口令密钥，仅保存在本机受保护目录')}
                     </label>
                   )}
                   <p className="key-help">
-                    Passphrase 通过本机 OpenSSH
-                    终端提示输入，不进入表单状态、进程参数或日志。完成后自动返回此面板。
+                    {t(
+                      'Passphrase 通过本机 OpenSSH 终端提示输入，不进入表单状态、进程参数或日志。完成后自动返回此面板。',
+                    )}
                   </p>
                 </>
               )}
             </section>
             {mode === 'import' && (
               <section className="property-section">
-                <h3>Import</h3>
+                <h3>{ui('Import', '导入')}</h3>
                 <label className="form-field">
                   Private Key
                   <textarea
-                    aria-label="Private Key"
+                    aria-label={ui('Private Key', '私钥')}
                     rows={6}
                     spellCheck={false}
                     autoComplete="off"
                     value={privateText}
                     placeholder={
                       path
-                        ? '已选择密钥文件 · 私钥不会读入此框'
+                        ? t('已选择密钥文件 · 私钥不会读入此框')
                         : 'Paste an OpenSSH private key'
                     }
                     onChange={(e) => {
@@ -543,11 +553,11 @@ export function KeyVault({
                 <label className="form-field">
                   Public Key
                   <textarea
-                    aria-label="Import Public Key"
+                    aria-label={ui('Import Public Key', '导入公钥')}
                     rows={3}
                     readOnly
                     value={preview?.publicKey ?? ''}
-                    placeholder="从私钥解析公钥、算法及指纹"
+                    placeholder={t('从私钥解析公钥、算法及指纹')}
                   />
                 </label>
                 {preview && (
@@ -576,7 +586,7 @@ export function KeyVault({
                           }
                         })
                         .catch(() =>
-                          setError('无法打开文件选择器，请重试文件选择器'),
+                          setError(t('无法打开文件选择器，请重试文件选择器')),
                         )
                     }
                   >
@@ -588,14 +598,16 @@ export function KeyVault({
             {mode === 'view' && selected && (
               <>
                 <section className="property-section">
-                  <h3>Private Key</h3>
+                  <h3>{ui('Private Key', '私钥')}</h3>
                   <div className="private-key-placeholder">
-                    ••••••••••••••••<small>已保存的私钥不会载入前端</small>
+                    ••••••••••••••••
+                    <small>{t('已保存的私钥不会载入前端')}</small>
                   </div>
                   {selected.encrypted && (
                     <p className="key-help">
-                      此密钥已加密。连接时在 SSH 终端输入 Passphrase，Rovide
-                      不保存口令。
+                      {t(
+                        '此密钥已加密。连接时在 SSH 终端输入 Passphrase，Rovide 不保存口令。',
+                      )}
                     </p>
                   )}
                 </section>
@@ -604,11 +616,11 @@ export function KeyVault({
                     Public Key
                     <button
                       className="icon-button"
-                      aria-label="复制公钥"
+                      aria-label={t('复制公钥')}
                       onClick={() =>
                         void navigator.clipboard
                           .writeText(selected.publicKey)
-                          .catch(() => setError('复制失败'))
+                          .catch(() => setError(t('复制失败')))
                       }
                     >
                       <Copy size={14} />
@@ -636,7 +648,7 @@ export function KeyVault({
         )}
         {pending && (
           <p className="key-help">
-            正在终端等待密钥生成完成。关闭面板不会结束已启动的终端。
+            {t('正在终端等待密钥生成完成。关闭面板不会结束已启动的终端。')}
           </p>
         )}
         {error && (
@@ -653,14 +665,20 @@ export function KeyVault({
           <VaultToolbar
             query={query}
             onQuery={setQuery}
-            placeholder="Search keys & identities"
+            placeholder={ui('Search keys & identities', '搜索密钥和身份')}
             actions={
               <>
                 <div className="view-switch">
-                  <button aria-label="密钥网格" onClick={() => setView('grid')}>
+                  <button
+                    aria-label={t('密钥网格')}
+                    onClick={() => setView('grid')}
+                  >
                     <Grid2X2 size={15} />
                   </button>
-                  <button aria-label="密钥列表" onClick={() => setView('list')}>
+                  <button
+                    aria-label={t('密钥列表')}
+                    onClick={() => setView('list')}
+                  >
                     <List size={15} />
                   </button>
                 </div>
@@ -670,7 +688,9 @@ export function KeyVault({
               </>
             }
           />
-          {keys.length > 0 && <h3 className="key-section-title">Keys</h3>}
+          {keys.length > 0 && (
+            <h3 className="key-section-title">{ui('Keys', '密钥')}</h3>
+          )}
           <div
             className={`key-vault-grid ${view === 'list' ? 'key-vault-list' : ''}`}
           >
@@ -716,11 +736,11 @@ export function KeyVault({
                   onEdit={() => guard.request(() => begin('view', k))}
                   actions={[
                     {
-                      label: 'Edit',
+                      label: ui('Edit', '编辑'),
                       action: () => guard.request(() => begin('view', k)),
                     },
                     {
-                      label: 'Export to host',
+                      label: ui('Export to host', '导出到主机'),
                       action: () =>
                         guard.request(() => {
                           begin('view', k);
@@ -728,7 +748,7 @@ export function KeyVault({
                         }),
                     },
                     {
-                      label: 'Remove',
+                      label: ui('Remove', '移除'),
                       action: () => guard.request(() => setRemoving(k)),
                       disabled: k.source !== 'managed',
                       danger: true,
@@ -738,7 +758,7 @@ export function KeyVault({
               ))}
           </div>
           {identities.length > 0 && (
-            <h3 className="key-section-title">Identities</h3>
+            <h3 className="key-section-title">{ui('Identities', '身份')}</h3>
           )}
           <div className="key-vault-grid">
             {mode === 'identity' && !identity.id && (
@@ -781,7 +801,7 @@ export function KeyVault({
                   }
                   actions={[
                     {
-                      label: 'Edit',
+                      label: ui('Edit', '编辑'),
                       action: () =>
                         guard.request(() =>
                           begin('editIdentity', undefined, i),
@@ -794,12 +814,12 @@ export function KeyVault({
           {!loading && !keys.length && !identities.length && (
             <div className="vault-empty-state">
               <KeyRound size={32} />
-              <h2>还没有密钥或身份</h2>
+              <h2>{t('还没有密钥或身份')}</h2>
             </div>
           )}
           {loading && (
             <p className="quiet-empty" role="status">
-              正在读取 Key Vault…
+              {t('正在读取 Key Vault…')}
             </p>
           )}
           {error && !mode && <div className="inline-error">{error}</div>}
@@ -809,13 +829,15 @@ export function KeyVault({
       {guard.confirmation}
       <Modal
         open={!!removing}
-        title="Remove Key?"
-        description="仅删除 Rovide 托管密钥。正在被 Host 或 Identity 引用的密钥不能删除。"
+        title={ui('Remove Key?', '移除密钥？')}
+        description={t(
+          '仅删除 Rovide 托管密钥。正在被 Host 或 Identity 引用的密钥不能删除。',
+        )}
         onClose={() => setRemoving(null)}
       >
         <div className="dialog-actions">
           <Button variant="outline" onClick={() => setRemoving(null)}>
-            取消
+            {t('取消')}
           </Button>
           <Button
             onClick={() => {
@@ -854,7 +876,7 @@ function NewCredentialMenu({
       icon={
         <>
           <Plus size={14} />
-          <span>New Key</span>
+          <span>{ui('New Key', '新建密钥')}</span>
           <ChevronDown size={12} />
         </>
       }

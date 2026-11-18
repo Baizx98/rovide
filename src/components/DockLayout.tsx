@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { useVaultTabs } from '../lib/vault-tabs';
 import { useRef, useState, type ReactNode } from 'react';
 import {
@@ -6,11 +7,13 @@ import {
   X,
   Plus,
   Maximize2,
+  MoreHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 import { useDockStore } from '../lib/dock-store';
 import { type DockNode, type Edge } from '../lib/dock';
 import { dockEdge, useDockDrag } from '../lib/dock-drag';
+import { focusTab } from './ui/keyboard-navigation';
 export interface PanelDescriptor {
   title: string;
   icon: LucideIcon;
@@ -77,7 +80,7 @@ export function DockLayout({
         <div
           className="dock-separator"
           role="separator"
-          aria-label="调整面板大小"
+          aria-label={t('调整面板大小')}
           aria-orientation={
             tree.axis === 'horizontal' ? 'vertical' : 'horizontal'
           }
@@ -295,19 +298,34 @@ export function DockLayout({
             onTabMenu?.(tree.active, e.clientX, e.clientY);
           }}
         >
-          <span>{describe(tree.active).title}</span>
+          <span title={describe(tree.active).title}>
+            {describe(tree.active).title}
+          </span>
           {describe(tree.active).headerActions}
           <div className="vault-pane-hover">
+            {onTabMenu && (
+              <button
+                title={ui('Terminal actions', '终端操作')}
+                aria-label={ui('Terminal actions', '终端操作')}
+                aria-haspopup="menu"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  onTabMenu(tree.active, rect.left, rect.bottom);
+                }}
+              >
+                <MoreHorizontal size={14} />
+              </button>
+            )}
             <button
-              title="还原为独立标签"
-              aria-label="还原为独立标签"
+              title={t('还原为独立标签')}
+              aria-label={t('还原为独立标签')}
               onClick={() => onRestore?.(tree.active)}
             >
               <Maximize2 size={14} />
             </button>
             <button
-              title="关闭终端"
-              aria-label="关闭终端窗格"
+              title={t('关闭终端')}
+              aria-label={t('关闭终端窗格')}
               onClick={() => onClose?.(tree.active)}
             >
               <X size={14} />
@@ -422,7 +440,20 @@ export function DockLayout({
                   >
                     <button
                       role="tab"
+                      tabIndex={tree.active === panel ? 0 : -1}
                       aria-selected={tree.active === panel}
+                      onKeyDown={(event) => {
+                        if (
+                          onTabMenu &&
+                          (event.key === 'ContextMenu' ||
+                            (event.shiftKey && event.key === 'F10'))
+                        ) {
+                          event.preventDefault();
+                          const rect =
+                            event.currentTarget.getBoundingClientRect();
+                          onTabMenu(panel, rect.left, rect.bottom);
+                        } else focusTab(event);
+                      }}
                       onClick={() => {
                         dock.activate(scope, tree.id, panel);
                         onPanelFocus?.(panel);
@@ -434,7 +465,7 @@ export function DockLayout({
                     {item.closable !== false && (
                       <button
                         className="dock-close"
-                        aria-label={`关闭面板 ${item.title}`}
+                        aria-label={t('关闭面板 {0}', item.title)}
                         onClick={() =>
                           onClose ? onClose(panel) : dock.close(scope, panel)
                         }
@@ -451,8 +482,8 @@ export function DockLayout({
             {onAdd ? (
               <button
                 className="icon-button dock-new-tab"
-                aria-label="新建 SSH 标签页"
-                title="新建标签页"
+                aria-label={t('新建 SSH 标签页')}
+                title={t('新建标签页')}
                 onClick={() => onAdd(tree.id)}
               >
                 <Plus size={15} />
@@ -461,8 +492,8 @@ export function DockLayout({
               <>
                 <button
                   className="icon-button dock-split-button"
-                  title="将当前面板向右分屏"
-                  aria-label={`向右分屏 ${describe(tree.active).title}`}
+                  title={t('将当前面板向右分屏')}
+                  aria-label={t('向右分屏 {0}', describe(tree.active).title)}
                   disabled={tree.tabs.length < 2}
                   onClick={() =>
                     dock.move(scope, tree.active, tree.id, 'right')
@@ -472,8 +503,8 @@ export function DockLayout({
                 </button>
                 <button
                   className="icon-button dock-split-button"
-                  title="将当前面板向下分屏"
-                  aria-label={`向下分屏 ${describe(tree.active).title}`}
+                  title={t('将当前面板向下分屏')}
+                  aria-label={t('向下分屏 {0}', describe(tree.active).title)}
                   disabled={tree.tabs.length < 2}
                   onClick={() =>
                     dock.move(scope, tree.active, tree.id, 'bottom')
@@ -498,7 +529,7 @@ export function DockLayout({
       </div>
       {preview && (
         <div className={`dock-drop-preview ${preview}`} aria-hidden="true">
-          <span>{preview === 'center' ? '合并标签' : '拆分面板'}</span>
+          <span>{preview === 'center' ? t('合并标签') : t('拆分面板')}</span>
         </div>
       )}
     </section>

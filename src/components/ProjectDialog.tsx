@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
@@ -62,7 +63,7 @@ export function ProjectDialog({
     const token = generation.current;
     const h = hosts.find((h) => h.id === hostId);
     if (kind === 'ssh' && !h) {
-      setError('请选择 SSH 主机。');
+      setError(t('请选择 SSH 主机。'));
       return;
     }
     const input = {
@@ -74,7 +75,7 @@ export function ProjectDialog({
           ? h!.target
           : kind === 'wsl'
             ? distribution
-            : (environments?.localName ?? '本机'),
+            : (environments?.localName ?? t('本机')),
       username: h?.username ?? 'default',
       port: String(h?.port ?? 22),
       directory,
@@ -107,7 +108,7 @@ export function ProjectDialog({
   };
   return (
     <Modal
-      title={data?.project ? '项目设置' : '添加项目'}
+      title={data?.project ? t('项目设置') : t('添加项目')}
       description=""
       open={!!data}
       onClose={onClose}
@@ -127,12 +128,12 @@ export function ProjectDialog({
                 );
               }}
             >
-              {{ ssh: 'SSH', wsl: 'WSL', local: '本地' }[k]}
+              {{ ssh: 'SSH', wsl: 'WSL', local: t('本地') }[k]}
             </button>
           ))}
         </div>
         <label className="form-field">
-          项目名称
+          {t('项目名称')}
           <input
             required
             value={name}
@@ -142,14 +143,14 @@ export function ProjectDialog({
         </label>
         {kind === 'ssh' && (
           <label className="form-field">
-            主机
+            {t('主机')}
             <select
               required
               value={hostId}
               onChange={(e) => setHostId(e.target.value)}
             >
               <option value="" disabled>
-                选择主机
+                {t('选择主机')}
               </option>
               {hosts.map((h) => (
                 <option key={h.id} value={h.id}>
@@ -161,14 +162,14 @@ export function ProjectDialog({
         )}
         {kind === 'wsl' && (
           <label className="form-field">
-            发行版
+            {t('发行版')}
             <select
               required
               value={distribution}
               onChange={(e) => setDistribution(e.target.value)}
             >
               <option value="" disabled>
-                选择发行版
+                {t('选择发行版')}
               </option>
               {environments?.wslDistributions.map((d) => (
                 <option key={d}>{d}</option>
@@ -177,7 +178,7 @@ export function ProjectDialog({
           </label>
         )}
         <label className="form-field">
-          项目目录
+          {t('项目目录')}
           <input
             required
             value={directory}
@@ -199,7 +200,7 @@ export function ProjectDialog({
           }
           onClick={() => setBrowsing(true)}
         >
-          浏览目录…
+          {t('浏览目录…')}
         </Button>
         {error && (
           <p className="inline-error" role="alert">
@@ -208,10 +209,10 @@ export function ProjectDialog({
         )}
         <div className="dialog-actions">
           <Button type="button" variant="outline" onClick={onClose}>
-            取消
+            {t('取消')}
           </Button>
           <Button type="submit" disabled={busy}>
-            {busy ? '验证目录…' : '保存'}
+            {busy ? t('验证目录…') : t('保存')}
           </Button>
         </div>
       </form>

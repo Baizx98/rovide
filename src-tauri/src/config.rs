@@ -45,7 +45,7 @@ pub struct HostDocument {
 pub struct ConfigStore {
     pub root: PathBuf,
     pub home: PathBuf,
-    lock: Arc<Mutex<()>>,
+    pub(crate) lock: Arc<Mutex<()>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -356,7 +356,7 @@ impl ConfigStore {
         self.root.join("ssh").join("keys")
     }
 
-    fn read(&self) -> Result<Vec<Host>, String> {
+    pub(crate) fn read(&self) -> Result<Vec<Host>, String> {
         let path = self.path();
         if !path.exists() {
             return Ok(vec![]);

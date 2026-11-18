@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 export function Select({
@@ -5,7 +6,7 @@ export function Select({
   options,
   onChange,
   label,
-  placeholder = '选择…',
+  placeholder = t('选择…'),
   disabled = false,
 }: {
   value: string;
@@ -19,6 +20,16 @@ export function Select({
     [highlight, setHighlight] = useState(0);
   const anchor = useRef<HTMLDivElement>(null);
   const id = useId();
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const selectedLabel = options[selectedIndex]?.label ?? placeholder;
+  const activeOption =
+    open && options[highlight] ? `option-${id}-${highlight}` : undefined;
+  useEffect(() => {
+    if (activeOption)
+      document
+        .getElementById(activeOption)
+        ?.scrollIntoView({ block: 'nearest' });
+  }, [activeOption]);
   useEffect(() => {
     const close = (e: PointerEvent) => {
       if (!anchor.current?.contains(e.target as Node)) setOpen(false);
@@ -39,16 +50,12 @@ export function Select({
         disabled={disabled}
         role="combobox"
         aria-label={label}
+        title={selectedLabel}
         aria-expanded={open}
-        aria-controls={`select-${id}`}
-        aria-activedescendant={open ? `option-${id}-${highlight}` : undefined}
+        aria-controls={open ? `select-${id}` : undefined}
+        aria-activedescendant={activeOption}
         onClick={() => {
-          setHighlight(
-            Math.max(
-              0,
-              options.findIndex((o) => o.value === value),
-            ),
-          );
+          setHighlight(Math.max(0, selectedIndex));
           setOpen(!open);
         }}
         onKeyDown={(e) => {
@@ -60,11 +67,21 @@ export function Select({
             setOpen(false);
             return;
           }
-          if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+          if (
+            ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key) ||
+            (open && ['Home', 'End'].includes(e.key))
+          ) {
             e.preventDefault();
-            if (!open) setOpen(true);
+            if (!open) {
+              setHighlight(Math.max(0, selectedIndex));
+              setOpen(true);
+            } else if (e.key === 'Home') setHighlight(0);
+            else if (e.key === 'End')
+              setHighlight(Math.max(0, options.length - 1));
             else if (e.key === 'ArrowDown')
-              setHighlight((v) => Math.min(options.length - 1, v + 1));
+              setHighlight((v) =>
+                Math.max(0, Math.min(options.length - 1, v + 1)),
+              );
             else if (e.key === 'ArrowUp')
               setHighlight((v) => Math.max(0, v - 1));
             else if (options[highlight]) {
@@ -74,9 +91,7 @@ export function Select({
           }
         }}
       >
-        <span>
-          {options.find((o) => o.value === value)?.label ?? placeholder}
-        </span>
+        <span>{selectedLabel}</span>
         <ChevronDown size={13} />
       </button>
       {open && (
@@ -85,6 +100,7 @@ export function Select({
             <button
               type="button"
               role="option"
+              tabIndex={-1}
               aria-selected={value === o.value}
               id={`option-${id}-${i}`}
               key={o.value}
@@ -101,7 +117,7 @@ export function Select({
             </button>
           ))}
           {!options.length && (
-            <span className="empty-caption">没有可选连接</span>
+            <span className="empty-caption">{t('没有可选连接')}</span>
           )}
         </div>
       )}

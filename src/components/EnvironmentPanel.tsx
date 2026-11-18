@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Power } from 'lucide-react';
 import {
@@ -137,7 +138,7 @@ export function EnvironmentPanel({
       <div className="environment-heading">
         <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          设备与环境
+          {t('设备与环境')}
         </button>
       </div>
       {expanded && (
@@ -167,10 +168,12 @@ export function EnvironmentPanel({
                     disabled={!desktop}
                     title={
                       online || busy
-                        ? '断开环境连接'
-                        : '连接环境（使用 SSH Agent 或密钥；首次连接请先在 Vault 确认主机指纹）'
+                        ? t('断开环境连接')
+                        : t(
+                            '连接环境（使用 SSH Agent 或密钥；首次连接请先在 Vault 确认主机指纹）',
+                          )
                     }
-                    aria-label={`${online || busy ? '断开' : '连接'} ${row.name}`}
+                    aria-label={`${online || busy ? t('断开') : t('连接')} ${row.name}`}
                     onClick={async () => {
                       setError('');
                       try {
@@ -202,22 +205,24 @@ export function EnvironmentPanel({
                         %
                       </span>
                     ) : (
-                      <span>已连接</span>
+                      <span>{t('已连接')}</span>
                     )
                   ) : busy ? (
-                    <span>连接中…</span>
+                    <span>{t('连接中…')}</span>
                   ) : state?.status === 'error' ? (
-                    <span>连接失败 · 点击重试</span>
+                    <span>{t('连接失败 · 点击重试')}</span>
                   ) : null}
                 </div>
               </div>
             );
           })}
-          {!rows.length && <div className="empty-caption">暂无远程环境</div>}
+          {!rows.length && (
+            <div className="empty-caption">{t('暂无远程环境')}</div>
+          )}
           {error && (
             <div className="environment-error" role="alert">
               {error}
-              <button onClick={() => setError('')} aria-label="关闭错误">
+              <button onClick={() => setError('')} aria-label={t('关闭错误')}>
                 ×
               </button>
             </div>

@@ -378,6 +378,62 @@ impl MarkerFilter {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires a configured SSH test host with htop and nvtop"]
+    fn real_ssh_full_screen_programs() {
+        let host = std::env::var("ROVIDE_TUI_TEST_HOST").expect("SSH test alias");
+        let host: crate::config::Host = serde_json::from_value(serde_json::json!({
+            "id": format!("system:{host}"), "name": host, "target": host,
+            "group": "SSH Config", "source": "system"
+        }))
+        .unwrap();
+        for (program, label) in [("htop", "Tasks"), ("nvtop", "GPU")] {
+            let terminals = Terminals::default();
+            let cmd = crate::ssh::terminal_command(&host, None, "ready").unwrap();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let id = terminals
+                .open(
+                    cmd,
+                    120,
+                    36,
+                    Arc::new(move |event| tx.send(event).is_ok()),
+                    Some("ready".into()),
+                )
+                .unwrap();
+            let mut output = Vec::new();
+            while let Ok(event) = rx.recv_timeout(Duration::from_secs(15)) {
+                match event {
+                    TerminalEvent::Data { data } => {
+                        if data.windows(4).any(|bytes| bytes == b"\x1b[6n") {
+                            terminals.write(&id, "\x1b[1;1R").unwrap();
+                        }
+                        terminals.ack(&id, data.len());
+                        output.extend(data);
+                    }
+                    TerminalEvent::Exit { .. } => break,
+                    TerminalEvent::Connected => {
+                        terminals
+                            .write(
+                                &id,
+                                &format!(
+                                    "printf 'TERM=%s\\n' \"$TERM\"; timeout 3s {program}; exit\r"
+                                ),
+                            )
+                            .unwrap();
+                    }
+                    TerminalEvent::Error { message } => panic!("{message}"),
+                }
+            }
+            let _ = terminals.close(&id);
+            let output = String::from_utf8_lossy(&output);
+            assert!(
+                output.contains("TERM=xterm-256color"),
+                "wrong remote terminal type"
+            );
+            assert!(output.contains(label), "{program} did not paint its screen");
+        }
+    }
     use super::*;
     #[cfg(windows)]
     #[test]

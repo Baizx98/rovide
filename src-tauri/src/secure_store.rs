@@ -57,12 +57,13 @@ fn password_path(store: &ConfigStore, id: &str) -> Result<std::path::PathBuf, St
     Ok(store.root.join("vault").join(format!("{id}.credential")))
 }
 pub fn save_password(store: &ConfigStore, id: &str, password: &str) -> Result<(), String> {
+    let _guard = store.lock.lock().map_err(|_| "配置锁不可用")?;
     if password.len() > 4096 || password.contains(['\r', '\n', '\0']) {
         return Err("密码格式无效".into());
     }
     write_protected(store, password_path(store, id)?, password.as_bytes())
 }
-fn write_protected(
+pub(crate) fn write_protected(
     store: &ConfigStore,
     path: std::path::PathBuf,
     bytes: &[u8],
@@ -121,6 +122,7 @@ pub fn save_host_passwords(
     password: Option<&str>,
     proxy_password: Option<&str>,
 ) -> Result<(), String> {
+    let _guard = store.lock.lock().map_err(|_| "配置锁不可用")?;
     let mut changes = Vec::new();
     for (path, secret) in [
         (password_path(store, id)?, password),
@@ -159,10 +161,10 @@ pub fn save_host_passwords(
     Ok(())
 }
 #[derive(Default, serde::Serialize, serde::Deserialize)]
-struct WebDavAccount {
-    endpoint: String,
-    username: String,
-    password: String,
+pub(crate) struct WebDavAccount {
+    pub(crate) endpoint: String,
+    pub(crate) username: String,
+    pub(crate) password: String,
 }
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,8 +172,9 @@ pub struct WebDavSettings {
     pub endpoint: String,
     pub username: String,
     pub has_password: bool,
+    pub directory: String,
 }
-fn webdav_account(store: &ConfigStore) -> Result<WebDavAccount, String> {
+pub(crate) fn webdav_account(store: &ConfigStore) -> Result<WebDavAccount, String> {
     let path = store.root.join("vault/webdav.credential");
     if !path.exists() {
         return Ok(WebDavAccount::default());
@@ -181,9 +184,27 @@ fn webdav_account(store: &ConfigStore) -> Result<WebDavAccount, String> {
     bytes.fill(0);
     result
 }
+pub(crate) fn read_protected(path: &Path) -> Result<Vec<u8>, String> {
+    crypt(&fs::read(path).map_err(|_| "无法读取本地恢复日志")?, false)
+}
+pub(crate) fn protect(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    crypt(bytes, true)
+}
+pub(crate) fn forget_webdav(store: &ConfigStore) -> Result<(), String> {
+    let path = store.root.join("vault/webdav.credential");
+    if path.exists() {
+        fs::remove_file(path).map_err(|_| "无法移除 WebDAV 账号")?;
+    }
+    Ok(())
+}
 pub fn webdav_settings(store: &ConfigStore) -> Result<WebDavSettings, String> {
     let account = webdav_account(store)?;
     Ok(WebDavSettings {
+        directory: if account.endpoint.is_empty() {
+            String::new()
+        } else {
+            crate::webdav_sync::directory(&account.endpoint)?
+        },
         endpoint: account.endpoint,
         username: account.username,
         has_password: !account.password.is_empty(),
@@ -195,7 +216,11 @@ pub fn save_webdav_settings(
     username: String,
     password: Option<String>,
 ) -> Result<(), String> {
-    if username.is_empty() || username.len() > 512 || username.chars().any(char::is_control) {
+    if username.is_empty()
+        || username.len() > 512
+        || username.contains(':')
+        || username.chars().any(char::is_control)
+    {
         return Err("请输入有效的 WebDAV 账号".into());
     }
     let previous = webdav_account(store)?;

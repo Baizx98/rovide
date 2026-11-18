@@ -12,6 +12,7 @@ pub mod sftp;
 pub mod ssh;
 pub mod terminal;
 pub mod utf8;
+pub mod webdav_sync;
 
 #[cfg(feature = "desktop")]
 pub use desktop::run;

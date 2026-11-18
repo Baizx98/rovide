@@ -1,27 +1,10 @@
-import { useEnvironmentConnections } from '../lib/environment-connections';
-import { formatElapsed } from '../lib/ui-format';
+import { t } from '../lib/i18n';
 import { SettingsPanel } from './SettingsPanel';
-import { terminalIds } from '../lib/terminal-surface';
 import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import {
-  AlertCircle,
-  Folder,
-  Maximize2,
-  Minus,
-  PanelBottom,
-  Server,
-  Square,
-  SquareTerminal,
-  X,
-} from 'lucide-react';
+import { Maximize2, Minus, Square, X } from 'lucide-react';
 import { desktop, type HostInventory } from '../lib/backend';
-import { useAppStore } from '../lib/store';
-import { usePreferences } from '../lib/ui-store';
-import { useOperations } from '../lib/operations';
-import { useTerminalStatus } from '../lib/terminal-runtime';
 import { Modal } from './Modal';
-import { MonitorPopover } from './MonitorPopover';
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false),
     [error, setError] = useState('');
@@ -54,14 +37,14 @@ export function WindowControls() {
     <>
       <div className="window-controls">
         <button
-          aria-label="最小化"
+          aria-label={t('最小化')}
           disabled={!desktop}
           onClick={() => perform(() => getCurrentWindow().minimize())}
         >
           <Minus size={15} />
         </button>
         <button
-          aria-label={maximized ? '还原窗口' : '最大化'}
+          aria-label={maximized ? t('还原窗口') : t('最大化')}
           disabled={!desktop}
           onClick={() => perform(() => getCurrentWindow().toggleMaximize())}
         >
@@ -69,7 +52,7 @@ export function WindowControls() {
         </button>
         <button
           className="window-close"
-          aria-label="关闭应用"
+          aria-label={t('关闭应用')}
           disabled={!desktop}
           onClick={() => perform(() => getCurrentWindow().close())}
         >
@@ -145,10 +128,10 @@ export function AppMenu({
     { label: string; key?: string; action: () => void }[]
   > = {
     文件: [
-      { label: '添加项目…', action: onProject },
-      { label: '设置…', key: 'Ctrl+,', action: onSettings },
+      { label: t('添加项目…'), action: onProject },
+      { label: t('设置…'), key: 'Ctrl+,', action: onSettings },
       {
-        label: '退出',
+        label: t('退出'),
         action: () => {
           if (desktop) void getCurrentWindow().close();
         },
@@ -156,22 +139,22 @@ export function AppMenu({
     ],
     视图: [
       {
-        label: 'Agent 工作台',
+        label: t('Agent 工作台'),
         key: 'Ctrl+1',
         action: () => onNavigate('workbench'),
       },
       { label: 'SSH Vault', key: 'Ctrl+2', action: () => onNavigate('vault') },
-      { label: '底部终端', key: 'Ctrl+`', action: onToggleTerminal },
-      { label: '恢复当前布局', action: onReset },
+      { label: t('底部终端'), key: 'Ctrl+`', action: onToggleTerminal },
+      { label: t('恢复当前布局'), action: onReset },
     ],
-    终端: [{ label: '新建终端', action: onTerminal }],
-    帮助: [{ label: '关于 Rovide', action: () => setAbout(true) }],
+    终端: [{ label: t('新建终端'), action: onTerminal }],
+    帮助: [{ label: t('关于 Rovide'), action: () => setAbout(true) }],
   };
   return (
     <div className="app-menu-anchor">
       <button
         className="application-brand"
-        aria-label="Rovide 主菜单"
+        aria-label={t('Rovide 主菜单')}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -191,7 +174,7 @@ export function AppMenu({
         <>
           <button
             className="menu-dismiss"
-            aria-label="关闭主菜单"
+            aria-label={t('关闭主菜单')}
             onClick={() => setOpen(false)}
           />
           <div className="traditional-menu">
@@ -202,11 +185,11 @@ export function AppMenu({
                   className={category === item ? 'active' : ''}
                   onClick={() => setCategory(item)}
                 >
-                  {item}
+                  {t(item)}
                 </button>
               ))}
             </nav>
-            {menus[category].map((item) => (
+            {(menus[category] ?? menus.文件).map((item) => (
               <button key={item.label} onClick={() => execute(item.action)}>
                 <span>{item.label}</span>
                 <kbd>{item.key}</kbd>
@@ -247,333 +230,4 @@ export function SettingsDialog({
   );
 }
 
-export function StatusBar({
-  page,
-  inventory,
-  onTerminalSpan,
-}: {
-  page: 'workbench' | 'vault';
-  inventory?: HostInventory;
-  onTerminalSpan: (wide: boolean) => void;
-}) {
-  const store = useAppStore(),
-    allStatuses = useTerminalStatus((s) => s.sessions),
-    prefs = usePreferences(),
-    operations = useOperations();
-  const allowed = terminalIds(
-    store.layouts,
-    page === 'vault' ? 'vault' : 'workbench',
-  );
-  const statuses = Object.fromEntries(
-    Object.entries(allStatuses).filter(([id]) => allowed.has(id)),
-  );
-  const project = store.workspaces.find((p) => p.id === store.activeId),
-    live = Object.values(statuses).filter((s) =>
-      ['connected', 'running', 'connecting'].includes(s.status),
-    );
-  const environmentConnections = useEnvironmentConnections(
-    (s) => s.connections,
-  );
-  const connected =
-    page === 'workbench'
-      ? environmentConnections.filter((c) => c.status === 'connected').length
-      : new Set(
-          live
-            .filter((s) => s.operation === 'ssh' && s.status === 'connected')
-            .map((s) => s.hostId),
-        ).size;
-  const host = inventory?.hosts.find(
-    (h) =>
-      h.id === (page === 'vault' ? operations.vaultHostId : project?.hostId),
-  );
-  const errors = Object.values(statuses).filter((s) => s.status === 'error'),
-    [details, setDetails] = useState(false);
-  const [panel, setPanel] = useState<
-    'sessions' | 'connection' | 'agent' | 'sftp' | 'monitor' | null
-  >(null);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const terminals = Object.values(store.layouts)
-    .flatMap((l) => l.tabs)
-    .filter((t) => t.kind === 'terminal' && allowed.has(t.id));
-  const active =
-    page === 'vault' && operations.vaultTerminalId
-      ? statuses[operations.vaultTerminalId]
-      : undefined;
-  const elapsed =
-    active?.startedAt &&
-    ['connected', 'connecting', 'running'].includes(active.status)
-      ? Math.max(0, Math.floor((now - active.startedAt) / 1000))
-      : undefined;
-  const stateNames: Record<string, string> = {
-    connected: '已连接',
-    connecting: '连接中',
-    running: '运行中',
-    closed: '已断开',
-    error: '异常',
-    idle: '未连接',
-  };
-  return (
-    <footer
-      className="status-bar"
-      style={
-        Object.fromEntries(
-          [
-            'Project',
-            'Cwd',
-            'Monitor',
-            'Sessions',
-            'Duration',
-            'Agent',
-            'Sftp',
-            'TerminalLayout',
-            'Errors',
-          ].map((key) => [
-            '--status-' + key,
-            prefs[('status' + key) as keyof typeof prefs]
-              ? 'inline-flex'
-              : 'none',
-          ]),
-        ) as React.CSSProperties
-      }
-    >
-      <button
-        className="status-project"
-        data-status="Project"
-        title="查看当前项目或连接详情"
-        onClick={() => setPanel('connection')}
-      >
-        <Folder size={11} />
-        {page === 'vault'
-          ? operations.vaultActive
-            ? (host?.name ?? '终端工作区')
-            : 'SSH Vault'
-          : (project?.name ?? '未选择项目')}
-      </button>
-      {page === 'vault' && operations.vaultActive && active?.cwd && (
-        <button
-          className="status-cwd"
-          data-status="Cwd"
-          title={active.cwd}
-          onClick={() => setPanel('connection')}
-        >
-          {active.cwd}
-        </button>
-      )}
-      <div className="status-spacer" />
-      <button
-        data-status="Monitor"
-        title="查看主机资源监视器"
-        onClick={() => setPanel('monitor')}
-      >
-        <Server size={12} />
-        监视器{host ? ' · ' + host.name : ''}
-      </button>
-      <button
-        data-status="Sessions"
-        title="查看连接与终端列表"
-        onClick={() => setPanel('sessions')}
-      >
-        <Server size={11} />
-        {connected} 台
-        <SquareTerminal size={11} />
-        {live.length} 个终端
-      </button>
-      {page === 'vault' && elapsed !== undefined && (
-        <button
-          data-status="Duration"
-          title="当前终端运行时长（含连接等待）；不是 Agent 任务耗时"
-          onClick={() => setPanel('connection')}
-        >
-          终端{' '}
-          {formatElapsed(elapsed, prefs.durationFormat, prefs.durationSeconds)}
-        </button>
-      )}
-      <button
-        data-status="Agent"
-        title="查看 Agent 额度与任务状态"
-        onClick={() => setPanel('agent')}
-      >
-        Agent 未连接
-      </button>
-      <button
-        data-status="Sftp"
-        title="查看文件传输状态"
-        onClick={() => setPanel('sftp')}
-        className={operations.sftpPending ? 'status-busy' : ''}
-      >
-        SFTP{' '}
-        {operations.sftpPending ? `${operations.sftpPending} 处理中` : '空闲'}
-      </button>
-      {page === 'workbench' && (
-        <button
-          data-status="TerminalLayout"
-          title="切换工作台终端宽度"
-          onClick={() => onTerminalSpan(!prefs.terminalWide)}
-        >
-          <PanelBottom size={12} />
-          {prefs.terminalWide ? '全宽终端' : '聊天区终端'}
-        </button>
-      )}
-      {!!errors.length && (
-        <button
-          data-status="Errors"
-          className="status-error"
-          title="查看终端错误"
-          onClick={() => setDetails(true)}
-        >
-          <AlertCircle size={11} />
-          {errors.length}
-        </button>
-      )}
-      <Modal
-        title={
-          panel === 'monitor'
-            ? '主机监视器'
-            : panel === 'sessions'
-              ? '终端会话'
-              : panel === 'agent'
-                ? 'Agent 状态'
-                : panel === 'sftp'
-                  ? 'SFTP 操作'
-                  : '当前上下文'
-        }
-        description=""
-        open={!!panel}
-        placement="bottom"
-        onClose={() => setPanel(null)}
-      >
-        {panel === 'monitor' && (
-          <MonitorPopover
-            hostId={page === 'vault' ? operations.vaultHostId : project?.hostId}
-          />
-        )}
-        {panel === 'sessions' && (
-          <div className="status-session-list">
-            {page === 'workbench' &&
-              environmentConnections
-                .filter((c) => ['connecting', 'connected'].includes(c.status))
-                .map((c) => (
-                  <div className="environment-status-row" key={c.id}>
-                    <Server size={14} />
-                    <span>
-                      {inventory?.hosts.find((h) => 'ssh:' + h.id === c.id)
-                        ?.name ?? c.id.replace(/^wsl:/, 'WSL ')}
-                    </span>
-                    <small>
-                      {c.status === 'connected' ? '已连接' : '连接中'}
-                    </small>
-                  </div>
-                ))}
-            {terminals.map((t) => (
-              <button
-                className={
-                  t.id === operations.vaultTerminalId ? 'selected' : ''
-                }
-                key={t.id}
-                onClick={() => {
-                  if (page === 'vault') location.hash = 'vault';
-                  window.dispatchEvent(
-                    new CustomEvent(
-                      page === 'vault'
-                        ? 'rovide:terminal-select'
-                        : 'rovide:workbench-terminal-select',
-                      { detail: t.id },
-                    ),
-                  );
-                  setPanel(null);
-                }}
-              >
-                <SquareTerminal size={16} />
-                <span>
-                  <strong>{t.title}</strong>
-                  <small>
-                    {inventory?.hosts.find((h) => h.id === t.hostId)?.target ??
-                      t.hostId}
-                  </small>
-                </span>
-                <small>{stateNames[statuses[t.id]?.status] ?? '未连接'}</small>
-              </button>
-            ))}
-            {!terminals.length && <p className="muted">尚未创建 SSH 终端</p>}
-          </div>
-        )}
-        {panel === 'agent' && (
-          <div className="status-detail">
-            <p>Provider：尚未接入</p>
-            <p>使用额度：暂无可读取的 Provider 数据</p>
-            <p>任务：未运行</p>
-            <p className="muted">
-              接入原生 Agent
-              协议后显示真实额度及任务开始、完成时间。终端时长单独统计。
-            </p>
-          </div>
-        )}
-        {panel === 'sftp' && (
-          <div className="status-detail">
-            <p>
-              {operations.sftpPending
-                ? `${operations.sftpPending} 个文件操作进行中`
-                : '当前没有进行中的文件操作'}
-            </p>
-            <p className="muted">
-              文件操作按需使用独立的 SFTP
-              通道；空闲不代表终端已断开。操作结果可在 Logs 中查看。
-            </p>
-          </div>
-        )}
-        {panel === 'connection' && (
-          <div className="status-detail">
-            {page === 'vault' && !operations.vaultActive ? (
-              <>
-                <p>Vault：本机配置</p>
-                <p>SSH Config：{inventory?.systemConfigPath ?? '—'}</p>
-                <p>Rovide：{inventory?.appConfigPath ?? '—'}</p>
-              </>
-            ) : page === 'vault' ? (
-              <>
-                <p>连接：{host?.name ?? '未选择终端'}</p>
-                <p>
-                  目标：{host?.username ? `${host.username}@` : ''}
-                  {host?.target ?? '—'}
-                  {host?.port ? `:${host.port}` : ''}
-                </p>
-                <p>
-                  来源：
-                  {host?.source === 'system'
-                    ? '本机 SSH Config'
-                    : 'Rovide 配置'}
-                </p>
-                <p>跳板：{host?.proxyJump ?? '使用 SSH Config 或直连'}</p>
-                <p>状态：{stateNames[active?.status ?? 'idle']}</p>
-                <p>目录：{active?.cwd ?? 'Shell 尚未报告当前路径'}</p>
-              </>
-            ) : (
-              <>
-                <p>项目：{project?.name ?? '未选择'}</p>
-                <p>目录：{project?.directory ?? '—'}</p>
-                <p>环境：{project?.kind ?? '—'}</p>
-              </>
-            )}
-          </div>
-        )}
-      </Modal>
-      <Modal
-        title="终端错误"
-        placement="bottom"
-        description=""
-        open={details}
-        onClose={() => setDetails(false)}
-      >
-        {errors.map((error, index) => (
-          <div className="inline-error" key={index}>
-            {error.message ?? '终端连接失败'}
-          </div>
-        ))}
-      </Modal>
-    </footer>
-  );
-}
+export { StatusBar } from './StatusBar';

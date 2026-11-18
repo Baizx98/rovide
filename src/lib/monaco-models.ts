@@ -136,6 +136,7 @@ export function syncMonacoTheme() {
     : resolveTerminalAppearance(p.terminalTheme, currentAppAppearance()) ===
       'dark';
   const theme = custom ?? terminalPalettes[dark ? 'dark' : 'light'];
+  const border = custom?.border ?? (dark ? '#536174' : '#D8DCDF');
   monaco.editor.defineTheme('rovide', {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
@@ -144,12 +145,13 @@ export function syncMonacoTheme() {
       'editor.background': theme.background!,
       'editor.foreground': theme.foreground!,
       'editorGutter.background': theme.background!,
-      'editorLineNumber.foreground': custom?.muted ?? '#8995a5',
+      'editorLineNumber.foreground':
+        custom?.muted ?? (dark ? '#BECADA' : '#626F82'),
       'editorCursor.foreground': theme.cursor!,
       'editor.selectionBackground': theme.selectionBackground!,
       'editorWidget.background': theme.background!,
-      'editorWidget.border': custom?.border ?? '#D8DCDF',
-      'editorIndentGuide.background1': custom?.border ?? '#D8DCDF',
+      'editorWidget.border': border,
+      'editorIndentGuide.background1': border,
     },
   });
   monaco.editor.setTheme('rovide');

@@ -24,6 +24,17 @@ beforeEach(() => {
   useDockStore.setState({ layouts: {} });
 });
 describe('Vault top level tabs', () => {
+  it('reorders top tabs without altering their layouts or active selection', () => {
+    const tabs = useVaultTabs.getState();
+    const a = tabs.open('terminal:a');
+    const b = tabs.open('picker:new');
+    const c = tabs.open('terminal:c');
+    const layouts = useDockStore.getState().layouts;
+    tabs.reorder(c, a);
+    expect(useVaultTabs.getState().scopes).toEqual([c, a, b]);
+    expect(useVaultTabs.getState().active).toBe(c);
+    expect(useDockStore.getState().layouts).toBe(layouts);
+  });
   it('opens independent New and terminal tabs without sharing pane groups', () => {
     const a = useVaultTabs.getState().open('picker:new');
     const b = useVaultTabs.getState().open('terminal:b');

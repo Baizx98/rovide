@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { useState } from 'react';
 import {
   Braces,
@@ -81,7 +82,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
   const copy = (s: Snippet) =>
     void navigator.clipboard
       .writeText(s.command)
-      .catch(() => setError('复制失败'));
+      .catch(() => setError(t('复制失败')));
   const use = (s: Snippet) =>
     guard.request(() => {
       setRunner(s);
@@ -96,7 +97,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
       try {
         if (run) await runSnippet(id, runner.command);
         else pasteSnippet(id, runner.command);
-        result[id] = run ? '已发送执行请求' : '已粘贴';
+        result[id] = run ? t('已发送执行请求') : t('已粘贴');
       } catch (e) {
         result[id] = String(e);
       }
@@ -110,7 +111,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
         <VaultToolbar
           query={query}
           onQuery={setQuery}
-          placeholder="Search snippets"
+          placeholder={ui('Search snippets', '搜索命令片段')}
           actions={
             <>
               <Select
@@ -118,7 +119,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
                 value={pkg}
                 onChange={setPkg}
                 options={[
-                  { value: '', label: 'All packages' },
+                  { value: '', label: ui('All packages', '所有分组') },
                   ...packages.map((p) => ({ value: p, label: p })),
                 ]}
               />
@@ -159,11 +160,14 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
               onOpen={() => open(s)}
               onEdit={() => open(s)}
               actions={[
-                { label: 'Edit', action: () => open(s) },
-                { label: 'Paste / Run', action: () => use(s) },
-                { label: 'Copy', action: () => copy(s) },
+                { label: ui('Edit', '编辑'), action: () => open(s) },
                 {
-                  label: 'Duplicate',
+                  label: ui('Paste / Run', '粘贴或运行'),
+                  action: () => use(s),
+                },
+                { label: ui('Copy', '复制'), action: () => copy(s) },
+                {
+                  label: ui('Duplicate', '创建副本'),
                   action: () =>
                     open({
                       ...s,
@@ -172,7 +176,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
                     }),
                 },
                 {
-                  label: 'Remove',
+                  label: ui('Remove', '移除'),
                   action: () => guard.request(() => setRemoving(s)),
                   danger: true,
                 },
@@ -184,9 +188,11 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
           <div className="vault-empty-state">
             <Braces size={32} />
             <h2>
-              {data.snippets.length ? '没有匹配的脚本' : '保存常用命令与脚本'}
+              {data.snippets.length
+                ? t('没有匹配的脚本')
+                : t('保存常用命令与脚本')}
             </h2>
-            <p>按 Package 组织，随时 Paste 或 Run。</p>
+            <p>{t('按 Package 组织，随时 Paste 或 Run。')}</p>
           </div>
         )}
         {error && (
@@ -197,7 +203,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
       </main>
       {runner ? (
         <PropertyPanel
-          title="Paste / Run"
+          title={ui('Paste / Run', '粘贴或运行')}
           source={runner.name}
           onClose={() => {
             if (!busy) setRunner(null);
@@ -224,39 +230,46 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
         >
           <pre className="snippet-script-preview">{runner.command}</pre>
           <p className="key-help">
-            选择已连接终端。Paste 不追加 Enter；Run 会发送脚本并追加
-            Enter。发送完成不代表命令执行成功。
+            {t(
+              '选择已连接终端。Paste 不追加 Enter；Run 会发送脚本并追加 Enter。发送完成不代表命令执行成功。',
+            )}
           </p>
           <div className="snippet-target-list">
-            {terminals.map((t) => (
-              <div key={t.id}>
+            {terminals.map((terminal) => (
+              <div key={terminal.id}>
                 <label>
                   <input
                     type="checkbox"
                     disabled={busy}
-                    checked={targets.includes(t.id)}
+                    checked={targets.includes(terminal.id)}
                     onChange={(e) =>
                       setTargets((v) =>
                         e.target.checked
-                          ? [...v, t.id]
-                          : v.filter((id) => id !== t.id),
+                          ? [...v, terminal.id]
+                          : v.filter((id) => id !== terminal.id),
                       )
                     }
                   />
                   <span>
-                    <strong>{t.title}</strong>
+                    <strong>{terminal.title}</strong>
                     <small>
-                      {statuses[t.id]?.cwd || t.directory || t.id.slice(0, 8)}
+                      {statuses[terminal.id]?.cwd ||
+                        terminal.directory ||
+                        terminal.id.slice(0, 8)}
                     </small>
                   </span>
                 </label>
-                <button onClick={() => onSelect(t.id)}>打开终端</button>
-                {results[t.id] && <p role="status">{results[t.id]}</p>}
+                <button onClick={() => onSelect(terminal.id)}>
+                  {t('打开终端')}
+                </button>
+                {results[terminal.id] && (
+                  <p role="status">{results[terminal.id]}</p>
+                )}
               </div>
             ))}
           </div>
           {!terminals.length && (
-            <p className="quiet-empty">请先打开并连接一个终端。</p>
+            <p className="quiet-empty">{t('请先打开并连接一个终端。')}</p>
           )}
         </PropertyPanel>
       ) : (
@@ -271,8 +284,8 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
               dirty && (
                 <button
                   className="icon-button"
-                  aria-label="Save Snippet"
-                  title="Save Snippet"
+                  aria-label={ui('Save Snippet', '保存命令片段')}
+                  title={ui('Save Snippet', '保存命令片段')}
                   onClick={() => {
                     const value = {
                       ...editing,
@@ -298,7 +311,9 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
                   Paste / Run
                 </Button>
               ) : (
-                <span className="key-help">填写后点击顶部对号保存。</span>
+                <span className="key-help">
+                  {t('填写后点击顶部对号保存。')}
+                </span>
               )
             }
           >
@@ -306,8 +321,8 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
               <label className="icon-field">
                 <TextCursorInput size={15} />
                 <input
-                  aria-label="Snippet label"
-                  placeholder="Action description"
+                  aria-label={ui('Snippet label', '片段名称')}
+                  placeholder={ui('Action description', '命令说明')}
                   value={editing.name}
                   onChange={(e) =>
                     setEditing({ ...editing, name: e.target.value })
@@ -317,8 +332,8 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
               <label className="icon-field">
                 <Folder size={15} />
                 <input
-                  aria-label="Snippet package"
-                  placeholder="Package · 可选"
+                  aria-label={ui('Snippet package', '片段分组')}
+                  placeholder={t('Package · 可选')}
                   list="snippet-packages"
                   value={editing.package ?? ''}
                   onChange={(e) =>
@@ -332,9 +347,9 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
                 ))}
               </datalist>
               <textarea
-                aria-label="Snippet description"
+                aria-label={ui('Snippet description', '片段描述')}
                 rows={2}
-                placeholder="Description · 可选"
+                placeholder={t('Description · 可选')}
                 value={editing.description ?? ''}
                 onChange={(e) =>
                   setEditing({ ...editing, description: e.target.value })
@@ -342,13 +357,13 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
               />
             </section>
             <section className="property-section">
-              <h3>Script</h3>
+              <h3>{ui('Script', '脚本')}</h3>
               <textarea
                 className="snippet-script-editor"
-                aria-label="Snippet script"
+                aria-label={ui('Snippet script', '片段脚本')}
                 rows={12}
                 spellCheck={false}
-                placeholder="Shell command or script"
+                placeholder={ui('Shell command or script', 'Shell 命令或脚本')}
                 value={editing.command}
                 onChange={(e) =>
                   setEditing({ ...editing, command: e.target.value })
@@ -361,13 +376,13 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
       {guard.confirmation}
       <Modal
         open={!!removing}
-        title="Remove snippet?"
-        description="仅移除保存的脚本，不影响正在运行的终端。"
+        title={ui('Remove snippet?', '移除命令片段？')}
+        description={t('仅移除保存的脚本，不影响正在运行的终端。')}
         onClose={() => setRemoving(null)}
       >
         <div className="dialog-actions">
           <Button variant="outline" onClick={() => setRemoving(null)}>
-            取消
+            {t('取消')}
           </Button>
           <Button
             onClick={() => {

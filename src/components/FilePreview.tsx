@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useState } from 'react';
 import { ArrowUp, File, Folder, RefreshCw } from 'lucide-react';
 import { backend, desktop } from '../lib/backend';
@@ -49,14 +50,18 @@ export function FilePreview({
     }
   };
   if (!hostId || !root)
-    return <div className="quiet-empty">为项目关联 SSH 主机后可预览文件。</div>;
+    return (
+      <div className="quiet-empty">
+        {t('为项目关联 SSH 主机后可预览文件。')}
+      </div>
+    );
   return (
     <div className="file-view">
       <div className="file-browser">
         <div className="file-browser-header">
           <button
             className="icon-button"
-            aria-label="上级目录"
+            aria-label={t('上级目录')}
             disabled={!path || loading}
             onClick={() => void load(path.split('/').slice(0, -1).join('/'))}
           >
@@ -67,7 +72,7 @@ export function FilePreview({
           </span>
           <button
             className="icon-button"
-            aria-label="刷新文件"
+            aria-label={t('刷新文件')}
             disabled={loading || !desktop}
             onClick={() => void load(path)}
           >
@@ -93,7 +98,7 @@ export function FilePreview({
         {file && (
           <div className="file-document-header">
             {file.path}
-            <span>只读</span>
+            <span>{t('只读')}</span>
           </div>
         )}
         {error ? (
@@ -105,10 +110,10 @@ export function FilePreview({
         ) : (
           <div className="quiet-empty">
             {loading
-              ? '正在读取…'
+              ? t('正在读取…')
               : desktop
-                ? '选择文件预览'
-                : '文件预览需要桌面应用。'}
+                ? t('选择文件预览')
+                : t('文件预览需要桌面应用。')}
           </div>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Pencil, ChevronRight, PanelsTopLeft } from 'lucide-react';
@@ -82,8 +83,8 @@ export function VaultCard({
         </div>
         <button
           className="icon-button host-edit"
-          aria-label={`编辑 ${title}`}
-          title="Edit"
+          aria-label={t('编辑 {0}', title)}
+          title={ui('Edit', '编辑')}
           onClick={(e) => {
             e.stopPropagation();
             onEdit();

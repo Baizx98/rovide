@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { RemoteEditorBoundary } from './RemoteEditorBoundary';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { lazy, Suspense } from 'react';
@@ -16,6 +17,8 @@ import { AnchoredPopover } from './ui/AnchoredPopover';
 import { useEffect, useState, useRef } from 'react';
 import { HostIcon, HostSummary } from './HostIdentity';
 import { flushSync } from 'react-dom';
+import { focusTab, navigateMenu } from './ui/keyboard-navigation';
+import { flushStorage } from '../lib/app-storage';
 import {
   FolderOpen,
   FileCode2,
@@ -26,6 +29,7 @@ import {
   Server,
   SquareTerminal,
   PanelRight,
+  PanelsTopLeft,
   Search,
   Plus,
   X,
@@ -100,6 +104,7 @@ export function Vault({
     [editorBusy, setEditorBusy] = useState(false);
   const [closeEditorError, setCloseEditorError] = useState('');
   const lastTerminalScope = useRef<string | undefined>(undefined);
+  const tabScroll = useRef<HTMLDivElement>(null);
   const revealTerminal = useRef(false);
   const visibleNow = useRef(visible);
   visibleNow.current = visible;
@@ -116,6 +121,10 @@ export function Vault({
   if (section !== 'terminal') librarySection.current = section;
   const [active, setActive] = useState<string | null>(null);
   const [sftpHost, setSftpHost] = useState<string>();
+  const [editorSftpOverride, setEditorSftpOverride] = useState<{
+    fileId: string;
+    hostId: string;
+  }>();
   const [sftpReveal, setSftpReveal] = useState<
     RemoteRef & { revision: number }
   >();
@@ -134,6 +143,26 @@ export function Vault({
     x: number;
     y: number;
   } | null>(null);
+  const terminalMenuRef = useRef<HTMLDivElement>(null);
+  const terminalMenuOrigin = useRef<HTMLElement | null>(null);
+  const dismissTerminalMenu = () => {
+    setMenu(null);
+    terminalMenuOrigin.current?.focus({ preventScroll: true });
+  };
+  const openTerminalMenu = (
+    panel: string,
+    x: number,
+    y: number,
+    origin?: HTMLElement,
+  ) => {
+    terminalMenuOrigin.current =
+      origin ?? (document.activeElement as HTMLElement | null);
+    setMenu({
+      panel,
+      x: Math.max(4, Math.min(x, window.innerWidth - 240)),
+      y: Math.max(4, Math.min(y, window.innerHeight - 260)),
+    });
+  };
   const [renaming, setRenaming] = useState<string>();
   const [terminalName, setTerminalName] = useState('');
   const [query, setQuery] = useState('');
@@ -172,9 +201,52 @@ export function Vault({
   const selected = all.find(({ tab }) => tab.id === active);
   const tree = dock.layouts[SCOPE];
   const workspace = section === 'terminal';
+  useEffect(() => {
+    const strip = tabScroll.current;
+    if (!strip) return;
+    const scroll = (e: WheelEvent) => {
+      if (e.ctrlKey || strip.scrollWidth <= strip.clientWidth) return;
+      const delta = e.deltaX || e.deltaY;
+      if (!delta) return;
+      const unit =
+        e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? strip.clientWidth : 1;
+      e.preventDefault();
+      strip.scrollLeft += delta * unit;
+    };
+    strip.addEventListener('wheel', scroll, { passive: false });
+    return () => strip.removeEventListener('wheel', scroll);
+  }, [topbar]);
+  useEffect(() => {
+    const strip = tabScroll.current;
+    if (!strip || !visible || !workspace) return;
+    const reveal = () => {
+      const activeTab = strip.querySelector('[aria-selected="true"]');
+      if (!activeTab) return;
+      const viewport = strip.getBoundingClientRect();
+      const item = activeTab.getBoundingClientRect();
+      if (item.left < viewport.left)
+        strip.scrollLeft += item.left - viewport.left;
+      else if (item.right > viewport.right)
+        strip.scrollLeft += item.right - viewport.right;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [topbar, visible, workspace, SCOPE]);
   const editorId = panels(tree)
     .find((p) => p.startsWith('editor:'))
     ?.slice(7);
+  const editorGroup = editorId ? editors.groups[editorId] : undefined;
+  const editorFile = editorGroup?.files.find(
+    (file) => documentId(file) === editorGroup.active,
+  );
+  const editorOverride =
+    editorFile && editorSftpOverride?.fileId === documentId(editorFile)
+      ? editorSftpOverride
+      : undefined;
+  const effectiveSftpHost =
+    editorOverride?.hostId ?? editorFile?.hostId ?? sftpHost;
   const rightEditor = editors.right[SCOPE];
   if (
     workspace &&
@@ -184,29 +256,29 @@ export function Vault({
     lastTerminalScope.current = SCOPE;
   useEffect(() => {
     if (!desktop) return;
-    let disposed = false,
-      unlisten: (() => void) | undefined;
-    void getCurrentWindow()
-      .onCloseRequested((e) => {
-        if (
-          Object.values(useRemoteDocuments.getState().files).some(
-            (d) => d.dirty || d.status === 'saving',
-          )
-        ) {
-          e.preventDefault();
-          setCloseEditorError('');
-          setClosingApp(true);
-        }
-      })
-      .then((fn) => {
-        if (disposed) fn();
-        else unlisten = fn;
-      });
-    return () => {
-      disposed = true;
-      unlisten?.();
+    const requestClose = (e: Event) => {
+      if (
+        Object.values(useRemoteDocuments.getState().files).some(
+          (d) => d.dirty || d.status === 'saving',
+        )
+      ) {
+        e.preventDefault();
+        setCloseEditorError('');
+        setClosingApp(true);
+      }
     };
+    window.addEventListener('rovide:before-close', requestClose);
+    return () =>
+      window.removeEventListener('rovide:before-close', requestClose);
   }, []);
+  const finishCloseApp = async () => {
+    try {
+      await flushStorage();
+      await getCurrentWindow().destroy();
+    } catch {
+      setCloseEditorError(t('配置保存失败，点击重试'));
+    }
+  };
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
       if (
@@ -289,12 +361,11 @@ export function Vault({
     return () => window.removeEventListener('rovide:terminal-select', handler);
   });
   useEffect(() => {
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenu(null);
-    };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, []);
+    if (menu)
+      terminalMenuRef.current
+        ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+        ?.focus();
+  }, [menu]);
   const launch = (
     request: TerminalRequest,
     title: string,
@@ -323,11 +394,6 @@ export function Vault({
     }
     return id;
   };
-  useEffect(() => {
-    topbar
-      ?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [tabs.active, topbar]);
   const addPicker = () => {
     const id = `picker:${crypto.randomUUID()}`;
     tabs.open(id);
@@ -414,14 +480,17 @@ export function Vault({
     const host = inventory?.hosts.find((h) => h.id === found?.tab.hostId);
     const current = useDockStore.getState().layouts[SCOPE],
       destination = current && panelGroup(current, panel);
-    if (!host || !destination || !desktop) return;
-    const directory = statuses[found!.tab.id]?.cwd ?? found!.tab.directory;
-    const id = onLaunch(
-      { type: 'ssh', hostId: host.id, directory },
-      host.name,
-      host,
-    );
-    useVaultData.getState().visit(host.id);
+    if (!found || !destination || !desktop) return;
+    const tab = found.tab;
+    const directory = statuses[tab.id]?.cwd ?? tab.directory;
+    if (tab.hostId && !host) return;
+    const request: TerminalRequest = host
+      ? { type: 'ssh', hostId: host.id, directory }
+      : tab.environmentKind === 'wsl' && tab.distribution
+        ? { type: 'wsl', distribution: tab.distribution, directory }
+        : { type: 'local', directory };
+    const id = onLaunch(request, tab.title, host);
+    if (host) useVaultData.getState().visit(host.id);
     if (edge)
       setTree(movePanel(current, `terminal:${id}`, destination.id, edge));
     else tabs.open(`terminal:${id}`);
@@ -453,7 +522,7 @@ export function Vault({
   };
   const requestCloseEditor = (id: string) => {
     setCloseEditorError('');
-    const group = editors.groups[id];
+    const group = useRemoteEditors.getState().groups[id];
     if (
       group?.files.some((f) => {
         const d = remoteDocuments.files[documentId(f)];
@@ -498,7 +567,7 @@ export function Vault({
             panels(dock.layouts[scope]).some((p) => p.startsWith('terminal:')),
           );
     if (!scope) {
-      setEditorError('先打开一个终端标签，再将编辑器移到右侧。');
+      setEditorError(t('先打开一个终端标签，再将编辑器移到右侧。'));
       return;
     }
     removeEditorMarker(id);
@@ -520,7 +589,9 @@ export function Vault({
       key={id + mode}
       onClose={() => requestCloseEditor(id)}
     >
-      <Suspense fallback={<div className="quiet-empty">加载编辑器…</div>}>
+      <Suspense
+        fallback={<div className="quiet-empty">{t('加载编辑器…')}</div>}
+      >
         <RemoteEditorPane
           groupId={id}
           mode={mode}
@@ -530,6 +601,7 @@ export function Vault({
           onClose={() => requestCloseEditor(id)}
           onReveal={(file) => {
             setSftpHost(file.hostId);
+            setEditorSftpOverride(undefined);
             setFollow(false);
             setTools(false);
             setSftpOpen(true);
@@ -555,7 +627,7 @@ export function Vault({
   const describe = (panel: string): PanelDescriptor => {
     if (panel.startsWith('editor:'))
       return {
-        title: 'Editor',
+        title: ui('Editor', '编辑器'),
         icon: FileCode2,
         tabless: true,
         content: (active) =>
@@ -563,15 +635,15 @@ export function Vault({
       };
     if (panel.startsWith('picker:'))
       return {
-        title: '新建连接',
+        title: t('新建连接'),
         icon: Server,
         content: () => (
           <div className="terminal-host-picker">
             <div className="picker-search">
               <Search size={16} />
               <input
-                aria-label="搜索 SSH 连接"
-                placeholder="搜索名称、地址或标签"
+                aria-label={t('搜索 SSH 连接')}
+                placeholder={t('搜索名称、地址或标签')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -605,7 +677,7 @@ export function Vault({
                     }}
                     actions={[
                       {
-                        label: 'Quick Connect',
+                        label: ui('Quick Connect', '快速连接'),
                         action: () =>
                           launch(
                             { type: 'ssh', hostId: h.id },
@@ -615,7 +687,7 @@ export function Vault({
                           ),
                       },
                       {
-                        label: 'Edit host details',
+                        label: ui('Edit host details', '编辑主机详情'),
                         action: () => {
                           setEditingTerminal(undefined);
                           setEditingHost(h);
@@ -626,7 +698,7 @@ export function Vault({
                 ))}
             </div>
             {!inventory?.hosts.length && (
-              <p className="muted">请先在 Hosts 添加连接</p>
+              <p className="muted">{t('请先在 Hosts 添加连接')}</p>
             )}
           </div>
         ),
@@ -665,7 +737,7 @@ export function Vault({
           ),
         }
       : {
-          title: '新建连接',
+          title: t('新建连接'),
           icon: Server,
           content: () => (
             <button
@@ -674,7 +746,7 @@ export function Vault({
                 useOperations.setState({ vaultActive: false });
               }}
             >
-              打开 Hosts 选择连接
+              {t('打开 Hosts 选择连接')}
             </button>
           ),
         };
@@ -682,19 +754,21 @@ export function Vault({
   const activeStatus = active ? statuses[active] : undefined;
   const toolsAvailable =
     !editingHost &&
-    (!!(editorId && sftpOpen) ||
+    (!!editorFile ||
       (!!activeStatus &&
         ['connected', 'running'].includes(activeStatus.status)));
+  const sidebarOpen = toolsAvailable && (sftpOpen || (tools && !editorId));
   const sftpHosts = (inventory?.hosts ?? []).filter(
-    (h) => h.id === sftpHost || all.some(({ tab }) => tab.hostId === h.id),
+    (h) =>
+      h.id === effectiveSftpHost || all.some(({ tab }) => tab.hostId === h.id),
   );
   const navigation = (
-    <nav className="vault-dropdown-navigation" aria-label="Vault 导航">
+    <nav className="vault-dropdown-navigation" aria-label={t('Vault 导航')}>
       {[
-        { id: 'hosts', label: 'Hosts', icon: Server },
-        { id: 'keys', label: 'Keychain', icon: KeyRound },
-        { id: 'snippets', label: 'Snippets', icon: Braces },
-        { id: 'logs', label: 'Logs', icon: FileClock },
+        { id: 'hosts', label: ui('Hosts', '主机'), icon: Server },
+        { id: 'keys', label: ui('Keychain', '密钥'), icon: KeyRound },
+        { id: 'snippets', label: ui('Snippets', '命令片段'), icon: Braces },
+        { id: 'logs', label: ui('Logs', '日志'), icon: FileClock },
       ].map((item) => (
         <button
           key={item.id}
@@ -732,7 +806,7 @@ export function Vault({
           menuAnchor &&
           createPortal(
             <AnchoredPopover
-              label="SSH Vault 页面"
+              label={t('SSH Vault 页面')}
               icon={<ChevronDown size={13} />}
             >
               {navigation}
@@ -765,22 +839,17 @@ export function Vault({
                   }
                 } catch {}
               }}
-              role="tablist"
-              aria-label="SSH 终端标签"
             >
               <div
                 className="vault-tab-scroll"
-                onWheel={(e) => {
-                  if (e.deltaY || e.deltaX) {
-                    e.currentTarget.scrollLeft += e.deltaX || e.deltaY;
-                    e.preventDefault();
-                  }
-                }}
+                ref={tabScroll}
+                role="tablist"
+                aria-label={t('SSH Vault 标签')}
               >
                 {tabs.scopes.map((scope) => {
                   const ps = panels(dock.layouts[scope]);
                   const title = ps[0]?.startsWith('picker:')
-                    ? 'New'
+                    ? ui('New', '新建')
                     : ps.length > 1
                       ? boardName(
                           tabs.scopes
@@ -789,6 +858,7 @@ export function Vault({
                         )
                       : describe(ps[0] ?? '').title;
                   const isEditor = ps[0]?.startsWith('editor:');
+                  const tabSelected = visible && workspace && SCOPE === scope;
                   const editorDirty =
                     isEditor &&
                     editors.groups[ps[0].slice(7)]?.files.some(
@@ -812,27 +882,49 @@ export function Vault({
                       data-connection={
                         statuses[ps[0]?.replace(/^terminal:/, '')]?.status
                       }
-                      className={`vault-global-tab ${visible && workspace && SCOPE === scope ? 'active' : ''}`}
+                      className={`vault-global-tab ${tabSelected ? 'active' : ''}`}
                       key={scope}
+                      data-vault-scope={scope}
                       role="tab"
-                      tabIndex={0}
-                      aria-selected={workspace && SCOPE === scope}
+                      tabIndex={SCOPE === scope ? 0 : -1}
+                      aria-selected={tabSelected}
+                      aria-label={
+                        editorDirty ? title + ' ' + t('· 未保存') : title
+                      }
+                      title={title}
                       onKeyDown={(e) => {
-                        if (
-                          e.target === e.currentTarget &&
-                          (e.key === 'Enter' || e.key === ' ')
-                        ) {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           tabs.activate(scope);
                           showWorkspace();
                           focus(ps[0]?.replace(/^terminal:/, '') ?? '');
-                        }
+                        } else if (
+                          !isEditor &&
+                          (e.key === 'ContextMenu' ||
+                            (e.shiftKey && e.key === 'F10'))
+                        ) {
+                          e.preventDefault();
+                          tabs.activate(scope);
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          openTerminalMenu(
+                            ps[0],
+                            rect.left,
+                            rect.bottom,
+                            e.currentTarget,
+                          );
+                        } else focusTab(e);
                       }}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         tabs.activate(scope);
                         if (!isEditor)
-                          setMenu({ panel: ps[0], x: e.clientX, y: e.clientY });
+                          openTerminalMenu(
+                            ps[0],
+                            e.clientX,
+                            e.clientY,
+                            e.currentTarget,
+                          );
                       }}
                       onPointerDown={(e) => {
                         if (
@@ -840,15 +932,10 @@ export function Vault({
                           (e.target as HTMLElement).closest('.global-tab-close')
                         )
                           return;
-                        if (isEditor) {
-                          tabs.activate(scope);
-                          showWorkspace();
-                          focus(ps[0]);
-                          return;
-                        }
                         const x = e.clientX,
                           y = e.clientY;
                         let moved = false;
+                        let splitting = false;
                         e.currentTarget.setPointerCapture(e.pointerId);
                         const move = (ev: PointerEvent) => {
                           if (tabs.scopes.length < 2) return;
@@ -857,33 +944,37 @@ export function Vault({
                             !moved
                           )
                             return;
-                          if (!moved && ps.length === 1) {
+                          moved = true;
+                          const pointed = document.elementFromPoint(
+                            ev.clientX,
+                            ev.clientY,
+                          );
+                          if (
+                            pointed?.closest('.vault-global-tabs') ||
+                            !ps[0]?.startsWith('terminal:') ||
+                            ps.length !== 1
+                          ) {
+                            useDockDrag.setState({ drag: undefined });
+                            return;
+                          }
+                          if (!splitting) {
                             const neighbor = dragNeighbor(
-                              tabs.scopes,
+                              useVaultTabs.getState().scopes,
                               scope,
                               useDockStore.getState().layouts,
                             );
-                            if (neighbor)
-                              flushSync(() => {
-                                tabs.activate(neighbor);
-                                showWorkspace();
-                                focus(
-                                  panels(
-                                    useDockStore.getState().layouts[neighbor],
-                                  )[0].replace(/^terminal:/, ''),
-                                );
-                              });
+                            if (!neighbor) return;
+                            splitting = true;
+                            flushSync(() => {
+                              tabs.activate(neighbor);
+                              showWorkspace();
+                              focus(
+                                panels(
+                                  useDockStore.getState().layouts[neighbor],
+                                )[0].replace(/^terminal:/, ''),
+                              );
+                            });
                           }
-                          if (
-                            !dragNeighbor(
-                              tabs.scopes,
-                              scope,
-                              useDockStore.getState().layouts,
-                            ) &&
-                            ps.length === 1
-                          )
-                            return;
-                          moved = true;
                           const el = document
                             .elementFromPoint(ev.clientX, ev.clientY)
                             ?.closest<HTMLElement>('[data-dock-group]');
@@ -902,13 +993,25 @@ export function Vault({
                               : undefined,
                           });
                         };
-                        const up = () => {
+                        const up = (ev: PointerEvent) => {
                           window.removeEventListener('pointermove', move);
                           window.removeEventListener('pointerup', up);
                           window.removeEventListener('pointercancel', cancel);
                           window.removeEventListener('blur', cancel);
                           const dest = useDockDrag.getState().drag;
-                          if (moved && dest && ps.length === 1) {
+                          const target = moved
+                            ? document
+                                .elementFromPoint(ev.clientX, ev.clientY)
+                                ?.closest<HTMLElement>('[data-vault-scope]')
+                                ?.dataset.vaultScope
+                            : undefined;
+                          if (target && target !== scope) {
+                            tabs.reorder(scope, target);
+                            if (splitting) {
+                              tabs.activate(scope);
+                              focus(ps[0]?.replace(/^terminal:/, '') ?? '');
+                            }
+                          } else if (moved && dest && ps.length === 1) {
                             tabs.merge(
                               scope,
                               ps[0],
@@ -944,6 +1047,8 @@ export function Vault({
                       <span className="terminal-tab-icon">
                         {isEditor ? (
                           <FileCode2 size={15} />
+                        ) : ps.length > 1 ? (
+                          <PanelsTopLeft size={15} />
                         ) : (
                           <HostIcon
                             host={tabHost}
@@ -956,14 +1061,28 @@ export function Vault({
                             <i className="terminal-activity-dot" />
                           )}
                       </span>
-                      <span>
+                      <span className="vault-tab-label">
                         {title}
                         {editorDirty ? ' •' : ''}
                       </span>
                       <button
                         className="global-tab-close"
-                        aria-label={`关闭 ${title}`}
-                        onClick={() => ps.forEach(closePanel)}
+                        aria-label={t('关闭 {0}', title)}
+                        onClick={() => {
+                          ps.forEach(closePanel);
+                          requestAnimationFrame(() => {
+                            if (document.activeElement !== document.body)
+                              return;
+                            const next =
+                              tabScroll.current?.querySelector<HTMLElement>(
+                                '[role="tab"][tabindex="0"]',
+                              ) ??
+                              tabScroll.current?.parentElement?.querySelector<HTMLElement>(
+                                '.vault-global-add',
+                              );
+                            next?.focus();
+                          });
+                        }}
                       >
                         <X size={12} />
                       </button>
@@ -973,7 +1092,7 @@ export function Vault({
               </div>
               <button
                 className="vault-global-add"
-                aria-label="新建 New 标签"
+                aria-label={t('新建 New 标签')}
                 onClick={addPicker}
               >
                 <Plus size={16} />
@@ -981,16 +1100,19 @@ export function Vault({
               {visible && workspace && toolsAvailable && (
                 <button
                   className="vault-sidebar-toggle"
-                  aria-label="切换侧边栏"
-                  title="Sidebar"
-                  aria-pressed={sftpOpen || tools}
+                  aria-label={t('切换侧边栏')}
+                  title={ui('Sidebar', '侧栏')}
+                  aria-pressed={sidebarOpen}
                   onClick={() => {
-                    if (sftpOpen || tools) {
+                    if (sidebarOpen) {
                       snippetGuard.request(() => {
                         setSftpOpen(false);
                         setTools(false);
                       });
-                    } else setSftpOpen(true);
+                    } else {
+                      setTools(false);
+                      setSftpOpen(true);
+                    }
                   }}
                 >
                   <PanelRight size={16} />
@@ -1042,13 +1164,7 @@ export function Vault({
                     focus(panel.replace(/^terminal:/, ''))
                   }
 
-                  onTabMenu={(panel, x, y) => {
-                    setMenu({
-                      panel,
-                      x: Math.max(0, Math.min(x, window.innerWidth - 240)),
-                      y: Math.max(0, Math.min(y, window.innerHeight - 260)),
-                    });
-                  }}
+                  onTabMenu={openTerminalMenu}
                   onClose={closePanel}
                 />
               )}
@@ -1062,7 +1178,7 @@ export function Vault({
                   max={1200}
                   reverse
                   measureSibling
-                  label="调整远程编辑器宽度"
+                  label={t('调整远程编辑器宽度')}
                 />
                 <div
                   className="vault-remote-editor-side"
@@ -1072,23 +1188,23 @@ export function Vault({
                 </div>
               </>
             )}
-            {toolsAvailable && (sftpOpen || tools) && (
+            {sidebarOpen && (
               <ResizeHandle
                 measureSibling
                 value={preferences.sftpWidth}
                 onChange={(sftpWidth) => preferences.set({ sftpWidth })}
-                label="调整 SFTP 宽度"
-                min={220}
+                label={t('调整 SFTP 宽度')}
+                min={!editorId && rightEditor ? 160 : 220}
                 max={650}
                 reverse
               />
             )}
             <div
               className="vault-sftp-wrap"
+              data-open={sidebarOpen}
               style={{
-                width: `min(${preferences.sftpWidth}px, 38%)`,
-                display:
-                  toolsAvailable && (sftpOpen || tools) ? 'flex' : 'none',
+                width: preferences.sftpWidth,
+                display: sidebarOpen ? 'flex' : 'none',
               }}
             >
               <nav className="vault-sidebar-nav">
@@ -1104,19 +1220,21 @@ export function Vault({
                   <FolderOpen size={15} />
                   SFTP
                 </button>
-                <button
-                  aria-pressed={tools}
-                  onClick={() => {
-                    setTools(true);
-                    setSftpOpen(false);
-                  }}
-                >
-                  <Braces size={15} />
-                  Snippets
-                </button>
+                {!editorId && (
+                  <button
+                    aria-pressed={tools}
+                    onClick={() => {
+                      setTools(true);
+                      setSftpOpen(false);
+                    }}
+                  >
+                    <Braces size={15} />
+                    {ui('Snippets', '命令片段')}
+                  </button>
+                )}
                 <button
                   className="sidebar-close"
-                  aria-label="Close sidebar"
+                  aria-label={ui('Close sidebar', '关闭侧栏')}
                   onClick={() => {
                     snippetGuard.request(() => {
                       setSftpOpen(false);
@@ -1136,25 +1254,50 @@ export function Vault({
                       .openVSCode(hostId, path)
                       .catch((e) => setEditorError(String(e)))
                   }
-                  onClose={() => setSftpOpen(false)}
                   hosts={sftpHosts}
-                  hostId={sftpHost}
+                  hostId={effectiveSftpHost}
                   visible={visible && workspace && toolsAvailable && sftpOpen}
-                  follow={follow}
-                  focusRevision={focusRevision}
-                  cwd={follow ? activeStatus?.cwd : undefined}
-                  terminalId={follow ? (active ?? undefined) : undefined}
+                  follow={editorFile ? !editorOverride : follow}
+                  focusRevision={editorFile ? 0 : focusRevision}
+                  cwd={
+                    editorFile && !editorOverride
+                      ? parentPath(editorFile.path)
+                      : follow
+                        ? activeStatus?.cwd
+                        : undefined
+                  }
+                  terminalId={
+                    !editorFile && follow ? (active ?? undefined) : undefined
+                  }
                   onFollow={() => {
+                    if (editorFile) {
+                      setEditorSftpOverride(
+                        editorOverride
+                          ? undefined
+                          : {
+                              fileId: documentId(editorFile),
+                              hostId: effectiveSftpHost!,
+                            },
+                      );
+                      return;
+                    }
                     setFollow(!follow);
                     if (!follow) setSftpHost(selected?.tab.hostId);
                   }}
                   onHost={(id) => {
+                    if (editorFile) {
+                      setEditorSftpOverride({
+                        fileId: documentId(editorFile),
+                        hostId: id,
+                      });
+                      return;
+                    }
                     setSftpHost(id);
                     setFollow(false);
                   }}
                 />
               </div>
-              {tools && (
+              {tools && !editorId && (
                 <div className="vault-sidebar-body">
                   <TerminalTools
                     terminalId={active ?? undefined}
@@ -1186,7 +1329,7 @@ export function Vault({
         </div>
       </main>
       <Modal
-        title="编辑器"
+        title={t('编辑器')}
         description=""
         open={!!editorError}
         onClose={() => setEditorError('')}
@@ -1194,9 +1337,11 @@ export function Vault({
         <p>{editorError}</p>
       </Modal>
       <Modal
-        title="保存未保存的修改？"
+        title={t('保存未保存的修改？')}
         description={
-          closingApp ? '退出应用前处理所有修改。' : '关闭编辑器前处理修改。'
+          closingApp
+            ? t('退出应用前处理所有修改。')
+            : t('关闭编辑器前处理修改。')
         }
         open={!!closingEditor || closingApp}
         onClose={() => {
@@ -1215,7 +1360,7 @@ export function Vault({
               setClosingApp(false);
             }}
           >
-            取消
+            {t('取消')}
           </Button>
           <Button
             variant="outline"
@@ -1227,11 +1372,11 @@ export function Vault({
             }
             onClick={() => {
               if (closingApp) {
-                void getCurrentWindow().destroy();
+                void finishCloseApp();
               } else if (closingEditor) finishCloseEditor(closingEditor);
             }}
           >
-            放弃
+            {t('放弃')}
           </Button>
           <Button
             disabled={
@@ -1259,15 +1404,15 @@ export function Vault({
                   (id) => !useRemoteDocuments.getState().files[id]?.dirty,
                 );
               if (success) {
-                if (closingApp) void getCurrentWindow().destroy();
+                if (closingApp) await finishCloseApp();
                 else if (closingEditor) finishCloseEditor(closingEditor);
               } else
                 setCloseEditorError(
-                  '部分文件保存失败或存在冲突，请取消关闭并在编辑器中处理。',
+                  t('部分文件保存失败或存在冲突，请取消关闭并在编辑器中处理。'),
                 );
             }}
           >
-            {editorBusy ? '保存中…' : '保存并关闭'}
+            {editorBusy ? t('保存中…') : t('保存并关闭')}
           </Button>
         </div>
         {closeEditorError && <p className="inline-error">{closeEditorError}</p>}
@@ -1277,26 +1422,28 @@ export function Vault({
         <>
           <button
             className="menu-dismiss"
-            aria-label="关闭终端菜单"
-            onClick={() => setMenu(null)}
+            aria-label={t('关闭终端菜单')}
+            onClick={dismissTerminalMenu}
           />
           <div
+            ref={terminalMenuRef}
             className="terminal-context-menu"
             role="menu"
+            onKeyDown={(e) => navigateMenu(e, dismissTerminalMenu)}
             style={{ left: menu.x, top: menu.y }}
           >
             {[
-              { label: '重复终端', run: () => duplicate(menu.panel) },
+              { label: t('重复终端'), run: () => duplicate(menu.panel) },
               {
-                label: '水平拆分终端（上下）',
+                label: t('水平拆分终端（上下）'),
                 run: () => duplicate(menu.panel, 'bottom'),
               },
               {
-                label: '垂直拆分终端（左右）',
+                label: t('垂直拆分终端（左右）'),
                 run: () => duplicate(menu.panel, 'right'),
               },
               {
-                label: '重命名',
+                label: t('重命名'),
                 run: () => {
                   const item = all.find(
                     ({ tab }) => `terminal:${tab.id}` === menu.panel,
@@ -1307,18 +1454,18 @@ export function Vault({
                   }
                 },
               },
-              { label: '关闭标签页', run: () => closePanel(menu.panel) },
+              { label: t('关闭标签页'), run: () => closePanel(menu.panel) },
             ].map((item) => (
               <button
                 key={item.label}
                 role="menuitem"
                 disabled={
                   !menu.panel.startsWith('terminal:') &&
-                  item.label !== '关闭标签页'
+                  item.label !== t('关闭标签页')
                 }
                 onClick={() => {
+                  dismissTerminalMenu();
                   item.run();
-                  setMenu(null);
                 }}
               >
                 {item.label}
@@ -1328,7 +1475,7 @@ export function Vault({
         </>
       )}
       <Modal
-        title="重命名终端"
+        title={t('重命名终端')}
         description=""
         open={!!renaming}
         onClose={() => setRenaming(undefined)}
@@ -1345,7 +1492,7 @@ export function Vault({
           }}
         >
           <label className="form-field">
-            终端名称
+            {t('终端名称')}
             <input
               required
               maxLength={120}
@@ -1354,7 +1501,7 @@ export function Vault({
             />
           </label>
           <div className="dialog-actions">
-            <Button type="submit">保存</Button>
+            <Button type="submit">{t('保存')}</Button>
           </div>
         </form>
       </Modal>

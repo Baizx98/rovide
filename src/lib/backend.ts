@@ -1,4 +1,9 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
+import type {
+  WebdavSyncStatus,
+  WebdavSyncPreview,
+  SyncChoice,
+} from './webdav-sync';
 import { useOperations } from './operations';
 export const desktop = isTauri();
 export interface HostProxy {
@@ -155,9 +160,12 @@ export const backend = {
   disconnectEnvironment: (id: string) =>
     call<void>('disconnect_environment', { id }),
   webdavSettings: () =>
-    call<{ endpoint: string; username: string; hasPassword: boolean }>(
-      'read_webdav_settings',
-    ),
+    call<{
+      endpoint: string;
+      username: string;
+      hasPassword: boolean;
+      directory: string;
+    }>('read_webdav_settings'),
   testWebdav: (endpoint: string, username: string, password: string) =>
     call<string>('test_webdav_connection', {
       endpoint,
@@ -170,6 +178,18 @@ export const backend = {
       username,
       password: password || null,
     }),
+  webdavSyncStatus: () => call<WebdavSyncStatus>('webdav_sync_status'),
+  previewWebdavSync: (phrase: string, requestId: string) =>
+    call<WebdavSyncPreview>('preview_webdav_sync', { phrase, requestId }),
+  commitWebdavSync: (
+    id: string,
+    choices: { id: string; choice: SyncChoice }[],
+  ) => call<void>('commit_webdav_sync', { id, choices }),
+  cancelWebdavSync: (id?: string) =>
+    call<void>('cancel_webdav_sync', { id: id ?? null }),
+  enableWebdavSync: (enabled: boolean) =>
+    call<void>('enable_webdav_sync', { enabled }),
+  forgetWebdavAccount: () => call<void>('forget_webdav_account'),
   identities: () => call<Identity[]>('list_identities'),
   saveIdentity: (identity: Identity, password?: string) =>
     call<Identity>('save_identity', { identity, password: password || null }),
@@ -238,6 +258,8 @@ export const backend = {
   removeHost: (id: string) => call<void>('remove_host', { id }),
   resolveHost: (id: string) => call<ResolvedHost>('resolve_host', { id }),
   pickPrivateKey: () => call<string | null>('pick_private_key'),
+  pickTransferPath: (save: boolean) =>
+    call<string | null>('pick_transfer_path', { save }),
   registerPrivateKey: (path: string, label: string, managed = true) =>
     call<PublicKey>('register_private_key', { path, label, managed }),
   previewKey: (path: string | null, text: string | null) =>

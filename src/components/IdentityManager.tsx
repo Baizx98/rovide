@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useState } from 'react';
 import { Plus, UserRound } from 'lucide-react';
 import {
@@ -37,7 +38,7 @@ export function IdentityManager() {
           }
         >
           <Plus size={13} />
-          添加 Identity
+          {t('添加 Identity')}
         </Button>
       </header>
       <div className="identity-list">
@@ -54,11 +55,13 @@ export function IdentityManager() {
           </button>
         ))}
       </div>
-      {!items.length && <div className="empty-caption">暂无 Identity</div>}
+      {!items.length && (
+        <div className="empty-caption">{t('暂无 Identity')}</div>
+      )}
       {error && <div className="inline-error">{error}</div>}
       <Modal
-        title={editing?.id ? '编辑 Identity' : '添加 Identity'}
-        description="复用用户名与密钥引用；私钥内容不会写入 Identity。"
+        title={editing?.id ? t('编辑 Identity') : t('添加 Identity')}
+        description={t('复用用户名与密钥引用；私钥内容不会写入 Identity。')}
         open={!!editing}
         onClose={() => setEditing(null)}
       >
@@ -78,7 +81,7 @@ export function IdentityManager() {
             }}
           >
             <label className="form-field">
-              名称
+              {t('名称')}
               <input
                 required
                 value={editing.name}
@@ -88,7 +91,7 @@ export function IdentityManager() {
               />
             </label>
             <label className="form-field">
-              用户名
+              {t('用户名')}
               <input
                 required
                 value={editing.username}
@@ -121,7 +124,7 @@ export function IdentityManager() {
               </select>
             </label>
             <label className="form-field">
-              私钥路径
+              {t('私钥路径')}
               <input
                 value={editing.identityFile ?? ''}
                 onChange={(e) =>
@@ -135,7 +138,7 @@ export function IdentityManager() {
             {error && <div className="inline-error">{error}</div>}
             <div className="dialog-actions">
               <Button type="submit" disabled={busy}>
-                保存
+                {t('保存')}
               </Button>
             </div>
           </form>

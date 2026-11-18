@@ -1,0 +1,368 @@
+.sync-settings {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding-top: 0;
+  border-top: 0;
+  display: grid;
+  gap: 20px;
+  color: var(--vault-ink);
+  min-width: 0;
+}
+.sync-settings .webdav-endpoint-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sync-settings p {
+  margin: 0;
+  line-height: 1.65;
+}
+.sync-overview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sync-overview h3 {
+  margin: 0 0 5px;
+  font-size: 17px;
+}
+.sync-overview p,
+.sync-help {
+  color: var(--vault-secondary);
+  font-size: 12px;
+}
+.sync-overview-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: var(--ui-radius, 12px);
+  background: var(--vault-selected);
+  color: var(--vault-action);
+}
+.sync-state-badge {
+  margin-left: auto;
+  background: var(--vault-field);
+  color: var(--vault-secondary);
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sync-policy {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--vault-selected);
+  border-radius: var(--ui-radius, 12px);
+  font-size: 12px;
+}
+.sync-policy > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--vault-action);
+}
+.sync-account-fields {
+  display: grid;
+  gap: 15px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sync-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.sync-field > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.sync-settings .icon-field {
+  min-width: 0;
+}
+.sync-settings .icon-field input {
+  min-width: 0;
+  width: 100%;
+}
+.sync-fixed-path {
+  display: grid;
+  gap: 7px;
+  padding: 14px 16px;
+  background: var(--vault-field);
+  border-radius: var(--ui-radius, 12px);
+}
+.sync-fixed-path > span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--vault-secondary);
+}
+.sync-fixed-path code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  color: var(--vault-action);
+}
+.sync-fixed-path small {
+  color: var(--vault-secondary);
+  font-size: 11px;
+}
+.sync-settings .webdav-action-row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.sync-workflow {
+  display: grid;
+  gap: 18px;
+  background: var(--vault-field);
+  padding: 20px;
+  border-radius: var(--ui-panel-radius, 16px);
+  min-width: 0;
+}
+.sync-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sync-status-line > div {
+  display: grid;
+  gap: 6px;
+}
+.sync-status-line strong {
+  font-size: 14px;
+}
+.sync-status-line small {
+  color: var(--vault-secondary);
+  font-size: 11px;
+}
+.sync-unlock {
+  display: grid;
+  gap: 12px;
+}
+.sync-unlock > button {
+  justify-self: start;
+}
+.sync-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--vault-action);
+  padding: 12px;
+  border-radius: var(--ui-radius, 12px);
+  background: var(--vault-selected);
+}
+.sync-progress > button {
+  margin-left: auto;
+}
+.sync-settings button:focus-visible {
+  outline: 2px solid var(--vault-action);
+  outline-offset: 3px;
+}
+.sync-progress button,
+.sync-conflict-summary button,
+.sync-resolution button,
+.sync-review-pages button,
+.sync-forget {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--ui-radius, 8px);
+  background: var(--vault-surface);
+  color: var(--vault-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sync-settings button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sync-progress button:hover:enabled,
+.sync-conflict-summary button:hover:enabled,
+.sync-resolution button:hover:enabled,
+.sync-review-pages button:hover:enabled {
+  background: var(--vault-hover);
+}
+.sync-review {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.sync-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sync-counts > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+  background: var(--vault-surface);
+  border-radius: var(--ui-radius, 10px);
+  font-size: 12px;
+}
+.sync-counts svg {
+  color: var(--vault-secondary);
+}
+.sync-scope-notes {
+  font-size: 12px;
+  color: var(--vault-secondary);
+  line-height: 1.65;
+}
+.sync-scope-notes summary {
+  cursor: pointer;
+  padding: 5px 0;
+  color: var(--vault-ink);
+}
+.sync-scope-notes p {
+  margin-top: 8px;
+}
+.sync-conflict-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  background: var(--vault-selected);
+  border-radius: var(--ui-radius, 12px);
+  font-size: 12px;
+}
+.sync-conflict-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.sync-change-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.sync-change-list article {
+  display: grid;
+  gap: 12px;
+  background: var(--vault-surface);
+  border-radius: var(--ui-radius, 12px);
+  padding: 16px;
+  min-width: 0;
+}
+.sync-change-list article[data-conflict='true'] {
+  box-shadow: inset 3px 0 0 var(--vault-action);
+}
+.sync-change-list article > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.sync-change-list header strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sync-change-list header > span {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--vault-secondary);
+  font-size: 11px;
+}
+.sync-versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.sync-versions > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 12px;
+  background: var(--vault-field);
+  border-radius: var(--ui-radius, 8px);
+  min-width: 0;
+}
+.sync-versions small {
+  color: var(--vault-secondary);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.sync-versions strong {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.sync-versions code {
+  color: var(--vault-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.sync-resolution {
+  display: flex;
+  gap: 8px;
+}
+.sync-resolution button {
+  background: var(--vault-field);
+  flex: 1;
+}
+.sync-resolution button[aria-pressed='true'] {
+  color: var(--vault-action);
+  background: var(--vault-selected);
+  box-shadow: inset 0 0 0 1px var(--vault-action);
+}
+.sync-review-actions,
+.sync-review-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.sync-review-pages {
+  justify-content: center;
+  font-size: 12px;
+}
+.sync-forget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  color: var(--vault-secondary);
+  background: transparent;
+  padding-left: 0;
+}
+.sync-forget:hover:enabled {
+  color: var(--vault-danger);
+}
+.sync-notice,
+.sync-error {
+  border-radius: var(--ui-radius, 12px);
+  padding: 12px 14px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.sync-notice {
+  background: var(--vault-selected);
+  color: var(--vault-action);
+}
+.sync-error {
+  background: var(--vault-field);
+  color: var(--vault-danger);
+}
+@media (max-width: 650px) {
+  .sync-workflow {
+    padding: 14px;
+  }
+  .sync-overview {
+    flex-wrap: wrap;
+  }
+  .sync-versions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sync-conflict-summary > div {
+    margin-left: 0;
+    width: 100%;
+  }
+}

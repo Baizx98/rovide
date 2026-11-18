@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { disposeTerminal } from '../lib/terminal-runtime';
 import { usePreferences } from '../lib/ui-store';
 import { ResizeHandle } from './ResizeHandle';
@@ -150,7 +151,7 @@ export function Workbench({
       };
     if (panel === 'files')
       return {
-        title: '文件',
+        title: t('文件'),
         icon: Folder,
         content: () => (
           <ProjectExplorer
@@ -166,7 +167,7 @@ export function Workbench({
       };
     if (panel.startsWith('file:')) {
       const file = documents[`${scope}:${panel}`];
-      let name = '文件预览';
+      let name = t('文件预览');
       try {
         name = decodeURIComponent(panel.slice(5)).split('/').at(-1) ?? name;
       } catch {
@@ -198,7 +199,7 @@ export function Workbench({
       }
       const host = inventory?.hosts.find((h) => h.id === tab?.hostId);
       return {
-        title: tab ? `终端 · ${tab.title}` : '终端',
+        title: tab ? t('终端 · {0}', tab.title) : t('终端'),
         icon: SquareTerminal,
         content: (active) =>
           tab ? (
@@ -214,16 +215,16 @@ export function Workbench({
               onBind={(hostId) => store.updateTab(owner, id, { hostId })}
             />
           ) : (
-            <div className="quiet-empty">此终端已关闭</div>
+            <div className="quiet-empty">{t('此终端已关闭')}</div>
           ),
       };
     }
     return {
-      title: '终端',
+      title: t('终端'),
       icon: SquareTerminal,
       content: () => (
         <div className="quiet-empty">
-          {desktop ? '从环境区域打开终端' : '终端需要桌面应用'}
+          {desktop ? t('从环境区域打开终端') : t('终端需要桌面应用')}
         </div>
       ),
     };
@@ -241,14 +242,14 @@ export function Workbench({
             preferences.set({ workbenchTerminalHeight })
           }
           measureSibling
-          label="调整终端高度"
+          label={t('调整终端高度')}
         />
       )}
       <section
         className="workspace-terminal-panel"
         hidden={!terminalOpen}
         style={{ height: preferences.workbenchTerminalHeight }}
-        aria-label="Workspace 终端"
+        aria-label={t('Workspace 终端')}
       >
         <div className="workspace-terminal-content">
           {tabs.map((tab) => (
@@ -262,21 +263,23 @@ export function Workbench({
               )}
             </div>
           ))}
-          {!tabs.length && <div className="quiet-empty">终端需要桌面应用</div>}
+          {!tabs.length && (
+            <div className="quiet-empty">{t('终端需要桌面应用')}</div>
+          )}
         </div>
         <aside className="workspace-terminal-tabs">
           <header>
             <button
               className="icon-button"
-              title="新建项目终端"
-              aria-label="新建项目终端"
+              title={t('新建项目终端')}
+              aria-label={t('新建项目终端')}
               disabled={!desktop}
               onClick={() => onTerminal(project)}
             >
               <Plus size={15} />
             </button>
             <Select
-              label="选择终端类型"
+              label={t('选择终端类型')}
               value=""
               onChange={(value) => {
                 if (value === 'local')
@@ -308,8 +311,8 @@ export function Workbench({
             />
             <button
               className="icon-button"
-              title="收起终端"
-              aria-label="收起终端"
+              title={t('收起终端')}
+              aria-label={t('收起终端')}
               onClick={hideTerminals}
             >
               <X size={13} />
@@ -337,7 +340,7 @@ export function Workbench({
                 </button>
                 <button
                   className="icon-button"
-                  aria-label={'关闭 ' + tab.title}
+                  aria-label={t('关闭 {0}', tab.title)}
                   onClick={() => {
                     disposeTerminal(tab.id);
                     store.closeTab(scope, tab.id);
@@ -376,7 +379,7 @@ export function Workbench({
           onChange={(toolsHeight) => preferences.set({ toolsHeight })}
           min={90}
           max={240}
-          label="调整工具面板高度"
+          label={t('调整工具面板高度')}
           reverse
         />
         <div
@@ -393,7 +396,7 @@ export function Workbench({
           }
           min={90}
           max={340}
-          label="调整设备面板高度"
+          label={t('调整设备面板高度')}
           reverse
         />
         <EnvironmentPanel
@@ -408,15 +411,15 @@ export function Workbench({
           max={300}
           onChange={(sidebarWidth) => preferences.set({ sidebarWidth })}
           measureSibling
-          label="调整项目侧栏宽度"
+          label={t('调整项目侧栏宽度')}
         />
       )}
       <main className="workspace-main">
         <div className="workspace-actions">
           <button
             className="icon-button"
-            title={sidebarVisible ? '收起项目' : '展开项目'}
-            aria-label="切换项目侧栏"
+            title={sidebarVisible ? t('收起项目') : t('展开项目')}
+            aria-label={t('切换项目侧栏')}
             onClick={() =>
               preferences.set({ workbenchSidebar: !sidebarVisible })
             }
@@ -426,8 +429,8 @@ export function Workbench({
           <span />
           <button
             className="icon-button"
-            title="文件"
-            aria-label="切换文件面板"
+            title={t('文件')}
+            aria-label={t('切换文件面板')}
             aria-pressed={!!rightOpen[scope]}
             onClick={() => setRightOpen((s) => ({ ...s, [scope]: !s[scope] }))}
           >
@@ -435,8 +438,8 @@ export function Workbench({
           </button>
           <button
             className="icon-button"
-            title="终端"
-            aria-label="切换终端面板"
+            title={t('终端')}
+            aria-label={t('切换终端面板')}
             aria-pressed={terminalOpen}
             onClick={toggleTerminals}
           >
@@ -463,27 +466,29 @@ export function Workbench({
                 max={600}
                 reverse
                 measureSibling
-                label="调整文件面板宽度"
+                label={t('调整文件面板宽度')}
               />
               <aside
                 className="workspace-auxiliary"
                 style={{ width: preferences.workbenchRightWidth }}
-                aria-label="项目文件面板"
+                aria-label={t('项目文件面板')}
               >
                 <header>
                   <button
                     className="icon-button"
-                    title="资源管理器"
+                    title={t('资源管理器')}
                     onClick={() =>
                       setActiveFile((s) => ({ ...s, [scope]: '' }))
                     }
                   >
                     <ArrowLeft size={14} />
                   </button>
-                  <span>{activeFile[scope] ? '文件预览' : '资源管理器'}</span>
+                  <span>
+                    {activeFile[scope] ? t('文件预览') : t('资源管理器')}
+                  </span>
                   <button
                     className="icon-button"
-                    aria-label="收起文件面板"
+                    aria-label={t('收起文件面板')}
                     onClick={() =>
                       setRightOpen((s) => ({ ...s, [scope]: false }))
                     }
@@ -532,12 +537,12 @@ function ChatPanel({
     (c) => c.id === store.currentConversations[scope],
   );
   return (
-    <div className="agent-chat project-chat" aria-label="当前 Agent 会话">
+    <div className="agent-chat project-chat" aria-label={t('当前 Agent 会话')}>
       {chat && (
         <header className="current-session-heading">
           <MessageSquare size={14} />
           <span>{chat.title}</span>
-          <small>已保存草稿</small>
+          <small>{t('已保存草稿')}</small>
         </header>
       )}
       <div className="chat-transcript">
@@ -547,25 +552,25 @@ function ChatPanel({
           </span>
           <h1>
             {chat
-              ? '继续整理这项任务'
+              ? t('继续整理这项任务')
               : project
-                ? '在项目中开始新的任务'
-                : '从一个项目开始'}
+                ? t('在项目中开始新的任务')
+                : t('从一个项目开始')}
           </h1>
           <p>
             {chat
-              ? 'Provider 接入后可开始对话。'
+              ? t('Provider 接入后可开始对话。')
               : project
                 ? project.name
-                : '从左侧添加或选择项目'}
+                : t('从左侧添加或选择项目')}
           </p>
         </div>
       </div>
       <div className="agent-composer-area">
         <div className="agent-composer">
           <textarea
-            aria-label="Agent 对话草稿"
-            placeholder="描述你想完成的任务…"
+            aria-label={t('Agent 对话草稿')}
+            placeholder={t('描述你想完成的任务…')}
             value={chat?.draft ?? store.newSessionDrafts[scope] ?? ''}
             maxLength={65536}
             onChange={(e) =>
@@ -577,18 +582,18 @@ function ChatPanel({
           <div className="composer-actions">
             <label
               className="composer-workspace"
-              title={project?.directory ?? '选择项目'}
+              title={project?.directory ?? t('选择项目')}
             >
               <Folder size={12} />
               <select
-                aria-label="会话工作区"
+                aria-label={t('会话工作区')}
                 value={project?.id ?? ''}
                 onChange={(e) => {
                   if (e.target.value) onSelect(e.target.value);
                 }}
               >
                 <option value="" disabled>
-                  选择项目
+                  {t('选择项目')}
                 </option>
                 {store.workspaces.map((p) => (
                   <option value={p.id} key={p.id}>
@@ -601,19 +606,21 @@ function ChatPanel({
               className="composer-provider"
               aria-label="Agent Provider"
               disabled
-              title="尚无已接入的 Provider；模型、运行模式与权限选项将在 Provider 提供能力后显示。"
+              title={t(
+                '尚无已接入的 Provider；模型、运行模式与权限选项将在 Provider 提供能力后显示。',
+              )}
             >
-              <option>Provider 未连接</option>
+              <option>{t('Provider 未连接')}</option>
             </select>
-            <button disabled aria-label="发送（Provider 未连接）">
+            <button disabled aria-label={t('发送（Provider 未连接）')}>
               <ArrowUp size={15} />
             </button>
           </div>
         </div>
         <div className="composer-path">
-          <span>{project?.directory ?? '未关联项目'}</span>
+          <span>{project?.directory ?? t('未关联项目')}</span>
           <span className="draft-indicator">
-            {chat ? '已保存草稿' : '新会话草稿'}
+            {chat ? t('已保存草稿') : t('新会话草稿')}
           </span>
         </div>
       </div>

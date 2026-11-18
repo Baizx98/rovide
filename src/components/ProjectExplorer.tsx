@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -127,11 +128,13 @@ export function ProjectExplorer({
     <div className="project-explorer">
       <div className="explorer-project">
         <FolderOpen size={14} />
-        <span title={project?.directory}>{project?.name ?? '未打开项目'}</span>
+        <span title={project?.directory}>
+          {project?.name ?? t('未打开项目')}
+        </span>
         <button
           className="icon-button"
-          title="刷新文件树"
-          aria-label="刷新项目文件"
+          title={t('刷新文件树')}
+          aria-label={t('刷新项目文件')}
           disabled={!desktop || !project || loading.size > 0}
           onClick={() => void read('', 'list')}
         >
@@ -142,15 +145,15 @@ export function ProjectExplorer({
         {project ? (
           rows('', 0)
         ) : (
-          <div className="empty-caption">选择一个项目</div>
+          <div className="empty-caption">{t('选择一个项目')}</div>
         )}
-        {loading.has('') && <div className="empty-caption">读取中…</div>}
+        {loading.has('') && <div className="empty-caption">{t('读取中…')}</div>}
       </div>
       {error && (
         <div className="explorer-error" role="alert" title={error}>
-          无法读取文件{' '}
+          {t('无法读取文件')}{' '}
           <details>
-            <summary>详情</summary>
+            <summary>{t('详情')}</summary>
             {error}
           </details>
         </div>
@@ -161,14 +164,16 @@ export function ProjectExplorer({
 export function FileDocument({ file }: { file?: PreviewDocument }) {
   if (!file)
     return (
-      <div className="quiet-empty">文件预览已关闭，请从文件树重新打开。</div>
+      <div className="quiet-empty">
+        {t('文件预览已关闭，请从文件树重新打开。')}
+      </div>
     );
   const lines = file.content.split('\n');
   return (
     <div className="code-preview">
       <div className="code-path">
         {file.path}
-        <span>只读</span>
+        <span>{t('只读')}</span>
       </div>
       <div className="code-scroll">
         <div className="line-numbers" aria-hidden="true">

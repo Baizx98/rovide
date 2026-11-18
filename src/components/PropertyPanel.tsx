@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { Modal } from './Modal';
@@ -11,14 +12,14 @@ export function useDiscardGuard(dirty: boolean) {
     },
     confirmation: (
       <Modal
-        title="放弃未保存修改？"
-        description="已保存的主机、密钥及真实文件不受影响。"
+        title={t('放弃未保存修改？')}
+        description={t('已保存的主机、密钥及真实文件不受影响。')}
         open={!!pending}
         onClose={() => setPending(null)}
       >
         <div className="dialog-actions">
           <Button variant="outline" onClick={() => setPending(null)}>
-            继续编辑
+            {t('继续编辑')}
           </Button>
           <Button
             onClick={() => {
@@ -27,7 +28,7 @@ export function useDiscardGuard(dirty: boolean) {
               action?.();
             }}
           >
-            放弃修改
+            {t('放弃修改')}
           </Button>
         </div>
       </Modal>
@@ -73,7 +74,11 @@ export function PropertyPanel({
     >
       <header>
         {onBack && (
-          <button className="icon-button" aria-label="Back" onClick={onBack}>
+          <button
+            className="icon-button"
+            aria-label={ui('Back', '返回')}
+            onClick={onBack}
+          >
             <ArrowLeft size={17} />
           </button>
         )}
@@ -84,8 +89,8 @@ export function PropertyPanel({
         {actions}
         <button
           className="icon-button"
-          title="关闭属性面板"
-          aria-label="关闭属性面板"
+          title={t('关闭属性面板')}
+          aria-label={t('关闭属性面板')}
           onClick={onClose}
         >
           <X size={16} />

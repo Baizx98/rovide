@@ -1,3 +1,5 @@
+import { t } from './lib/i18n';
+import { resolveInterfaceStyle } from './lib/ui-appearance';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { VAULT_TERMINALS, terminalSurface } from './lib/terminal-surface';
 import { panels } from './lib/vault-tabs';
@@ -42,6 +44,14 @@ export default function App() {
   const [vaultTopbar, setVaultTopbar] = useState<HTMLDivElement | null>(null);
   const [vaultMenu, setVaultMenu] = useState<HTMLSpanElement | null>(null);
   const preferences = usePreferences();
+  useEffect(() => {
+    document.documentElement.lang = preferences.language;
+  }, [preferences.language]);
+  useEffect(() => {
+    document.documentElement.dataset.uiStyle = resolveInterfaceStyle(
+      preferences.interfaceStyle,
+    );
+  }, [preferences.interfaceStyle]);
   const [settings, setSettings] = useState(false);
   const store = useAppStore();
   const dock = useDockStore();
@@ -121,6 +131,11 @@ export default function App() {
       setHostError(String(e));
     }
   }, []);
+  useEffect(() => {
+    const synced = () => { void refresh(); };
+    window.addEventListener('rovide:vault-synced', synced);
+    return () => window.removeEventListener('rovide:vault-synced', synced);
+  }, [refresh]);
   useEffect(() => {
     void refresh();
     if (desktop)
@@ -301,7 +316,7 @@ export default function App() {
         <div
           className="page-switcher"
           role="tablist"
-          aria-label="固定页面"
+          aria-label={t('固定页面')}
           data-page={page}
         >
           <span className="page-switch-indicator" />
@@ -336,7 +351,7 @@ export default function App() {
         <div className="application-actions">
           <button
             className="settings-button"
-            aria-label="打开设置"
+            aria-label={t('打开设置')}
             onClick={() => setSettings(true)}
           >
             <Settings2 size={15} />

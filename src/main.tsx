@@ -1,9 +1,14 @@
+import { t } from './lib/i18n';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { initializeStorage, flushStorage } from './lib/app-storage';
 import './styles.css';
+import './vault-visuals.css';
+import './ui-appearance.css';
+import './status-ui.css';
+import './sync-ui.css';
 async function start() {
   await initializeStorage();
   const { default: App } = await import('./App');
@@ -12,7 +17,7 @@ async function start() {
     const banner = document.createElement('button');
     banner.id = 'storage-error';
     banner.className = 'storage-error';
-    banner.textContent = '配置保存失败，点击重试';
+    banner.textContent = t('配置保存失败，点击重试');
     banner.onclick = () =>
       void flushStorage()
         .then(() => banner.remove())
@@ -23,6 +28,12 @@ async function start() {
   if (isTauri())
     await getCurrentWindow().onCloseRequested(async (e) => {
       e.preventDefault();
+      if (
+        !window.dispatchEvent(
+          new Event('rovide:before-close', { cancelable: true }),
+        )
+      )
+        return;
       try {
         await flushStorage();
         await getCurrentWindow().destroy();
@@ -38,6 +49,7 @@ async function start() {
 }
 void start().catch(() => {
   const root = document.getElementById('root')!;
-  root.textContent =
-    '无法读取 Rovide 配置。原文件未修改，请检查 ~/.rovide 的权限和配置文件。';
+  root.textContent = t(
+    '无法读取 Rovide 配置。原文件未修改，请检查 ~/.rovide 的权限和配置文件。',
+  );
 });

@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { VaultToolbar } from './VaultToolbar';
 import type { HostInventory } from '../lib/backend';
 import { HostIcon, HostSummary } from './HostIdentity';
@@ -46,17 +47,17 @@ export function VaultLogs({ inventory }: { inventory?: HostInventory }) {
       <VaultToolbar
         query={query}
         onQuery={setQuery}
-        placeholder="Search logs"
+        placeholder={ui('Search logs', '搜索日志')}
         actions={
           <Select
-            label="日志类别"
+            label={t('日志类别')}
             value={filter}
             onChange={setFilter}
             options={[
-              { value: '', label: 'All events' },
-              { value: 'terminal', label: 'Terminal' },
+              { value: '', label: ui('All events', '所有事件') },
+              { value: 'terminal', label: ui('Terminal', '终端') },
               { value: 'sftp', label: 'SFTP' },
-              { value: 'config', label: 'Configuration' },
+              { value: 'config', label: ui('Configuration', '配置') },
             ]}
           />
         }
@@ -64,19 +65,23 @@ export function VaultLogs({ inventory }: { inventory?: HostInventory }) {
       <div className="log-summary">
         <span>
           <FileClock size={14} />
-          {logs.length} 个事件
+          {logs.length} {t('个事件')}
         </span>
-        <span>{logs.filter((l) => l.event === 'connected').length} 次连接</span>
-        <span>{logs.filter((l) => failed(l.event)).length} 个异常</span>
-        <small>最近 1000 条 · 仅状态与传输记录</small>
+        <span>
+          {logs.filter((l) => l.event === 'connected').length} {t('次连接')}
+        </span>
+        <span>
+          {logs.filter((l) => failed(l.event)).length} {t('个异常')}
+        </span>
+        <small>{t('最近 1000 条 · 仅状态与传输记录')}</small>
       </div>
       {rows.length ? (
         <div className="vault-log-table">
           <div className="log-table-header">
-            <span>Date & time</span>
-            <span>Host / Environment</span>
-            <span>Event</span>
-            <span>Duration</span>
+            <span>{ui('Date & time', '日期与时间')}</span>
+            <span>{ui('Host / Environment', '主机或环境')}</span>
+            <span>{ui('Event', '事件')}</span>
+            <span>{ui('Duration', '耗时')}</span>
             <span />
           </div>
           {rows.map((log) => {
@@ -157,16 +162,16 @@ export function VaultLogs({ inventory }: { inventory?: HostInventory }) {
                   <div className="log-entry-details">
                     <dl>
                       <div>
-                        <dt>Session</dt>
+                        <dt>{ui('Session', '会话')}</dt>
                         <dd>{log.sessionId ?? '—'}</dd>
                       </div>
                       <div>
-                        <dt>Directory</dt>
+                        <dt>{ui('Directory', '目录')}</dt>
                         <dd>{log.directory ?? '—'}</dd>
                       </div>
                       <div>
-                        <dt>Details</dt>
-                        <dd>{log.detail ?? '此事件没有额外详情'}</dd>
+                        <dt>{ui('Details', '详情')}</dt>
+                        <dd>{log.detail ?? t('此事件没有额外详情')}</dd>
                       </div>
                     </dl>
                   </div>
@@ -178,8 +183,8 @@ export function VaultLogs({ inventory }: { inventory?: HostInventory }) {
       ) : (
         <div className="vault-empty-state">
           <FileClock size={30} />
-          <h2>{logs.length ? '没有匹配的事件' : '暂无连接记录'}</h2>
-          <p>连接状态和 SFTP 操作会记录在这里。</p>
+          <h2>{logs.length ? t('没有匹配的事件') : t('暂无连接记录')}</h2>
+          <p>{t('连接状态和 SFTP 操作会记录在这里。')}</p>
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { bundledThemes } from './bundled-themes';
 import { latestResize } from './terminal-resize';
+import { t } from './i18n';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { create } from 'zustand';
@@ -23,19 +24,27 @@ export interface RuntimeStatus {
   hostId?: string;
   cwd?: string;
   startedAt?: number;
+  ptyStartedAt?: number;
+  endedAt?: number;
   alternateScreen?: boolean;
   wasConnected?: boolean;
   hasOutput?: boolean;
+  connectionOutput?: string;
 }
 export const useTerminalStatus = create<{
   sessions: Record<string, RuntimeStatus>;
 }>()(() => ({ sessions: {} }));
 function update(id: string, status: RuntimeStatus) {
   const previous = useTerminalStatus.getState().sessions[id];
+  status.endedAt = ['closed', 'error'].includes(status.status)
+    ? (previous?.endedAt ?? Date.now())
+    : undefined;
   status.hasOutput ??= previous?.hasOutput;
   status.wasConnected ??= previous?.wasConnected;
   status.cwd ??= previous?.cwd;
   status.startedAt ??= previous?.startedAt;
+  status.ptyStartedAt ??= previous?.ptyStartedAt;
+  status.connectionOutput ??= previous?.connectionOutput;
   const request = queued.get(id) ?? entries.get(id)?.request;
   if (request?.type === 'ssh' || request?.type === 'upload')
     status.hostId = request.hostId;
@@ -73,6 +82,7 @@ interface Entry {
   input: Promise<void>;
   generation: number;
   pendingInput: string[];
+  connectionStartLine: number;
 }
 const entries = new Map<string, Entry>();
 const queued = new Map<string, TerminalRequest>();
@@ -121,6 +131,7 @@ function entryFor(id: string): Entry {
     input: Promise.resolve(),
     generation: 0,
     pendingInput: [],
+    connectionStartLine: 0,
   };
   entries.set(id, entry);
   terminal.parser.registerOscHandler(7, (uri) => {
@@ -148,6 +159,33 @@ function entryFor(id: string): Entry {
   terminal.onWriteParsed(() => {
     scrollState();
     const previous = useTerminalStatus.getState().sessions[id];
+    if (
+      previous &&
+      entry!.request?.type === 'ssh' &&
+      !previous.wasConnected &&
+      typeof terminal.buffer.normal.getLine === 'function'
+    ) {
+      const buffer = terminal.buffer.normal;
+      const lines: string[] = [];
+      for (
+        let line = Math.max(entry!.connectionStartLine, buffer.length - 200);
+        line < buffer.length;
+        line++
+      ) {
+        const value = buffer.getLine(line);
+        if (value?.isWrapped && lines.length)
+          lines[lines.length - 1] += value.translateToString(true);
+        else lines.push(value?.translateToString(true) ?? '');
+      }
+      const connectionOutput = lines.join('\n').trimEnd().slice(-32768);
+      if (connectionOutput !== previous.connectionOutput)
+        useTerminalStatus.setState((s) => ({
+          sessions: {
+            ...s.sessions,
+            [id]: { ...s.sessions[id], connectionOutput },
+          },
+        }));
+    }
     const alternateScreen = terminal.buffer.active.type === 'alternate';
     if (previous && previous.alternateScreen !== alternateScreen)
       useTerminalStatus.setState((s) => ({
@@ -190,11 +228,20 @@ export function queueTerminal(id: string, request: TerminalRequest) {
   const existing = entries.get(id);
   if (existing?.sessionId && !existing.closed) return;
   queued.set(id, request);
+  if (useTerminalStatus.getState().sessions[id])
+    useTerminalStatus.setState((s) => ({
+      sessions: {
+        ...s.sessions,
+        [id]: { ...s.sessions[id], ptyStartedAt: undefined },
+      },
+    }));
   update(id, {
     status: request.type === 'ssh' ? 'connecting' : 'running',
     operation: request.type,
     startedAt: Date.now(),
     cwd: request.type === 'ssh' ? request.directory : undefined,
+    connectionOutput: '',
+    hasOutput: false,
   });
   const entry = entries.get(id);
   if (entry?.terminal.element) void start(id, entry, request);
@@ -212,7 +259,13 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
   if (!entry.hasStarted) {
     entry.terminal.reset();
     entry.hasStarted = true;
-  } else entry.terminal.write('\r\n\x1b[0m\x1b[?25h');
+    entry.connectionStartLine = 0;
+  } else
+    entry.terminal.write('\r\n\x1b[0m\x1b[?25h', () => {
+      entry.connectionStartLine =
+        entry.terminal.buffer.normal.baseY +
+        entry.terminal.buffer.normal.cursorY;
+    });
   update(id, {
     status: request.type === 'ssh' ? 'connecting' : 'running',
     operation: request.type,
@@ -257,6 +310,7 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
             operation: request.type,
           });
         else {
+          const previous = useTerminalStatus.getState().sessions[id];
           entry.closed = true;
           entry.terminal.options.disableStdin = true;
           const success =
@@ -266,11 +320,14 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
             status: event.code === 0 ? 'closed' : 'error',
             code: event.code,
             operation: request.type,
-            message: success
-              ? request.type === 'keygen'
-                ? '密钥已创建，可回到终端页刷新密钥列表。'
-                : '公钥已上传。'
-              : `会话结束，退出码 ${event.code ?? '未知'}。`,
+            message:
+              previous?.status === 'error' && previous.message
+                ? previous.message
+                : success
+                  ? request.type === 'keygen'
+                    ? t('密钥已创建，可回到终端页刷新密钥列表。')
+                    : t('公钥已上传。')
+                  : t('会话结束，退出码 {0}。', event.code ?? t('未知')),
           });
         }
       },
@@ -286,6 +343,12 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
       return;
     }
     entry.sessionId = sessionId;
+    useTerminalStatus.setState((s) => ({
+      sessions: {
+        ...s.sessions,
+        [id]: { ...s.sessions[id], ptyStartedAt: Date.now() },
+      },
+    }));
     for (const data of entry.pendingInput.splice(0))
       entry.input = entry.input.then(() => backend.write(sessionId, data));
     await entry.input;
@@ -314,7 +377,7 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
 // Public-key exports must start even when their tab is not mounted.
 export async function startBackgroundUpload(id: string) {
   const request = queued.get(id) ?? entries.get(id)?.request;
-  if (request?.type !== 'upload') throw Error('不是公钥上传任务');
+  if (request?.type !== 'upload') throw Error(t('不是公钥上传任务'));
   const entry = entryFor(id);
   await start(id, entry, request);
 }
@@ -353,7 +416,7 @@ export function disconnectTerminal(id: string) {
   entry.terminal.options.disableStdin = true;
   update(id, {
     status: 'closed',
-    message: '已断开连接。',
+    message: t('已断开连接。'),
     operation: entry.request?.type,
   });
   if (entry.sessionId)
@@ -387,34 +450,54 @@ export function restoreTerminal(
   update(id, {
     status: 'closed',
     operation,
-    message: '会话已断开，按 Enter 重新连接，按 Esc 关闭。',
+    message: t('会话已断开，按 Enter 重新连接，按 Esc 关闭。'),
   });
 }
 export function hasTerminal(id: string) {
   return entries.has(id) || queued.has(id);
 }
+export async function sendConnectionInput(id: string, text: string) {
+  const entry = entries.get(id);
+  if (
+    !entry ||
+    entry.closed ||
+    !entry.sessionId ||
+    useTerminalStatus.getState().sessions[id]?.status !== 'connecting'
+  )
+    throw Error(t('终端已断开'));
+  const session = entry.sessionId,
+    generation = entry.generation;
+  entry.input = entry.input
+    .catch(() => {})
+    .then(() => {
+      if (entry.closed || entry.generation !== generation)
+        throw Error(t('终端已断开'));
+      return backend.write(session, text.replace(/[\r\n]/g, '') + '\r');
+    });
+  await entry.input;
+}
 export function pasteSnippet(id: string, text: string) {
   const entry = entries.get(id);
   if (!entry || entry.closed || !entry.sessionId)
-    throw Error('请先选择已连接的终端');
+    throw Error(t('请先选择已连接的终端'));
   const clean = text.replace(/[\r\n]+$/, '');
   if (/[\r\n]/.test(clean) && !entry.terminal.modes.bracketedPasteMode)
-    throw Error('此终端未启用括号粘贴；多行脚本请使用 Run。');
+    throw Error(t('此终端未启用括号粘贴；多行脚本请使用 Run。'));
   entry.terminal.paste(clean);
   entry.terminal.focus();
 }
 export async function runSnippet(id: string, text: string) {
   const entry = entries.get(id);
   if (!entry || entry.closed || !entry.sessionId)
-    throw Error('请先选择已连接的终端');
+    throw Error(t('请先选择已连接的终端'));
   const session = entry.sessionId,
     generation = entry.generation;
   entry.terminal.paste(text.replace(/[\r\n]+$/, ''));
   entry.input = entry.input.then(() => {
     if (entry.closed || entry.generation !== generation)
-      throw Error('终端已断开');
+      throw Error(t('终端已断开'));
     if (useTerminalStatus.getState().sessions[id]?.status === 'error')
-      throw Error('终端输入失败，请检查连接后重试');
+      throw Error(t('终端输入失败，请检查连接后重试'));
     return backend.write(session, '\r');
   });
   await entry.input;
@@ -459,18 +542,20 @@ function syncTerminalAppearance() {
     const root = document.documentElement;
     root.dataset.terminalTheme = appearance;
     root.dataset.palette = prefs.palette;
+    const muted =
+      custom?.muted ?? (appearance === 'dark' ? '#BECADA' : '#626F82');
+    const border =
+      custom?.border ?? (appearance === 'dark' ? '#536174' : '#D8DCDF');
     const colors = {
       '--app-bg': theme.background,
       '--terminal-bg': theme.background,
       '--terminal-fg': theme.foreground,
-      '--terminal-muted':
-        custom?.muted ?? (appearance === 'dark' ? '#9aa5b1' : '#8490a1'),
-      '--terminal-border':
-        custom?.border ?? (appearance === 'dark' ? '#353b43' : '#D8DCDF'),
-      '--accent': custom?.accent ?? '#5485ca',
-      '--line':
-        custom?.border ?? (appearance === 'dark' ? '#353b43' : '#D8DCDF'),
-      '--muted': custom?.muted ?? '#8490a1',
+      '--terminal-muted': muted,
+      '--terminal-border': border,
+      '--accent':
+        custom?.accent ?? (appearance === 'dark' ? '#ADCCF3' : '#3D68A7'),
+      '--line': border,
+      '--muted': muted,
     };
     for (const [key, value] of Object.entries(colors))
       root.style.setProperty(key, value!);

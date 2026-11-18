@@ -1,3 +1,4 @@
+import { t, ui } from '../lib/i18n';
 import { HostOptionFrame } from './HostOptionsPage';
 import { snippetFields } from '../lib/ui-format';
 import { useEffect, useState } from 'react';
@@ -45,7 +46,7 @@ export function TerminalTools({
     return (
       <aside className="terminal-tools-sidebar snippet-sidebar">
         <HostOptionFrame
-          title="New Snippet"
+          title={ui('New Snippet', '新建命令片段')}
           source="Snippets"
           dirty={!!draft.description || !!draft.command}
           valid={!!value}
@@ -60,7 +61,7 @@ export function TerminalTools({
         >
           <section className="property-section">
             <input
-              aria-label="Description"
+              aria-label={ui('Description', '描述')}
               placeholder={
                 draft.command.trim().split(/\r?\n/)[0] || 'Description'
               }
@@ -71,10 +72,10 @@ export function TerminalTools({
             />
           </section>
           <section className="property-section">
-            <h3>Script</h3>
+            <h3>{ui('Script', '脚本')}</h3>
             <textarea
-              aria-label="Script"
-              placeholder="Script"
+              aria-label={ui('Script', '脚本')}
+              placeholder={ui('Script', '脚本')}
               rows={12}
               value={draft.command}
               onChange={(e) => setDraft({ ...draft, command: e.target.value })}
@@ -91,14 +92,14 @@ export function TerminalTools({
           <>
             <input
               className="snippet-search"
-              aria-label="Search snippets"
+              aria-label={ui('Search snippets', '搜索命令片段')}
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search"
+              placeholder={ui('Search', '搜索')}
             />
             <button
-              aria-label="Close search"
+              aria-label={ui('Close search', '关闭搜索')}
               onClick={() => {
                 setSearch(false);
                 setQuery('');
@@ -114,7 +115,7 @@ export function TerminalTools({
               New Snippet
             </button>
             <button
-              aria-label="Search snippets"
+              aria-label={ui('Search snippets', '搜索命令片段')}
               onClick={() => setSearch(true)}
             >
               <Search size={16} />
@@ -172,7 +173,7 @@ export function TerminalTools({
       {notice && (
         <div className="snippet-notice" role="status">
           <span>{notice.text}</span>
-          <button aria-label="关闭提示" onClick={() => setNotice(null)}>
+          <button aria-label={t('关闭提示')} onClick={() => setNotice(null)}>
             <X size={13} />
           </button>
         </div>
