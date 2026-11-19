@@ -17,7 +17,6 @@ import {
   type DockNode,
   type Edge,
 } from './dock';
-import { usePreferences } from './ui-store';
 interface DockState {
   layouts: Record<string, DockNode>;
   ensure: (scope: string) => void;
@@ -111,7 +110,7 @@ export const useDockStore = create<DockState>()(
                   first: tree,
                   second: group([panel]),
                 };
-            tree = terminalSpan(tree, usePreferences.getState().terminalWide);
+            tree = terminalSpan(tree, true);
           } else if (location === 'right' && !panelGroup(tree, 'files')) {
             tree = {
               type: 'split',

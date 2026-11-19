@@ -811,67 +811,43 @@
   box-shadow: inset 0 0 0 2px var(--vault-action);
 }
 
-:root[data-terminal-theme]
-  .workbench-page
-  :is(.agent-sidebar, .workspace-auxiliary, .workspace-terminal-tabs) {
-  background: var(--vault-field) !important;
+.vault-header-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--vault-field);
 }
 
-.workbench-page :is(.workspace-actions, .workspace-auxiliary > header) {
-  border-bottom: 1px solid var(--vault-divider);
+.rovide-app .vault-header-nav > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px;
+  white-space: nowrap;
 }
 
-.workbench-page .workspace-actions > button[aria-pressed='true'] {
-  background: var(--vault-selected);
-  color: var(--vault-action);
+.rovide-app .vault-header-nav .vault-menu-slot {
+  position: static;
 }
 
-.workbench-page .project-tree-row.selected,
-.workbench-page .project-session.current,
-.workbench-page .workspace-terminal-tab.active {
-  background: var(--vault-selected);
-  color: var(--vault-ink);
-  box-shadow: inset 2px 0 var(--vault-action);
+.vault-header-nav .anchored-trigger {
+  width: 24px;
+  height: 28px;
+  padding: 4px;
 }
 
-.workbench-page
-  :is(.project-session, .project-new-session, .workspace-file-tabs > button) {
-  font-size: var(--vault-text-control);
-  color: var(--vault-ink);
-}
-
-.workbench-page
-  :is(
-    .project-session small,
-    .current-session-heading small,
-    .new-session-label p,
-    .composer-path
-  ) {
-  font-size: var(--vault-text-meta);
-  color: var(--vault-secondary);
-}
-
-.workbench-page .new-session-label {
+.terminal-picker-shells {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 16px;
 }
 
-.workbench-page .new-session-label h1 {
-  color: var(--vault-ink);
-  font-size: 20px;
-  font-weight: 600;
-}
-
-:root[data-terminal-theme] .workbench-page .agent-composer {
-  background: var(--vault-field) !important;
-  border-color: var(--terminal-border);
-  box-shadow: none;
-}
-
-.workbench-page .agent-composer:focus-within {
-  outline: 2px solid var(--vault-action);
-  outline-offset: -1px;
-}
-
-.workbench-page .agent-composer textarea::placeholder {
-  color: var(--vault-secondary);
+@media (max-width: 950px) {
+  .vault-header-nav > button > span {
+    display: none;
+  }
 }

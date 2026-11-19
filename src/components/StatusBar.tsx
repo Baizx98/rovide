@@ -7,27 +7,20 @@ import {
   Folder,
   FolderOpen,
   Layers,
-  PanelBottom,
   Server,
   SquareTerminal,
-  Workflow,
 } from 'lucide-react';
 import { t, ui } from '../lib/i18n';
 import { formatDuration } from '../lib/ui-format';
 import { usePreferences, useVaultData } from '../lib/ui-store';
-import { GLOBAL, useAppStore } from '../lib/store';
+import { useAppStore } from '../lib/store';
 import { useTerminalStatus } from '../lib/terminal-runtime';
-import { terminalIds } from '../lib/terminal-surface';
-import { useEnvironmentConnections } from '../lib/environment-connections';
 import { useOperations } from '../lib/operations';
-import { useDockStore } from '../lib/dock-store';
-import { groups } from '../lib/dock';
 import type { HostInventory } from '../lib/backend';
 import { Modal } from './Modal';
 import { MonitorPopover } from './MonitorPopover';
 
-type Panel =
-  'connection' | 'sessions' | 'agent' | 'sftp' | 'monitor' | 'errors';
+type Panel = 'connection' | 'sessions' | 'sftp' | 'monitor' | 'errors';
 function Metric({
   label,
   value,
@@ -44,20 +37,11 @@ function Metric({
     </div>
   );
 }
-export function StatusBar({
-  page,
-  inventory,
-  onTerminalSpan,
-}: {
-  page: 'workbench' | 'vault';
-  inventory?: HostInventory;
-  onTerminalSpan: (wide: boolean) => void;
-}) {
+export function StatusBar({ inventory }: { inventory?: HostInventory }) {
   const store = useAppStore(),
     prefs = usePreferences(),
     operations = useOperations();
   const allStatuses = useTerminalStatus((s) => s.sessions);
-  const connections = useEnvironmentConnections((s) => s.connections);
   const logs = useVaultData((s) => s.logs);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -68,42 +52,17 @@ export function StatusBar({
   }, []);
   useEffect(() => {
     setCopyNotice('');
-  }, [panel, page]);
-  const allowed = terminalIds(store.layouts, page);
+  }, [panel]);
   const terminals = Object.values(store.layouts)
     .flatMap((layout) => layout.tabs)
-    .filter((tab) => tab.kind === 'terminal' && allowed.has(tab.id));
-  const statuses = Object.fromEntries(
-    Object.entries(allStatuses).filter(([id]) => allowed.has(id)),
-  );
-  const layout = store.layouts[store.activeId ?? GLOBAL];
-  const tree = useDockStore((s) => s.layouts[store.activeId ?? GLOBAL]);
-  const workspaceTerminals =
-    layout?.tabs.filter((tab) => allowed.has(tab.id)) ?? [];
-  const paneActive = layout?.panes.find(
-    (pane) => pane.id === layout.focusedPane,
-  )?.activeId;
-  const dockActive = tree
-    ? groups(tree)
-        .map((group) => group.active)
-        .find((id) => id.startsWith('terminal:'))
-        ?.slice(9)
+    .filter((tab) => tab.kind === 'terminal');
+  const statuses = allStatuses;
+  const activeId = operations.vaultActive
+    ? operations.vaultTerminalId
     : undefined;
-  const activeId =
-    page === 'vault'
-      ? operations.vaultTerminalId
-      : (workspaceTerminals.find((tab) => tab.id === paneActive)?.id ??
-        workspaceTerminals.find((tab) => tab.id === dockActive)?.id ??
-        workspaceTerminals.at(-1)?.id);
   const active = activeId ? statuses[activeId] : undefined;
   const activeTab = terminals.find((tab) => tab.id === activeId);
-  const project = store.workspaces.find((item) => item.id === store.activeId);
-  const hostId =
-    page === 'vault'
-      ? operations.vaultActive
-        ? operations.vaultHostId
-        : undefined
-      : (activeTab?.hostId ?? project?.hostId);
+  const hostId = operations.vaultActive ? operations.vaultHostId : undefined;
   const host = inventory?.hosts.find((item) => item.id === hostId);
   const values = Object.values(statuses);
   const running = values.filter((item) =>
@@ -113,14 +72,11 @@ export function StatusBar({
   const errors = terminals.filter(
     (tab) => statuses[tab.id]?.status === 'error',
   );
-  const connected =
-    page === 'workbench'
-      ? connections.filter((item) => item.status === 'connected').length
-      : new Set(
-          values
-            .filter((item) => item.status === 'connected' && item.hostId)
-            .map((item) => item.hostId),
-        ).size;
+  const connected = new Set(
+    values
+      .filter((item) => item.status === 'connected' && item.hostId)
+      .map((item) => item.hostId),
+  ).size;
   const elapsed = active?.startedAt
     ? Math.max(0, Math.floor((now - active.startedAt) / 1000))
     : undefined;
@@ -140,14 +96,10 @@ export function StatusBar({
     error: t('异常'),
     idle: t('未连接'),
   };
-  const contextTitle =
-    page === 'vault'
-      ? operations.vaultActive
-        ? (host?.name ?? activeTab?.title ?? t('终端工作区'))
-        : 'SSH Vault'
-      : (project?.name ?? t('未选择项目'));
-  const cwd =
-    page === 'vault' ? active?.cwd : (active?.cwd ?? project?.directory);
+  const contextTitle = operations.vaultActive
+    ? (host?.name ?? activeTab?.title ?? t('终端工作区'))
+    : 'SSH Vault';
+  const cwd = active?.cwd;
   const endpoint = host
     ? [
         host.username ? host.username + '@' : '',
@@ -159,7 +111,6 @@ export function StatusBar({
     connection: ui('Connection overview', '连接概览'),
     sessions: t('终端会话'),
     monitor: t('主机监视器'),
-    agent: t('Agent 状态'),
     sftp: ui('File operations', '文件操作'),
     errors: t('终端错误'),
   };
@@ -201,7 +152,10 @@ export function StatusBar({
       {prefs.statusProject && (
         <button
           data-status="Project"
-          {...buttonProps('connection', t('查看当前项目或连接详情'))}
+          {...buttonProps(
+            'connection',
+            ui('View connection details', '查看连接详情'),
+          )}
         >
           <Folder size={13} aria-hidden="true" />
           <span className="status-context-name">{contextTitle}</span>
@@ -246,7 +200,10 @@ export function StatusBar({
             data-status="Duration"
             {...buttonProps(
               'connection',
-              t('当前终端运行时长（含连接等待）；不是 Agent 任务耗时'),
+              ui(
+                'Terminal runtime, including connection time',
+                '终端运行时长（含连接等待）',
+              ),
             )}
           >
             <Clock3 size={13} aria-hidden="true" />
@@ -255,16 +212,6 @@ export function StatusBar({
             </time>
           </button>
         )}
-      {prefs.statusAgent && prefs.statusShowIdle && (
-        <button
-          data-status="Agent"
-          {...buttonProps('agent', t('查看 Agent 额度与任务状态'))}
-        >
-          <Workflow size={13} aria-hidden="true" />
-          <span className="status-label">{t('Agent 未连接')}</span>
-          <i className="status-dot" data-state="idle" />
-        </button>
-      )}
       {prefs.statusSftp &&
         (prefs.statusShowIdle || operations.sftpPending > 0) && (
           <button
@@ -294,20 +241,6 @@ export function StatusBar({
           })}
         </time>
       )}
-      {prefs.statusTerminalLayout && page === 'workbench' && (
-        <button
-          data-status="TerminalLayout"
-          title={t('切换工作台终端宽度')}
-          aria-label={t('切换工作台终端宽度')}
-          aria-pressed={prefs.terminalWide}
-          onClick={() => onTerminalSpan(!prefs.terminalWide)}
-        >
-          <PanelBottom size={13} aria-hidden="true" />
-          <span className="status-label">
-            {prefs.terminalWide ? t('全宽终端') : t('聊天区终端')}
-          </span>
-        </button>
-      )}
       {prefs.statusErrors && !!errors.length && (
         <button
           data-status="Errors"
@@ -327,9 +260,7 @@ export function StatusBar({
         onClose={() => setPanel(null)}
       >
         <div className="status-card-heading">
-          <span className="status-eyebrow">
-            {page === 'vault' ? 'SSH VAULT' : 'WORKSPACE'}
-          </span>
+          <span className="status-eyebrow">SSH VAULT</span>
           <h3>{panel ? titles[panel] : ''}</h3>
           <p>{host?.name ?? contextTitle}</p>
         </div>
@@ -375,7 +306,7 @@ export function StatusBar({
                         ? 'SSH Config'
                         : host
                           ? 'Rovide'
-                          : (project?.kind ?? 'Rovide')}
+                          : (activeTab?.environmentKind ?? 'Rovide')}
                     </dd>
                   </div>
                   <div>
@@ -463,22 +394,6 @@ export function StatusBar({
                 tone="error"
               />
             </div>
-            {page === 'workbench' &&
-              connections
-                .filter((item) =>
-                  ['connecting', 'connected'].includes(item.status),
-                )
-                .map((item) => (
-                  <div className="environment-status-row" key={item.id}>
-                    <Server size={14} />
-                    <span>
-                      {inventory?.hosts.find(
-                        (host) => 'ssh:' + host.id === item.id,
-                      )?.name ?? item.id.replace(/^wsl:/, 'WSL ')}
-                    </span>
-                    <small>{stateNames[item.status]}</small>
-                  </div>
-                ))}
             <div className="status-session-list">
               {terminals.map((tab) => (
                 <button
@@ -486,12 +401,9 @@ export function StatusBar({
                   className={tab.id === activeId ? 'selected' : ''}
                   onClick={() => {
                     window.dispatchEvent(
-                      new CustomEvent(
-                        page === 'vault'
-                          ? 'rovide:terminal-select'
-                          : 'rovide:workbench-terminal-select',
-                        { detail: tab.id },
-                      ),
+                      new CustomEvent('rovide:terminal-select', {
+                        detail: tab.id,
+                      }),
                     );
                     setPanel(null);
                   }}
@@ -528,29 +440,12 @@ export function StatusBar({
                 <strong>{ui('No terminals yet', '尚无终端会话')}</strong>
                 <p>
                   {ui(
-                    'Open a host or create a project terminal to see it here.',
-                    '打开主机连接或创建项目终端后，会话将在这里显示。',
+                    'Connect to a host or open a local terminal.',
+                    '连接主机或打开本地终端。',
                   )}
                 </p>
               </div>
             )}
-          </>
-        )}
-        {panel === 'agent' && (
-          <>
-            <div className="status-hero">
-              <Workflow size={24} />
-              <div>
-                <strong>{ui('Provider offline', 'Provider 未连接')}</strong>
-                <span>{ui('No active Agent task', '当前没有 Agent 任务')}</span>
-              </div>
-            </div>
-            <p className="status-explanation">
-              {ui(
-                'Connect an Agent provider to display its real usage and task events.',
-                '接入 Agent Provider 后，这里将显示其真实用量与任务事件。',
-              )}
-            </p>
           </>
         )}
         {panel === 'sftp' && (

@@ -11,7 +11,6 @@ import {
 import { parentPath } from '../lib/sftp-files';
 import { useDiscardGuard } from './PropertyPanel';
 import { VaultCard } from './VaultCard';
-import { terminalSurface } from '../lib/terminal-surface';
 import { createPortal } from 'react-dom';
 import { AnchoredPopover } from './ui/AnchoredPopover';
 import { useEffect, useState, useRef } from 'react';
@@ -78,19 +77,15 @@ const RemoteEditorPane = lazy(() => import('./RemoteEditorPane'));
 const LEGACY_SCOPE = '__vault_terminals';
 type Section = 'hosts' | 'terminal' | 'keys' | 'snippets' | 'logs';
 export function Vault({
-  onReveal,
   topbar,
   menuAnchor,
-  visible,
   inventory,
   error,
   refresh,
   onLaunch,
 }: {
-  onReveal?: () => void;
   topbar?: HTMLElement | null;
   menuAnchor?: HTMLElement | null;
-  visible: boolean;
   inventory?: HostInventory;
   error: string;
   refresh: () => Promise<void>;
@@ -105,9 +100,6 @@ export function Vault({
   const [closeEditorError, setCloseEditorError] = useState('');
   const lastTerminalScope = useRef<string | undefined>(undefined);
   const tabScroll = useRef<HTMLDivElement>(null);
-  const revealTerminal = useRef(false);
-  const visibleNow = useRef(visible);
-  visibleNow.current = visible;
   const [section, setSection] = useState<Section>('hosts');
   useEffect(() => {
     const home = () => {
@@ -165,6 +157,7 @@ export function Vault({
   };
   const [renaming, setRenaming] = useState<string>();
   const [terminalName, setTerminalName] = useState('');
+  const [wslDistributions, setWslDistributions] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const tabs = useVaultTabs();
   const SCOPE = tabs.active ?? '__vault_empty';
@@ -179,25 +172,13 @@ export function Vault({
   const usage = useVaultData((s) => s.hostUsage);
   const all = Object.entries(store.layouts).flatMap(([owner, l]) =>
     l.tabs
-      .filter(
-        (t) => t.kind === 'terminal' && terminalSurface(owner, t) === 'vault',
-      )
+      .filter((tab) => tab.kind === 'terminal')
       .map((tab) => ({ owner, tab })),
   );
   useEffect(() => {
     tabs.initialize(useDockStore.getState().layouts[LEGACY_SCOPE]);
     tabs.prune();
   }, []);
-  useEffect(() => {
-    if (visible) {
-      if (revealTerminal.current) {
-        revealTerminal.current = false;
-        return;
-      }
-      setSection('hosts');
-      useOperations.setState({ vaultActive: false });
-    }
-  }, [visible]);
   const selected = all.find(({ tab }) => tab.id === active);
   const tree = dock.layouts[SCOPE];
   const workspace = section === 'terminal';
@@ -218,7 +199,7 @@ export function Vault({
   }, [topbar]);
   useEffect(() => {
     const strip = tabScroll.current;
-    if (!strip || !visible || !workspace) return;
+    if (!strip || !workspace) return;
     const reveal = () => {
       const activeTab = strip.querySelector('[aria-selected="true"]');
       if (!activeTab) return;
@@ -233,7 +214,7 @@ export function Vault({
     const observer = new ResizeObserver(reveal);
     observer.observe(strip);
     return () => observer.disconnect();
-  }, [topbar, visible, workspace, SCOPE]);
+  }, [topbar, workspace, SCOPE]);
   const editorId = panels(tree)
     .find((p) => p.startsWith('editor:'))
     ?.slice(7);
@@ -312,10 +293,7 @@ export function Vault({
     setFocusRevision((v) => v + 1);
     const item = Object.entries(useAppStore.getState().layouts)
       .flatMap(([owner, l]) => l.tabs.map((tab) => ({ owner, tab })))
-      .find(
-        ({ owner, tab }) =>
-          tab.id === id && terminalSurface(owner, tab) === 'vault',
-      );
+      .find(({ tab }) => tab.id === id && tab.kind === 'terminal');
     setActive(id.startsWith('picker:') ? null : id);
     if (follow) setSftpHost(item?.tab.hostId);
     useOperations.setState({
@@ -324,19 +302,13 @@ export function Vault({
     });
   };
   const showWorkspace = () => {
-    if (!visibleNow.current) {
-      revealTerminal.current = true;
-      onReveal?.();
-    }
     setSection('terminal');
     useOperations.setState({ vaultActive: true });
   };
   const select = (id: string) => {
     if (
-      !Object.entries(useAppStore.getState().layouts).some(([owner, l]) =>
-        l.tabs.some(
-          (t) => t.id === id && terminalSurface(owner, t) === 'vault',
-        ),
+      !Object.values(useAppStore.getState().layouts).some((layout) =>
+        layout.tabs.some((tab) => tab.id === id && tab.kind === 'terminal'),
       )
     )
       return;
@@ -396,10 +368,20 @@ export function Vault({
   };
   const addPicker = () => {
     const id = `picker:${crypto.randomUUID()}`;
+    setQuery('');
+    if (desktop)
+      void backend
+        .environments()
+        .then(({ wslDistributions }) => setWslDistributions(wslDistributions))
+        .catch(() => {});
     tabs.open(id);
     showWorkspace();
     focus(id);
   };
+  useEffect(() => {
+    window.addEventListener('rovide:new-terminal', addPicker);
+    return () => window.removeEventListener('rovide:new-terminal', addPicker);
+  });
   const remove = (owner: string, tab: WorkTab) => {
     disposeTerminal(tab.id);
     store.closeTab(owner, tab.id);
@@ -631,14 +613,49 @@ export function Vault({
         icon: FileCode2,
         tabless: true,
         content: (active) =>
-          editorPane(panel.slice(7), 'tab', active && visible && workspace),
+          editorPane(panel.slice(7), 'tab', active && workspace),
       };
     if (panel.startsWith('picker:'))
       return {
-        title: t('新建连接'),
-        icon: Server,
+        title: t('新建终端'),
+        icon: SquareTerminal,
         content: () => (
           <div className="terminal-host-picker">
+            <div
+              className="terminal-picker-shells"
+              role="group"
+              aria-label={ui('Local terminals', '本地终端')}
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!desktop}
+                onClick={() =>
+                  launch({ type: 'local' }, 'PowerShell', undefined, panel)
+                }
+              >
+                <SquareTerminal size={14} aria-hidden="true" />
+                PowerShell
+              </Button>
+              {wslDistributions.map((distribution) => (
+                <Button
+                  key={distribution}
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    launch(
+                      { type: 'wsl', distribution },
+                      `WSL · ${distribution}`,
+                      undefined,
+                      panel,
+                    )
+                  }
+                >
+                  <SquareTerminal size={14} aria-hidden="true" />
+                  WSL · {distribution}
+                </Button>
+              ))}
+            </div>
             <div className="picker-search">
               <Search size={16} />
               <input
@@ -777,16 +794,8 @@ export function Vault({
           title={item.label}
           className={section === item.id ? 'selected' : ''}
           onClick={() => {
-            if (item.id === 'terminal') {
-              showWorkspace();
-              if (!active && tree)
-                focus(groups(tree)[0].active.replace(/^terminal:/, ''));
-            } else {
-              if (!visibleNow.current) revealTerminal.current = true;
-              onReveal?.();
-              setSection(item.id as Section);
-              useOperations.setState({ vaultActive: false });
-            }
+            setSection(item.id as Section);
+            useOperations.setState({ vaultActive: false });
           }}
         >
           <item.icon size={14} />
@@ -799,11 +808,9 @@ export function Vault({
     <div
       onContextMenu={(e) => e.preventDefault()}
       className={`vault-page ${preferences.vaultCollapsed ? 'vault-collapsed' : ''}`}
-      style={{ display: visible ? 'flex' : 'none' }}
     >
       <main className="vault-main">
-        {visible &&
-          menuAnchor &&
+        {menuAnchor &&
           createPortal(
             <AnchoredPopover
               label={t('SSH Vault 页面')}
@@ -858,7 +865,7 @@ export function Vault({
                         )
                       : describe(ps[0] ?? '').title;
                   const isEditor = ps[0]?.startsWith('editor:');
-                  const tabSelected = visible && workspace && SCOPE === scope;
+                  const tabSelected = workspace && SCOPE === scope;
                   const editorDirty =
                     isEditor &&
                     editors.groups[ps[0].slice(7)]?.files.some(
@@ -1092,12 +1099,13 @@ export function Vault({
               </div>
               <button
                 className="vault-global-add"
-                aria-label={t('新建 New 标签')}
+                aria-label={t('新建终端')}
+                title={t('新建终端')}
                 onClick={addPicker}
               >
                 <Plus size={16} />
               </button>
-              {visible && workspace && toolsAvailable && (
+              {workspace && toolsAvailable && (
                 <button
                   className="vault-sidebar-toggle"
                   aria-label={t('切换侧边栏')}
@@ -1159,7 +1167,7 @@ export function Vault({
                   }}
                   tree={tree}
                   describe={describe}
-                  visible={visible && workspace}
+                  visible={workspace}
                   onPanelFocus={(panel) =>
                     focus(panel.replace(/^terminal:/, ''))
                   }
@@ -1184,7 +1192,7 @@ export function Vault({
                   className="vault-remote-editor-side"
                   style={{ width: editors.width }}
                 >
-                  {editorPane(rightEditor, 'right', visible && workspace)}
+                  {editorPane(rightEditor, 'right', workspace)}
                 </div>
               </>
             )}
@@ -1256,7 +1264,7 @@ export function Vault({
                   }
                   hosts={sftpHosts}
                   hostId={effectiveSftpHost}
-                  visible={visible && workspace && toolsAvailable && sftpOpen}
+                  visible={workspace && toolsAvailable && sftpOpen}
                   follow={editorFile ? !editorOverride : follow}
                   focusRevision={editorFile ? 0 : focusRevision}
                   cwd={

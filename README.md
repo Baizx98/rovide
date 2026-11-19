@@ -1,31 +1,20 @@
 # Rovide
 
-Remote-first, Agent-native IDE for Windows and remote Linux hosts.
+Rovide 是面向 Windows 的终端、SSH 主机管理与 SFTP 客户端。
 
 Tauri 2 · Rust · React · TypeScript · xterm.js
 
-## 当前实现
+## 当前功能
 
-- 顶部两个固定页面：Agent 工作台 / SSH Vault，支持 Ctrl+1 / Ctrl+2 切换并保留上下文。
-- 工作台左上为项目 → 会话树，左中技能/指令/MCP 配置、左下环境；中央为唯一当前会话，文件树与终端沿用既有实现。
-- 项目选择、历史选择、展开状态、新会话草稿按项目持久化；新建会话与输入草稿不会提前创建历史或中央聊天标签。
-- 面板标签可拖到任意边缘拆分或合并为标签组，可多层分屏、调整尺寸、按项目保存布局。
-- SSH Vault 独立管理 Hosts、Keychain / Identities、Snippets、Logs；主机支持标签、List/Grid 和 ProxyJump。
-- Vault 默认图标导航；终端入口独立，标签右键操作、+ 常用连接选择、拖放分屏，底部会话切换与上下文详情。Bash / Zsh 目录元数据驱动 SFTP 跟随，右侧命令工具按需打开。
-- 终端默认与浅色应用配色统一，支持深色或跟随主题；Vault 以圆角卡片呈现，标签行集中展示连接信息。见 [终端外观说明](docs/terminal-appearance.md)。
-- 融合式窗口顶栏、Logo 主菜单、设置和底部状态栏；侧栏与面板可调，工作台终端支持聊天宽度/全宽切换。
-- Vault 支持左右、上下、三列、四宫格终端；右侧真实 SFTP 支持目录导航、预览、上传下载，并可独立切换主机。
-- SSH / WSL / 本地项目可切换；支持真实 PowerShell、WSL 终端和项目文件树。
-- 已连接 SSH 主机显示真实 CPU / 内存采样，支持连接和断开。
-- SSH 主机卡片、搜索、分组、配置详情；读取本机 SSH Config 及 Include。
-- 应用独立 `connections.json`，支持主机新增、修改和删除，不修改系统 SSH Config。
-- 系统 OpenSSH + Rust 管理的 ConPTY + xterm.js：真实交互、密钥/密码认证、resize、断开及重新连接。
-- Ed25519 密钥创建、公钥列表/指纹/复制、公钥上传。保护口令在 PTY 中输入，不写入配置。
-- 通过 SSH 读取项目目录与 UTF-8 文件，只读预览限制为 512 KiB；禁止越出项目根目录。
+- SSH Vault 启动后显示主机列表，提供搜索、分组、标签、ProxyJump 和本机 SSH Config 读取。顶部的 SSH Vault 菜单可进入密钥、命令片段与操作日志。
+- 顶栏的 `+` 或主菜单的“新建终端”可打开 PowerShell、已安装的 WSL 发行版或 SSH 主机。终端支持多标签、拖放分屏与重新连接。
+- SFTP 支持浏览目录、打开和编辑远程文件、上传和下载，并可跟随 SSH 终端目录。
+- 底部状态栏提供连接详情、会话切换、终端时长、资源监视、SFTP 传输和错误信息。
+- 设置支持终端外观、语言、状态栏、SFTP 和 WebDAV。加密同步包含应用管理的 Host、密钥和身份，详见 [WebDAV 云同步](docs/webdav-sync-design.md)。
 
-**Agent Provider 尚未接入。** 对话记录目前是本机草稿；额度和 Agent 任务耗时暂无真实来源。技能和 MCP 保存配置引用，尚不执行或建立连接。指令可插入草稿。完整 SFTP、编辑器和监控仍属于后续阶段。
+## 产品方向
 
-本轮交互与限制见 [Vault 导航说明](docs/vault-navigation.md)。
+本地和远程 Agent 开发使用 Orca。Rovide 聚焦终端、SFTP、Host 管理与云同步，移动端及跨端同步留待后续开发。原 Agent Workspace 版本保存在本地分支 `codex/backup-workspace`。
 
 ## 启动
 
@@ -65,12 +54,6 @@ cargo test --manifest-path src-tauri/Cargo.toml --test ssh_acceptance -- --inclu
 
 ## 配置与运行时
 
-- 主机：应用配置目录下的 `connections.json`（版本 1）。Windows 通常为 `%APPDATA%/dev.rovide.desktop/connections.json`；主机详情可查看实际路径。
-- 新密钥：同目录下 `ssh/keys/`，与主机 JSON 分开，后续 WebDAV 同步不应包含私钥。
-- 系统主机：`~/.ssh/config`，只读枚举具体别名；连接时由 OpenSSH 解析完整规则，包括代理、跳板、known_hosts 和密钥代理。
-- 项目、布局、草稿：桌面 WebView 的本地存储，浏览器预览有独立存储。旧的验收 A/B 示例记录会迁移清理，用户项目保留。
-- 终端进程由 Rust 后端持有，标签移动或项目切换不会重建进程；退出应用会关闭连接。重启后标签保留，连接需主动重连。
-
-项目预览要求远端有 Python 3，并支持无交互 SSH 密钥认证。它不是 SFTP 编辑器，不提供写入。
-
-最新实施范围、验证结果与限制见 [Vault 与窗口布局](docs/vault-and-window-layout.md)。之前记录见 [项目导航阶段 1](docs/project-navigation-stage-1.md)、[工作台重设计](docs/workbench-redesign.md) 和 [Phase 1 记录](docs/phase-1.md)。
+- 主机配置存于应用独立的 `connections.json`。系统 SSH Config 中的主机由应用只读加载。
+- 既有 SSH Vault 标签与终端设置继续使用原来的本地配置。旧 Workspace 保存的终端可从状态栏的会话列表打开，重新连接后恢复交互。
+- 退出应用会关闭终端进程。重启后保留标签，连接可手动恢复。

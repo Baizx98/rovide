@@ -537,5 +537,7 @@
   "WebDAV 服务与安全存储": "WebDAV and protected credentials",
   "WebDAV 密码": "WebDAV password",
   "WebDAV 账号": "WebDAV username",
-  "Workspace 终端": "Workspace terminal"
+  "Workspace 终端": "Workspace terminal",
+  "打开主机列表": "Open host list",
+  "终端、主机管理与 SFTP": "Terminal, host management, and SFTP"
 }

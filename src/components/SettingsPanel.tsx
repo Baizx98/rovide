@@ -87,12 +87,10 @@ export function SettingsPanel({
   open,
   onClose,
   inventory,
-  onTerminalSpan,
 }: {
   open: boolean;
   onClose: () => void;
   inventory?: HostInventory;
-  onTerminalSpan: (wide: boolean) => void;
 }) {
   const [section, setSection] = useState('theme');
   const prefs = usePreferences();
@@ -167,7 +165,7 @@ export function SettingsPanel({
             />
           </label>
           <span className="settings-nav-caption">
-            {ui('PERSONALIZE YOUR WORKSPACE', '个性化工作空间')}
+            {ui('PERSONALIZE ROVIDE', '个性化 Rovide')}
           </span>
           {orderedGroups.map((g) => (
             <button
@@ -267,24 +265,12 @@ export function SettingsPanel({
                         ]}
                       />
                     </Row>
-                    <Row title={t('工作台终端宽度')}>
-                      <Select
-                        label={t('工作台终端宽度')}
-                        value={prefs.terminalWide ? 'wide' : 'chat'}
-                        onChange={(v) => onTerminalSpan(v === 'wide')}
-                        options={[
-                          { value: 'wide', label: t('聊天与文件区') },
-                          { value: 'chat', label: t('仅聊天区') },
-                        ]}
-                      />
-                    </Row>
                     <Row title={t('恢复侧栏宽度')}>
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() =>
                           prefs.set({
-                            sidebarWidth: 246,
                             vaultWidth: 220,
                             sftpWidth: 300,
                           })
@@ -393,8 +379,8 @@ export function SettingsPanel({
                             'statusShowIdle',
                             ui('Show inactive services', '显示空闲服务'),
                             ui(
-                              'Include Agent offline and SFTP idle.',
-                              '显示未连接的 Agent 和空闲的 SFTP。',
+                              'Show the SFTP indicator when idle.',
+                              '空闲时显示 SFTP 指示器。',
                             ),
                           ],
                           [
@@ -519,14 +505,12 @@ export function SettingsPanel({
                       </header>
                       {(
                         [
-                          ['statusProject', t('项目与连接')],
+                          ['statusProject', ui('Connection', '连接')],
                           ['statusCwd', t('当前目录')],
                           ['statusMonitor', t('监视器')],
                           ['statusSessions', t('连接与终端数量')],
                           ['statusDuration', t('终端时长')],
-                          ['statusAgent', t('Agent 状态')],
                           ['statusSftp', t('SFTP 状态')],
-                          ['statusTerminalLayout', t('终端布局')],
                           ['statusErrors', t('错误提示')],
                         ] as const
                       ).map(([key, label]) => (
@@ -727,18 +711,18 @@ export function SettingsPanel({
                       <div className="appearance-preview-body">
                         <aside>
                           <span className="preview-nav-active">SSH Vault</span>
-                          <span>Workspace</span>
+                          <span>Terminal</span>
                           <span>SFTP</span>
                         </aside>
                         <div>
-                          <span className="preview-session">~/workspace</span>
+                          <span className="preview-session">~/projects</span>
                           <p>
-                            <span>$</span> ssh workspace
+                            <span>$</span> ssh dev-host
                           </p>
                           <p className="preview-success">
                             {ui(
-                              'Connected. Your workspace is ready.',
-                              '已连接，工作空间已就绪。',
+                              'Connected to dev-host.',
+                              '已连接到 dev-host。',
                             )}
                           </p>
                           <p>
@@ -751,8 +735,8 @@ export function SettingsPanel({
                       <h3>{ui('Interface style', '界面风格')}</h3>
                       <p>
                         {ui(
-                          'Choose the shape, texture, and depth of your workspace.',
-                          '选择工作空间的形状、材质与层次。',
+                          'Choose the interface shape, texture, and depth.',
+                          '选择界面的形状、材质与层次。',
                         )}
                       </p>
                     </div>
@@ -899,7 +883,12 @@ export function SettingsPanel({
                   <div className="settings-about">
                     <img src="/rovide.svg?v=blue-20261103" alt="Rovide" />
                     <h3>Rovide</h3>
-                    <p>Remote-first · Agent-native workspace</p>
+                    <p>
+                      {ui(
+                        'Terminal, host management, and SFTP',
+                        '终端、主机管理与 SFTP',
+                      )}
+                    </p>
                     <dl>
                       <dt>{ui('Version', '版本')}</dt>
                       <dd>0.1.0</dd>

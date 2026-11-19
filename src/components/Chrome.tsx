@@ -91,19 +91,11 @@ export function WindowControls() {
   );
 }
 export function AppMenu({
-  onProject,
   onTerminal,
-  onNavigate,
   onSettings,
-  onReset,
-  onToggleTerminal,
 }: {
-  onProject: () => void;
   onTerminal: () => void;
-  onNavigate: (page: 'workbench' | 'vault') => void;
   onSettings: () => void;
-  onReset: () => void;
-  onToggleTerminal: () => void;
 }) {
   const [open, setOpen] = useState(false),
     [category, setCategory] = useState('文件'),
@@ -128,7 +120,6 @@ export function AppMenu({
     { label: string; key?: string; action: () => void }[]
   > = {
     文件: [
-      { label: t('添加项目…'), action: onProject },
       { label: t('设置…'), key: 'Ctrl+,', action: onSettings },
       {
         label: t('退出'),
@@ -137,17 +128,7 @@ export function AppMenu({
         },
       },
     ],
-    视图: [
-      {
-        label: t('Agent 工作台'),
-        key: 'Ctrl+1',
-        action: () => onNavigate('workbench'),
-      },
-      { label: 'SSH Vault', key: 'Ctrl+2', action: () => onNavigate('vault') },
-      { label: t('底部终端'), key: 'Ctrl+`', action: onToggleTerminal },
-      { label: t('恢复当前布局'), action: onReset },
-    ],
-    终端: [{ label: t('新建终端'), action: onTerminal }],
+    终端: [{ label: t('新建终端'), key: 'Ctrl+`', action: onTerminal }],
     帮助: [{ label: t('关于 Rovide'), action: () => setAbout(true) }],
   };
   return (
@@ -200,7 +181,7 @@ export function AppMenu({
       )}
       <Modal
         title="Rovide"
-        description="Remote-first · Agent-native workspace"
+        description={t('终端、主机管理与 SFTP')}
         open={about}
         onClose={() => setAbout(false)}
       >
@@ -213,21 +194,12 @@ export function SettingsDialog({
   open,
   onClose,
   inventory,
-  onTerminalSpan,
 }: {
   open: boolean;
   onClose: () => void;
   inventory?: HostInventory;
-  onTerminalSpan: (wide: boolean) => void;
 }) {
-  return (
-    <SettingsPanel
-      open={open}
-      onClose={onClose}
-      inventory={inventory}
-      onTerminalSpan={onTerminalSpan}
-    />
-  );
+  return <SettingsPanel open={open} onClose={onClose} inventory={inventory} />;
 }
 
 export { StatusBar } from './StatusBar';

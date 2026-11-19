@@ -26,21 +26,14 @@ interface Preferences {
   statusMonitor: boolean;
   statusSessions: boolean;
   statusDuration: boolean;
-  statusAgent: boolean;
   statusSftp: boolean;
-  statusTerminalLayout: boolean;
   statusErrors: boolean;
-  workbenchSidebar: boolean;
-  workbenchRightWidth: number;
-  workbenchTerminalHeight: number;
   palette: 'default' | keyof typeof import('./bundled-themes').bundledThemes;
-  sidebarWidth: number;
   toolsHeight: number;
   environmentHeight: number;
   vaultWidth: number;
   vaultCollapsed: boolean;
   sftpWidth: number;
-  terminalWide: boolean;
   hostView: 'grid' | 'list';
   fontSize: number;
   terminalTheme: TerminalThemeMode;
@@ -77,21 +70,14 @@ export const usePreferences = create<Preferences>()(
       statusMonitor: true,
       statusSessions: true,
       statusDuration: true,
-      statusAgent: true,
       statusSftp: true,
-      statusTerminalLayout: true,
       statusErrors: true,
-      workbenchSidebar: true,
-      workbenchRightWidth: 360,
-      workbenchTerminalHeight: 260,
       palette: 'default',
-      sidebarWidth: 246,
       toolsHeight: 146,
       environmentHeight: 180,
       vaultWidth: 220,
       vaultCollapsed: true,
       sftpWidth: 300,
-      terminalWide: true,
       hostView: 'grid',
       fontSize: 13,
       terminalTheme: 'auto',
