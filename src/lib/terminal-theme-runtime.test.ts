@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => {
     write: vi.fn(async (..._args: any[]) => {}),
     close: vi.fn(async () => {}),
     resize: vi.fn(async () => {}),
+    ack: vi.fn(async () => {}),
   };
 });
 vi.mock('./backend', () => ({
@@ -22,7 +23,7 @@ vi.mock('./backend', () => ({
     start: fake.start,
     close: fake.close,
     resize: fake.resize,
-    ack: vi.fn(),
+    ack: fake.ack,
     write: fake.write,
   },
 }));
@@ -57,10 +58,13 @@ vi.mock('@xterm/xterm', () => ({
     onResize() {}
     onScroll() {}
     open() {
-      this.element = { classList: { toggle: vi.fn() } };
+      this.element = {
+        classList: { toggle: vi.fn() },
+        getClientRects: () => [],
+      };
     }
     writeln() {}
-    write() {}
+    write = vi.fn((_data: unknown, done?: () => void) => done?.());
   },
 }));
 vi.mock('@xterm/addon-fit', () => ({
@@ -321,4 +325,46 @@ it('starts each queued public-key upload without mounting a terminal view', asyn
   );
   disposeTerminal('upload-a');
   disposeTerminal('upload-b');
+});
+
+it('combines adjacent VT reads before a terminal render', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    queueTerminal('frame', { type: 'local' });
+    const detach = attachTerminal('frame', {
+      clientWidth: 800,
+      clientHeight: 500,
+      appendChild: vi.fn(),
+    } as unknown as HTMLElement);
+    await Promise.resolve();
+    await Promise.resolve();
+    const receive = fake.start.mock.calls.at(-1)![1];
+    const terminal = fake.terminals.at(-1);
+    const erase = [27, 91, 50, 74];
+    const text = [65, 66, 67];
+    receive({ type: 'data', data: erase });
+    receive({ type: 'data', data: text });
+    expect(terminal.write).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(16);
+    expect(terminal.write).toHaveBeenCalledOnce();
+    expect(terminal.write.mock.calls[0][0]).toEqual(
+      new Uint8Array([...erase, ...text]),
+    );
+    expect(fake.ack).toHaveBeenLastCalledWith(
+      'pty-real-id',
+      erase.length + text.length,
+    );
+    detach();
+    disposeTerminal('frame');
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });

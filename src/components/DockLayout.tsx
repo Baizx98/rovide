@@ -60,7 +60,10 @@ export function DockLayout({
   if (tree.type === 'split')
     return (
       <div className={`dock-split ${tree.axis}`} ref={container}>
-        <div className="dock-branch" style={{ flex: `${tree.ratio} 1 0px` }}>
+        <div
+          className="dock-branch"
+          style={{ flexGrow: tree.ratio, flexBasis: 0 }}
+        >
           <DockLayout
             scope={scope}
             tree={tree.first}
@@ -87,7 +90,12 @@ export function DockLayout({
           aria-valuenow={Math.round(tree.ratio * 100)}
           tabIndex={0}
           onKeyDown={(e) => {
-            if (e.key.startsWith('Arrow')) {
+            if (
+              (tree.axis === 'horizontal'
+                ? ['ArrowLeft', 'ArrowRight']
+                : ['ArrowUp', 'ArrowDown']
+              ).includes(e.key)
+            ) {
               e.preventDefault();
               dock.resize(
                 scope,
@@ -125,7 +133,7 @@ export function DockLayout({
         />
         <div
           className="dock-branch"
-          style={{ flex: `${1 - tree.ratio} 1 0px` }}
+          style={{ flexGrow: 1 - tree.ratio, flexBasis: 0 }}
         >
           <DockLayout
             scope={scope}

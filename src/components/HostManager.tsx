@@ -2,17 +2,14 @@ import { t, ui } from '../lib/i18n';
 import { useVaultTabs, panels, boardName } from '../lib/vault-tabs';
 import { useDockStore } from '../lib/dock-store';
 import { groups } from '../lib/dock';
-import { VaultToolbar } from './VaultToolbar';
+import { VaultToolbar, VaultViewSwitch } from './VaultToolbar';
 import { HostOptionsPage } from './HostOptionsPage';
 import { useEffect, useState, useRef } from 'react';
 import {
   Tags,
-  Grid2X2,
-  List,
   RefreshCw,
   SquareTerminal,
   Plus,
-  Check,
   UserRound,
   LockKeyhole,
   Tag,
@@ -197,7 +194,7 @@ function HostLibrary({
           onQuery={setQuery}
           placeholder={ui('Search hosts', '搜索主机')}
           actions={
-            <div className="host-toolbar-actions">
+            <>
               <AnchoredPopover
                 label={t('筛选标签')}
                 icon={<Tags size={16} />}
@@ -240,22 +237,12 @@ function HostLibrary({
                   </div>
                 )}
               </AnchoredPopover>
-              <div className="view-switch">
-                <button
-                  aria-label={t('网格展示')}
-                  aria-pressed={preferences.hostView === 'grid'}
-                  onClick={() => preferences.set({ hostView: 'grid' })}
-                >
-                  <Grid2X2 size={15} />
-                </button>
-                <button
-                  aria-label={t('列表展示')}
-                  aria-pressed={preferences.hostView === 'list'}
-                  onClick={() => preferences.set({ hostView: 'list' })}
-                >
-                  <List size={15} />
-                </button>
-              </div>
+              <VaultViewSwitch
+                view={preferences.hostView}
+                onChange={(hostView) => preferences.set({ hostView })}
+                gridLabel={t('网格展示')}
+                listLabel={t('列表展示')}
+              />
               <button
                 className="icon-button"
                 aria-label={t('刷新主机')}
@@ -282,7 +269,7 @@ function HostLibrary({
                 <Plus size={14} />
                 {ui('New Host', '新建主机')}
               </Button>
-            </div>
+            </>
           }
         />
         {(error || actionError) && (
@@ -755,18 +742,14 @@ function HostEditor({
       onClose={() => {
         if (!busy) onClose();
       }}
-      actions={
-        !readonly && (
-          <button
-            className="icon-button"
-            title={ui('Save Host', '保存主机')}
-            aria-label={ui('Save Host', '保存主机')}
-            disabled={busy || !value.target.trim()}
-            onClick={() => void save(false)}
-          >
-            <Check size={18} />
-          </button>
-        )
+      save={
+        readonly
+          ? undefined
+          : {
+              label: ui('Save Host', '保存主机'),
+              disabled: busy || !value.target.trim(),
+              action: () => void save(false),
+            }
       }
       footer={
         <Button

@@ -93,16 +93,33 @@
 }
 
 .vault-terminal-dock:has(.dock-split) .dock-group {
-  border-color: var(--vault-divider);
+  border: 0;
   border-radius: var(--vault-radius-panel);
 }
 
-.vault-terminal-dock:has(.dock-split) .dock-group[data-pane-active='true'] {
-  border-color: var(--vault-selection-line);
+.vault-terminal-dock:has(.dock-split)
+  .dock-group[data-pane-active='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--vault-selection-line);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
 }
 
+.vault-page {
+  display: flex;
+  overflow: hidden;
+}
+
+.vault-terminal-dock .dock-separator,
 .vault-terminal-dock .dock-separator::after {
-  background: var(--vault-divider);
+  background: transparent;
+}
+
+.vault-terminal-dock .dock-split.vertical > .dock-branch {
+  flex-direction: column;
 }
 
 .vault-terminal-dock
@@ -850,4 +867,82 @@
   .vault-header-nav > button > span {
     display: none;
   }
+}
+
+/* Xterm measures its parent. Keep the rendered grid out of flex sizing. */
+.terminal-live-content .terminal-screen,
+.vault-pane-heading + .dock-body .terminal-live-content .terminal-screen {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.terminal-live-content .terminal-screen > .xterm {
+  position: absolute;
+  inset: 0;
+  padding: 4px 8px;
+}
+
+.terminal-view > .compact-connecting,
+.terminal-view > .terminal-inline-notice {
+  flex-shrink: 0;
+}
+
+/* Shared library toolbar for Hosts, Keychain, Snippets and Logs. */
+.rovide-app.vault .vault-toolbar.library-toolbar {
+  --vault-toolbar-control: 36px;
+  flex-wrap: wrap;
+  gap: 8px;
+  height: auto;
+  min-height: var(--vault-toolbar-control);
+  margin-bottom: 18px !important;
+}
+.rovide-app.vault .vault-toolbar .library-search {
+  flex: 1 1 160px;
+  height: var(--vault-toolbar-control);
+  min-height: var(--vault-toolbar-control);
+  padding: 0 10px;
+}
+.rovide-app.vault .vault-toolbar .library-search > input {
+  font-size: var(--vault-text-control);
+}
+.rovide-app.vault .vault-toolbar-actions {
+  gap: 8px;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  height: auto;
+}
+.rovide-app.vault
+  .vault-toolbar-actions
+  > :is(.icon-button, .button, .view-switch),
+.rovide-app.vault .vault-toolbar-actions .styled-select > button {
+  height: var(--vault-toolbar-control);
+  min-height: var(--vault-toolbar-control);
+  border-radius: var(--vault-radius);
+  white-space: nowrap;
+}
+.rovide-app.vault
+  .vault-toolbar-actions
+  > .icon-button:not(.vault-toolbar-primary) {
+  width: var(--vault-toolbar-control);
+  padding: 0;
+}
+.rovide-app.vault .vault-toolbar-actions .view-switch > button {
+  width: 32px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.rovide-app.vault .vault-toolbar-actions > .vault-toolbar-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+  background: var(--vault-action);
+  color: var(--vault-on-action);
+}
+.rovide-app.vault .vault-toolbar-actions > .vault-toolbar-primary:hover {
+  background: color-mix(in srgb, var(--vault-action) 90%, var(--vault-ink));
 }

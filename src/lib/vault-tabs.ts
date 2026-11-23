@@ -6,6 +6,8 @@ import {
   groups,
   removePanel,
   movePanel,
+  findGroup,
+  validDock,
   type DockNode,
   type Edge,
 } from './dock';
@@ -60,7 +62,7 @@ export const useVaultTabs = create<{
     target: string,
     groupId: string,
     edge: Edge,
-  ) => void;
+  ) => boolean;
   initialize: (legacy?: DockNode) => void;
 }>()(
   persist(
@@ -132,24 +134,35 @@ export const useVaultTabs = create<{
       merge: (source, panel, target, groupId, edge) => {
         if (source === target) {
           useDockStore.getState().move(target, panel, groupId, edge);
-          return;
+          return panels(useDockStore.getState().layouts[target]).includes(
+            panel,
+          );
         }
         const layouts = { ...useDockStore.getState().layouts };
         const src = layouts[source],
           dst = layouts[target];
-        if (!src || !dst || !panels(src).includes(panel)) return;
-        const next = removePanel(src, panel);
-        if (next) layouts[source] = next;
-        else delete layouts[source];
-        layouts[target] = movePanel(
+        if (
+          !src ||
+          !dst ||
+          !findGroup(dst, groupId) ||
+          !panels(src).includes(panel)
+        )
+          return false;
+        const merged = movePanel(
           dst,
           panel,
           groupId,
           edge === 'center' ? 'right' : edge,
         );
+        if (!validDock(merged) || !panels(merged).includes(panel)) return false;
+        const next = removePanel(src, panel);
+        if (next) layouts[source] = next;
+        else delete layouts[source];
+        layouts[target] = merged;
         useDockStore.setState({ layouts });
         set({ active: target });
         get().prune();
+        return true;
       },
       initialize: (legacy) => {
         if (get().initialized) return;

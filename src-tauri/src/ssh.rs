@@ -151,7 +151,8 @@ unset ROVIDE_BOOTSTRAP ROVIDE_ZDOTDIR"#;
         shell_quote(zsh_env), shell_quote(zsh_rc)
     );
     // Show actual remote metadata and the available server welcome message.
-    let greeting = r#"printf '\n\033[1;36mRovide · SSH\033[0m\n'
+    let greeting = r#"printf '\033]778;rovide-user=%s\007' "$(id -un 2>/dev/null | tr -d '[:cntrl:]' | head -c 128)"
+printf '\n\033[1;36mRovide · SSH\033[0m\n'
 printf 'Host    %s\n' "$(hostname 2>/dev/null)"
 printf 'User    %s\n' "$(id -un 2>/dev/null)"
 printf 'System  %s\n' "$(uname -sr 2>/dev/null)"

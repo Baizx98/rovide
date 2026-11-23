@@ -14,9 +14,7 @@ interface Preferences {
   statusDensity: 'compact' | 'comfortable';
   statusAppearance: 'pills' | 'minimal';
   statusShowLabels: boolean;
-  statusShowIdle: boolean;
   statusShowHostAddress: boolean;
-  statusDetailed: boolean;
   statusClock: boolean;
   statusClockFormat: '24h' | '24h-seconds' | '12h' | '12h-seconds';
   monitorInterval: 3 | 5 | 10 | 30;
@@ -24,10 +22,7 @@ interface Preferences {
   statusProject: boolean;
   statusCwd: boolean;
   statusMonitor: boolean;
-  statusSessions: boolean;
   statusDuration: boolean;
-  statusSftp: boolean;
-  statusErrors: boolean;
   palette: 'default' | keyof typeof import('./bundled-themes').bundledThemes;
   toolsHeight: number;
   environmentHeight: number;
@@ -58,9 +53,7 @@ export const usePreferences = create<Preferences>()(
       statusDensity: 'comfortable',
       statusAppearance: 'pills',
       statusShowLabels: true,
-      statusShowIdle: true,
       statusShowHostAddress: false,
-      statusDetailed: true,
       statusClock: false,
       statusClockFormat: '24h',
       monitorInterval: 5,
@@ -68,10 +61,7 @@ export const usePreferences = create<Preferences>()(
       statusProject: true,
       statusCwd: true,
       statusMonitor: true,
-      statusSessions: true,
       statusDuration: true,
-      statusSftp: true,
-      statusErrors: true,
       palette: 'default',
       toolsHeight: 146,
       environmentHeight: 180,

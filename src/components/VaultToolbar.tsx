@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Search } from 'lucide-react';
+import { Grid2X2, List, Search } from 'lucide-react';
 export function VaultToolbar({
   query,
   onQuery,
@@ -14,7 +14,7 @@ export function VaultToolbar({
   return (
     <header className="library-toolbar vault-toolbar">
       <label className="library-search">
-        <Search size={15} />
+        <Search size={16} aria-hidden="true" />
         <input
           aria-label={placeholder}
           placeholder={placeholder}
@@ -24,5 +24,40 @@ export function VaultToolbar({
       </label>
       <div className="vault-toolbar-actions">{actions}</div>
     </header>
+  );
+}
+
+export function VaultViewSwitch({
+  view,
+  onChange,
+  gridLabel,
+  listLabel,
+}: {
+  view: 'grid' | 'list';
+  onChange: (view: 'grid' | 'list') => void;
+  gridLabel: string;
+  listLabel: string;
+}) {
+  return (
+    <div className="view-switch" role="group">
+      <button
+        type="button"
+        aria-label={gridLabel}
+        title={gridLabel}
+        aria-pressed={view === 'grid'}
+        onClick={() => onChange('grid')}
+      >
+        <Grid2X2 size={16} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label={listLabel}
+        title={listLabel}
+        aria-pressed={view === 'list'}
+        onClick={() => onChange('list')}
+      >
+        <List size={16} aria-hidden="true" />
+      </button>
+    </div>
   );
 }

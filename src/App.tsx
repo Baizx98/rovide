@@ -46,7 +46,7 @@ export default function App() {
         event.button !== 0 ||
         !target.closest('.application-bar') ||
         target.closest(
-          'button,input,select,textarea,[role="tab"],.vault-global-tab',
+          'button,input,select,textarea,[role="tab"],[role="separator"],[role="dialog"]',
         )
       )
         return;

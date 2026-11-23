@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   Braces,
   Plus,
-  Check,
   Play,
   ClipboardPaste,
   Trash2,
@@ -125,7 +124,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
               />
               <Button size="sm" onClick={create}>
                 <Plus size={14} />
-                New Snippet
+                {ui('New Snippet', '新建命令片段')}
               </Button>
             </>
           }
@@ -275,31 +274,27 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
       ) : (
         editing && (
           <PropertyPanel
-            title={saved ? 'Snippet Properties' : 'New Snippet'}
+            title={
+              saved
+                ? ui('Snippet Properties', '片段属性')
+                : ui('New Snippet', '新建命令片段')
+            }
             source="Rovide Vault"
             onClose={() => guard.request(() => setEditing(null))}
-            actions={
-              editing.name.trim() &&
-              editing.command.trim() &&
-              dirty && (
-                <button
-                  className="icon-button"
-                  aria-label={ui('Save Snippet', '保存命令片段')}
-                  title={ui('Save Snippet', '保存命令片段')}
-                  onClick={() => {
-                    const value = {
-                      ...editing,
-                      name: editing.name.trim(),
-                      package: editing.package?.trim(),
-                    };
-                    data.save(value);
-                    setEditing(value);
-                  }}
-                >
-                  <Check size={18} />
-                </button>
-              )
-            }
+            save={{
+              label: ui('Save Snippet', '保存命令片段'),
+              disabled:
+                !editing.name.trim() || !editing.command.trim() || !dirty,
+              action: () => {
+                const value = {
+                  ...editing,
+                  name: editing.name.trim(),
+                  package: editing.package?.trim(),
+                };
+                data.save(value);
+                setEditing(value);
+              },
+            }}
             footer={
               saved ? (
                 <Button
@@ -310,11 +305,7 @@ export function Snippets({ onSelect }: { onSelect: (id: string) => void }) {
                   <Play size={14} />
                   Paste / Run
                 </Button>
-              ) : (
-                <span className="key-help">
-                  {t('填写后点击顶部对号保存。')}
-                </span>
-              )
+              ) : undefined
             }
           >
             <section className="property-section">

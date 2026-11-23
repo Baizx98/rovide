@@ -1,12 +1,11 @@
 import { t, ui } from '../lib/i18n';
-import { VaultToolbar } from './VaultToolbar';
+import { VaultToolbar, VaultViewSwitch } from './VaultToolbar';
 import { KeyExportPanel } from './KeyExportPanel';
 import { useTerminalStatus, type RuntimeStatus } from '../lib/terminal-runtime';
 import { useEffect, useRef, useState } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import {
   KeyRound,
-  Check,
   LockKeyhole,
   TextCursorInput,
   UserRound,
@@ -14,8 +13,6 @@ import {
   ChevronDown,
   FileKey,
   Copy,
-  Grid2X2,
-  List,
   MoreHorizontal,
 } from 'lucide-react';
 import {
@@ -174,7 +171,9 @@ export function KeyVault({
     }
   };
   useEffect(() => {
-    const synced = () => { void load(); };
+    const synced = () => {
+      void load();
+    };
     window.addEventListener('rovide:vault-synced', synced);
     return () => window.removeEventListener('rovide:vault-synced', synced);
   }, []);
@@ -337,79 +336,60 @@ export function KeyVault({
         onClose={() => {
           if (!busy) close();
         }}
-        actions={
-          <>
-            {isIdentity &&
-              identity.name.trim() &&
-              identity.username.trim() &&
-              dirty && (
-                <button
-                  className="icon-button"
-                  aria-label={ui('Save Identity', '保存身份')}
-                  title={ui('Save Identity', '保存身份')}
-                  disabled={busy}
-                  onClick={() => void save()}
-                >
-                  <Check size={18} />
-                </button>
-              )}
-            {!isIdentity && (
-              <AnchoredPopover
-                label={t('密钥操作')}
-                icon={<MoreHorizontal size={16} />}
-              >
-                <p className="key-help">
-                  {t(
-                    '已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。',
-                  )}
-                </p>
-                {selected && (
-                  <button
-                    className="key-menu-action"
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(selected.fingerprint)
-                        .catch(() => setError(t('复制失败')))
-                    }
-                  >
-                    Copy fingerprint
-                  </button>
-                )}
-              </AnchoredPopover>
-            )}
-          </>
-        }
-        footer={
-          <>
-            <Button variant="outline" onClick={close} disabled={busy}>
-              {t('返回')}
-            </Button>
-            {!isIdentity && (
-              <Button
-                onClick={() => void save()}
-                disabled={
-                  busy ||
-                  !!pending ||
-                  (!isIdentity && !label.trim()) ||
-                  (mode === 'import' && !path.trim() && !privateText.trim()) ||
-                  (mode === 'view' && selected?.source === 'system') ||
-                  (mode === 'generate' && !protectedKey && !ack) ||
-                  (isIdentity &&
-                    (!identity.name.trim() || !identity.username.trim()))
-                }
-              >
-                {busy || pending
-                  ? t('处理中…')
+        save={
+          selected?.source === 'system'
+            ? undefined
+            : {
+                label: isIdentity
+                  ? ui('Save Identity', '保存身份')
                   : mode === 'generate'
-                    ? 'Generate'
+                    ? ui('Generate Key', '生成密钥')
                     : mode === 'import'
-                      ? 'Import'
+                      ? ui('Import Key', '导入密钥')
                       : onPick
                         ? t('保存并使用')
-                        : 'Save'}
-              </Button>
-            )}
-          </>
+                        : ui('Save Key', '保存密钥'),
+                disabled:
+                  busy ||
+                  !!pending ||
+                  (isIdentity
+                    ? !identity.name.trim() ||
+                      !identity.username.trim() ||
+                      !dirty
+                    : !label.trim() ||
+                      (mode === 'import' &&
+                        !path.trim() &&
+                        !privateText.trim()) ||
+                      (mode === 'generate' && !protectedKey && !ack)),
+                action: () => void save(),
+              }
+        }
+        actions={
+          mode === 'view' &&
+          !isIdentity && (
+            <AnchoredPopover
+              label={t('密钥操作')}
+              icon={<MoreHorizontal size={16} />}
+            >
+              <p className="key-help">
+                {t(
+                  '已保存私钥不会载入前端。云同步默认纳入管理，WebDAV 待配置。',
+                )}
+              </p>
+              {selected && (
+                <button
+                  className="key-menu-action"
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(selected.fingerprint)
+                      .catch(() => setError(t('复制失败')))
+                  }
+                >
+                  Copy fingerprint
+                </button>
+              )}
+            </AnchoredPopover>
+          )
         }
       >
         {isIdentity ? (
@@ -668,20 +648,12 @@ export function KeyVault({
             placeholder={ui('Search keys & identities', '搜索密钥和身份')}
             actions={
               <>
-                <div className="view-switch">
-                  <button
-                    aria-label={t('密钥网格')}
-                    onClick={() => setView('grid')}
-                  >
-                    <Grid2X2 size={15} />
-                  </button>
-                  <button
-                    aria-label={t('密钥列表')}
-                    onClick={() => setView('list')}
-                  >
-                    <List size={15} />
-                  </button>
-                </div>
+                <VaultViewSwitch
+                  view={view}
+                  onChange={setView}
+                  gridLabel={t('密钥网格')}
+                  listLabel={t('密钥列表')}
+                />
                 <NewCredentialMenu
                   onSelect={(mode) => guard.request(() => begin(mode))}
                 />
@@ -872,7 +844,8 @@ function NewCredentialMenu({
 }) {
   return (
     <AnchoredPopover
-      label="New Key"
+      label={ui('New Key', '新建密钥')}
+      className="vault-toolbar-primary"
       icon={
         <>
           <Plus size={14} />
@@ -883,9 +856,9 @@ function NewCredentialMenu({
     >
       <div className="vault-dropdown-navigation">
         {[
-          ['generate', 'Generate Key'],
-          ['identity', 'New Identity'],
-          ['import', 'Import Key'],
+          ['generate', ui('Generate Key', '生成密钥')],
+          ['import', ui('Import Key', '导入密钥')],
+          ['identity', ui('New Identity', '新建身份')],
         ].map(([type, text]) => (
           <button
             key={type}

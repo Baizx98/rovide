@@ -25,6 +25,8 @@ export interface RuntimeStatus {
   cwd?: string;
   startedAt?: number;
   ptyStartedAt?: number;
+  connectedAt?: number;
+  username?: string;
   endedAt?: number;
   alternateScreen?: boolean;
   wasConnected?: boolean;
@@ -44,6 +46,10 @@ function update(id: string, status: RuntimeStatus) {
   status.cwd ??= previous?.cwd;
   status.startedAt ??= previous?.startedAt;
   status.ptyStartedAt ??= previous?.ptyStartedAt;
+  if (status.status !== 'connecting') {
+    status.connectedAt ??= previous?.connectedAt;
+    status.username ??= previous?.username;
+  }
   status.connectionOutput ??= previous?.connectionOutput;
   const request = queued.get(id) ?? entries.get(id)?.request;
   if (request?.type === 'ssh' || request?.type === 'upload')
@@ -151,6 +157,12 @@ function entryFor(id: string): Entry {
   terminal.onResize(scrollState);
   terminal.onScroll(scrollState);
   terminal.parser.registerOscHandler(778, (data) => {
+    if (entry!.request?.type !== 'ssh') return true;
+    const username = /^rovide-user=([^\x00-\x1f\x7f]{1,128})$/.exec(data)?.[1];
+    if (username)
+      useTerminalStatus.setState((s) => ({
+        sessions: { ...s.sessions, [id]: { ...s.sessions[id], username } },
+      }));
     const os = /^rovide-os=([a-z0-9._-]{1,32})$/.exec(data)?.[1];
     if (os && entry!.request?.type === 'ssh')
       useVaultData.getState().rememberSystem(entry!.request.hostId, os);
@@ -272,12 +284,39 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
     startedAt: Date.now(),
   });
   entry.terminal.options.disableStdin = false;
+  const cols = Math.max(2, entry.terminal.cols);
+  const rows = Math.max(1, entry.terminal.rows);
+  const output: number[][] = [];
+  let bytes = 0;
+  let outputTimer: ReturnType<typeof setTimeout> | undefined;
+  // Combine adjacent ConPTY reads before parsing so a clear and its redraw
+  // can reach the renderer together. Keep VT bytes and backpressure intact.
+  const flushOutput = () => {
+    clearTimeout(outputTimer);
+    outputTimer = undefined;
+    if (entry.generation !== generation || !bytes) return;
+    const batch = new Uint8Array(bytes);
+    let offset = 0;
+    for (const chunk of output) {
+      batch.set(chunk, offset);
+      offset += chunk.length;
+    }
+    output.length = 0;
+    bytes = 0;
+    entry.terminal.write(batch, () => {
+      if (entry.generation !== generation) return;
+      if (entry.sessionId)
+        void backend.ack(entry.sessionId, batch.length).catch(() => {});
+      else entry.pendingAck += batch.length;
+    });
+  };
   try {
     const sessionId = await backend.start(
       request,
       (event) => {
         if (entries.get(id) !== entry || entry.generation !== generation)
           return;
+        if (event.type !== 'data') flushOutput();
         if (event.type === 'data') {
           if (
             event.data.length &&
@@ -289,18 +328,17 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
                 [id]: { ...s.sessions[id], hasOutput: true },
               },
             }));
-          entry.terminal.write(new Uint8Array(event.data), () => {
-            if (entry.generation !== generation) return;
-            if (entry.sessionId)
-              void backend
-                .ack(entry.sessionId, event.data.length)
-                .catch(() => {});
-            else entry.pendingAck += event.data.length;
-          });
+          if (event.data.length) {
+            output.push(event.data);
+            bytes += event.data.length;
+            if (bytes >= 128 * 1024) flushOutput();
+            else outputTimer ??= setTimeout(flushOutput, 12);
+          }
         } else if (event.type === 'connected')
           update(id, {
             status: 'connected',
             wasConnected: true,
+            connectedAt: Date.now(),
             operation: request.type,
           });
         else if (event.type === 'error')
@@ -331,8 +369,8 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
           });
         }
       },
-      Math.max(2, entry.terminal.cols),
-      Math.max(1, entry.terminal.rows),
+      cols,
+      rows,
     );
     if (
       entry.closed ||
@@ -356,8 +394,9 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
       void backend.ack(sessionId, entry.pendingAck);
       entry.pendingAck = 0;
     }
-    entry.resize(sessionId, entry.terminal.cols, entry.terminal.rows);
-    if (entry.terminal.element) entry.terminal.focus();
+    if (cols !== entry.terminal.cols || rows !== entry.terminal.rows)
+      entry.resize(sessionId, entry.terminal.cols, entry.terminal.rows);
+    if (entry.terminal.element?.getClientRects().length) entry.terminal.focus();
   } catch (error) {
     if (entries.get(id) !== entry || entry.generation !== generation) return;
     entry.closed = true;

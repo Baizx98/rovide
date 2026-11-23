@@ -15,7 +15,6 @@ import { createPortal } from 'react-dom';
 import { AnchoredPopover } from './ui/AnchoredPopover';
 import { useEffect, useState, useRef } from 'react';
 import { HostIcon, HostSummary } from './HostIdentity';
-import { flushSync } from 'react-dom';
 import { focusTab, navigateMenu } from './ui/keyboard-navigation';
 import { flushStorage } from '../lib/app-storage';
 import {
@@ -280,21 +279,28 @@ export function Vault({
         ),
       ),
     );
-    if (!useVaultTabs.getState().active && workspace) {
-      setSection('hosts');
-      useOperations.setState({ vaultActive: false });
-    }
   }, [store.layouts]);
+  useEffect(() => {
+    if (workspace && !tree) {
+      setSection('hosts');
+      useOperations.setState({
+        vaultActive: false,
+        vaultHostId: undefined,
+        vaultTerminalId: undefined,
+      });
+    }
+  }, [workspace, tree]);
   const setTree = (next: import('../lib/dock').DockNode) =>
     useDockStore.setState((s) => ({
       layouts: { ...s.layouts, [SCOPE]: next },
     }));
   const focus = (id: string) => {
+    if (id === active) return;
     setFocusRevision((v) => v + 1);
     const item = Object.entries(useAppStore.getState().layouts)
       .flatMap(([owner, l]) => l.tabs.map((tab) => ({ owner, tab })))
       .find(({ tab }) => tab.id === id && tab.kind === 'terminal');
-    setActive(id.startsWith('picker:') ? null : id);
+    setActive(item?.tab.id ?? null);
     if (follow) setSftpHost(item?.tab.hostId);
     useOperations.setState({
       vaultHostId: item?.tab.hostId,
@@ -939,116 +945,131 @@ export function Vault({
                           (e.target as HTMLElement).closest('.global-tab-close')
                         )
                           return;
+                        e.preventDefault();
+                        const tab = e.currentTarget;
+                        tab.focus({ preventScroll: true });
+                        tab.setPointerCapture(e.pointerId);
                         const x = e.clientX,
                           y = e.clientY;
                         let moved = false;
-                        let splitting = false;
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                        const move = (ev: PointerEvent) => {
-                          if (tabs.scopes.length < 2) return;
+                        const panel = ps[0];
+                        const dropAt = (event: PointerEvent) => {
+                          const element = document.elementFromPoint(
+                            event.clientX,
+                            event.clientY,
+                          );
                           if (
-                            Math.hypot(ev.clientX - x, ev.clientY - y) < 8 &&
-                            !moved
+                            element?.closest('.vault-global-tabs') ||
+                            ps.length !== 1 ||
+                            !panel?.startsWith('terminal:')
+                          )
+                            return;
+                          const group =
+                            element?.closest<HTMLElement>('[data-dock-group]');
+                          const surface =
+                            group ??
+                            element?.closest<HTMLElement>('.vault-main');
+                          if (!surface) return;
+
+                          const layouts = useDockStore.getState().layouts;
+                          const target =
+                            group?.dataset.dockScope !== scope &&
+                            group?.dataset.dockScope
+                              ? group.dataset.dockScope
+                              : dragNeighbor(
+                                  useVaultTabs.getState().scopes,
+                                  scope,
+                                  layouts,
+                                );
+                          const targetTree = target
+                            ? layouts[target]
+                            : undefined;
+                          if (
+                            !target ||
+                            !targetTree ||
+                            !panels(targetTree).some((p) =>
+                              p.startsWith('terminal:'),
+                            )
+                          )
+                            return;
+                          const rect = surface.getBoundingClientRect();
+                          const edge = dockEdge(
+                            rect,
+                            event.clientX,
+                            event.clientY,
+                          );
+                          return {
+                            target,
+                            groupId:
+                              target === group?.dataset.dockScope
+                                ? group.dataset.dockGroup!
+                                : groups(targetTree)[0].id,
+                            edge: edge === 'center' ? ('right' as const) : edge,
+                            preview: group,
+                          };
+                        };
+                        const move = (event: PointerEvent) => {
+                          if (
+                            !moved &&
+                            Math.hypot(event.clientX - x, event.clientY - y) < 8
                           )
                             return;
                           moved = true;
-                          const pointed = document.elementFromPoint(
-                            ev.clientX,
-                            ev.clientY,
-                          );
-                          if (
-                            pointed?.closest('.vault-global-tabs') ||
-                            !ps[0]?.startsWith('terminal:') ||
-                            ps.length !== 1
-                          ) {
-                            useDockDrag.setState({ drag: undefined });
-                            return;
-                          }
-                          if (!splitting) {
-                            const neighbor = dragNeighbor(
-                              useVaultTabs.getState().scopes,
-                              scope,
-                              useDockStore.getState().layouts,
-                            );
-                            if (!neighbor) return;
-                            splitting = true;
-                            flushSync(() => {
-                              tabs.activate(neighbor);
-                              showWorkspace();
-                              focus(
-                                panels(
-                                  useDockStore.getState().layouts[neighbor],
-                                )[0].replace(/^terminal:/, ''),
-                              );
-                            });
-                          }
-                          const el = document
-                            .elementFromPoint(ev.clientX, ev.clientY)
-                            ?.closest<HTMLElement>('[data-dock-group]');
+                          const dest = dropAt(event);
                           useDockDrag.setState({
-                            drag: el
+                            drag: dest?.preview
                               ? {
-                                  scope: el.dataset.dockScope!,
-                                  target: el.dataset.dockGroup!,
-                                  panel: ps[0],
-                                  edge: dockEdge(
-                                    el.getBoundingClientRect(),
-                                    ev.clientX,
-                                    ev.clientY,
-                                  ),
+                                  scope: dest.preview.dataset.dockScope!,
+                                  target: dest.preview.dataset.dockGroup!,
+                                  panel,
+                                  edge: dest.edge,
                                 }
                               : undefined,
                           });
                         };
-                        const up = (ev: PointerEvent) => {
-                          window.removeEventListener('pointermove', move);
-                          window.removeEventListener('pointerup', up);
-                          window.removeEventListener('pointercancel', cancel);
-                          window.removeEventListener('blur', cancel);
-                          const dest = useDockDrag.getState().drag;
-                          const target = moved
-                            ? document
-                                .elementFromPoint(ev.clientX, ev.clientY)
-                                ?.closest<HTMLElement>('[data-vault-scope]')
-                                ?.dataset.vaultScope
-                            : undefined;
-                          if (target && target !== scope) {
-                            tabs.reorder(scope, target);
-                            if (splitting) {
-                              tabs.activate(scope);
-                              focus(ps[0]?.replace(/^terminal:/, '') ?? '');
-                            }
-                          } else if (moved && dest && ps.length === 1) {
-                            tabs.merge(
-                              scope,
-                              ps[0],
-                              dest.scope,
-                              dest.target,
-                              dest.edge,
-                            );
-                            focus(ps[0].replace(/^terminal:/, ''));
-                          } else {
+                        const cleanup = () => {
+                          tab.removeEventListener('pointermove', move);
+                          tab.removeEventListener('pointerup', up);
+                          tab.removeEventListener(
+                            'lostpointercapture',
+                            cleanup,
+                          );
+                          useDockDrag.setState({ drag: undefined });
+                        };
+                        const up = (event: PointerEvent) => {
+                          cleanup();
+                          if (!moved) {
                             tabs.activate(scope);
                             showWorkspace();
-                            focus(ps[0]?.replace(/^terminal:/, '') ?? '');
+                            focus(panel?.replace(/^terminal:/, '') ?? '');
+                            return;
                           }
-                          useDockDrag.setState({ drag: undefined });
+                          const target = document
+                            .elementFromPoint(event.clientX, event.clientY)
+                            ?.closest<HTMLElement>('[data-vault-scope]')
+                            ?.dataset.vaultScope;
+                          if (target && target !== scope) {
+                            tabs.reorder(scope, target);
+                            return;
+                          }
+                          const dest = dropAt(event);
+                          if (
+                            dest &&
+                            tabs.merge(
+                              scope,
+                              panel,
+                              dest.target,
+                              dest.groupId,
+                              dest.edge,
+                            )
+                          ) {
+                            showWorkspace();
+                            focus(panel.replace(/^terminal:/, ''));
+                          }
                         };
-                        const cancel = () => {
-                          window.removeEventListener('pointermove', move);
-                          window.removeEventListener('pointerup', up);
-                          window.removeEventListener('pointercancel', cancel);
-                          window.removeEventListener('blur', cancel);
-                          useDockDrag.setState({ drag: undefined });
-                        };
-                        window.addEventListener('pointermove', move);
-                        window.addEventListener('pointerup', up, {
-                          once: true,
-                        });
-                        window.addEventListener('pointercancel', cancel, {
-                          once: true,
-                        });
-                        window.addEventListener('blur', cancel, { once: true });
+                        tab.addEventListener('pointermove', move);
+                        tab.addEventListener('pointerup', up);
+                        tab.addEventListener('lostpointercapture', cleanup);
                       }}
                     >
                       <span className="terminal-tab-icon">
@@ -1152,7 +1173,7 @@ export function Vault({
             <VaultLogs inventory={inventory} />
           ) : null}
         </div>
-        <div className="vault-session-workspace" hidden={!workspace}>
+        <div className="vault-session-workspace" hidden={!workspace || !tree}>
           <div className="vault-session-body">
             <div className="vault-terminal-dock">
               {tree && (

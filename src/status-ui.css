@@ -138,6 +138,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.status-bar > button[data-status='Sessions'] svg:nth-of-type(2) {
+  margin-inline-start: 4px;
+}
 .status-bar > button[data-status='Project'] {
   color: var(--vault-ink);
 }
@@ -627,4 +630,101 @@
   .status-bar .status-context-path {
     max-width: 140px;
   }
+}
+
+.status-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.status-strip .status-item {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  height: 25px;
+  border-radius: 5px;
+  color: var(--vault-secondary);
+  white-space: nowrap;
+  font-size: var(--vault-text-meta);
+  font-variant-numeric: tabular-nums;
+  background: var(--vault-field);
+}
+.status-strip .status-item strong {
+  font-weight: 600;
+  color: var(--vault-ink);
+}
+.status-strip .status-item svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.status-strip .status-item > svg:nth-of-type(2) {
+  margin-inline-start: 6px;
+}
+.status-strip .status-item:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: var(--vault-selected);
+}
+.status-overview[data-density='compact'] .status-item {
+  height: 23px;
+}
+.status-overview[data-appearance='minimal'] .status-item {
+  background: transparent;
+}
+.status-host-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-strip .status-local-clock {
+  margin-inline-start: auto;
+}
+:root[data-ui-style] .connection-dashboard.status-popover {
+  width: min(580px, calc(100vw - 24px));
+}
+.connection-dashboard-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 10px;
+}
+.connection-dashboard-picker > .styled-select {
+  min-width: 0;
+  flex: 1;
+}
+.connection-summary,
+.resource-list {
+  margin-block: 12px;
+}
+.resource-list h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.resource-list dl {
+  margin: 0;
+}
+.resource-list dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--vault-divider);
+}
+.resource-list dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.resource-list dt small {
+  display: block;
+  color: var(--vault-secondary);
+}
+.resource-list dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }

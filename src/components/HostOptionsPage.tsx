@@ -42,16 +42,7 @@ export function HostOptionFrame({
         source={source}
         onClose={back}
         onBack={back}
-        actions={
-          <Button
-            size="sm"
-            className="host-option-save"
-            disabled={!valid}
-            onClick={onSave}
-          >
-            {ui('Save', '保存')}
-          </Button>
-        }
+        save={{ label: ui('Save', '保存'), disabled: !valid, action: onSave }}
         footer={footer}
       >
         {children}

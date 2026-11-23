@@ -81,6 +81,22 @@ export type RemoteSaveResult =
       durable: boolean;
     }
   | { status: 'conflict'; remote: RemoteDocument | null; reason: string };
+export interface HostMetrics {
+  cpuPercent: number;
+  memoryUsed: number;
+  memoryTotal: number;
+  primaryInterface: string | null;
+  network: { name: string; receive: number; transmit: number }[];
+  disks: { name: string; read: number; write: number }[];
+  mounts: {
+    device: string;
+    mount: string;
+    total: number;
+    used: number;
+    available: number;
+  }[];
+  gpus: { id: string; name: string; percent: number | null }[];
+}
 export interface HostInventory {
   hosts: Host[];
   warnings: string[];
@@ -221,11 +237,7 @@ export const backend = {
     call<{ localName: string; localHome: string; wslDistributions: string[] }>(
       'list_environments',
     ),
-  metrics: (hostId: string) =>
-    call<{ cpuPercent: number; memoryUsed: number; memoryTotal: number }>(
-      'sample_host',
-      { hostId },
-    ),
+  metrics: (hostId: string) => call<HostMetrics>('sample_host', { hostId }),
   readProject: async (
     hostId: string | undefined,
     root: string,

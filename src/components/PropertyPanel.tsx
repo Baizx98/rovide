@@ -1,6 +1,6 @@
 import { t, ui } from '../lib/i18n';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, Check, X } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './ui/button';
 export function useDiscardGuard(dirty: boolean) {
@@ -39,6 +39,7 @@ export function PropertyPanel({
   title,
   source,
   actions,
+  save,
   onClose,
   onBack,
   children,
@@ -47,6 +48,7 @@ export function PropertyPanel({
   title: string;
   source: string;
   actions?: ReactNode;
+  save?: { label: string; disabled?: boolean; action: () => void };
   onClose: () => void;
   onBack?: () => void;
   children: ReactNode;
@@ -87,6 +89,18 @@ export function PropertyPanel({
           <small>{source}</small>
         </div>
         {actions}
+        {save && (
+          <button
+            className="icon-button"
+            type="button"
+            title={save.label}
+            aria-label={save.label}
+            disabled={save.disabled}
+            onClick={save.action}
+          >
+            <Check size={18} aria-hidden="true" />
+          </button>
+        )}
         <button
           className="icon-button"
           title={t('关闭属性面板')}

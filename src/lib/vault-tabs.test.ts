@@ -18,6 +18,7 @@ import {
   dragNeighbor,
 } from './vault-tabs';
 import { useDockStore } from './dock-store';
+import { dockEdge } from './dock-drag';
 import { group, groups, movePanel, validDock } from './dock';
 beforeEach(() => {
   useVaultTabs.setState({ scopes: [], active: undefined, initialized: false });
@@ -162,4 +163,23 @@ it('rearranges an existing split and returns a pane to its own tab without chang
   tabs.restore(a, 'terminal:b');
   expect(useVaultTabs.getState().scopes).toHaveLength(2);
   expect(panels(useDockStore.getState().layouts[a])).toEqual(['terminal:a']);
+});
+
+it('preserves both tabs if a split target disappears before the drop', () => {
+  const tabs = useVaultTabs.getState();
+  const source = tabs.open('terminal:source');
+  const target = tabs.open('terminal:target');
+  const before = useDockStore.getState().layouts;
+  expect(
+    tabs.merge(source, 'terminal:source', target, 'removed-group', 'bottom'),
+  ).toBe(false);
+  expect(useDockStore.getState().layouts).toBe(before);
+  expect(useVaultTabs.getState().scopes).toEqual([source, target]);
+});
+
+it('uses the nearest eligible edge for drops near a corner', () => {
+  const rect = { left: 0, top: 0, width: 1000, height: 600 };
+  expect(dockEdge(rect, 70, 585)).toBe('bottom');
+  expect(dockEdge(rect, 970, 80)).toBe('right');
+  expect(dockEdge(rect, 500, 300)).toBe('center');
 });

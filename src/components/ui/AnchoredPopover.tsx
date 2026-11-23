@@ -5,11 +5,13 @@ export function AnchoredPopover({
   icon,
   children,
   active = false,
+  className = '',
 }: {
   label: string;
   icon: ReactNode;
   children: ReactNode;
   active?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -46,7 +48,7 @@ export function AnchoredPopover({
     <>
       <button
         ref={button}
-        className={`icon-button anchored-trigger ${active ? 'selected' : ''}`}
+        className={`icon-button anchored-trigger ${active ? 'selected' : ''} ${className}`}
         title={label}
         aria-label={label}
         aria-haspopup="dialog"

@@ -164,9 +164,6 @@ export function SettingsPanel({
               aria-label={ui('Search settings', '搜索设置')}
             />
           </label>
-          <span className="settings-nav-caption">
-            {ui('PERSONALIZE ROVIDE', '个性化 Rovide')}
-          </span>
           {orderedGroups.map((g) => (
             <button
               key={g.id}
@@ -175,24 +172,17 @@ export function SettingsPanel({
               onClick={() => selectSection(g.id)}
             >
               <g.icon size={16} />
-              <span>
-                {t(g.label)}
-                <small>{t(g.description)}</small>
-              </span>
+              <span>{t(g.label)}</span>
             </button>
           ))}
         </nav>
         <main>
           <header>
-            <div className="settings-eyebrow">
-              Rovide / {ui('Preferences', '偏好设置')}
-            </div>
             <h2>
               {search.trim()
                 ? ui('Search results', '搜索结果')
                 : t(group.label)}
             </h2>
-            <p>{t(group.description)}</p>
           </header>
           <div className="settings-section-scroll" key={section}>
             {search.trim() ? (
@@ -220,10 +210,7 @@ export function SettingsPanel({
               <>
                 {section === 'general' && (
                   <>
-                    <Row
-                      title={t('界面语言')}
-                      description={t('选择 Rovide 界面显示语言。')}
-                    >
+                    <Row title={t('界面语言')}>
                       <Select
                         label={t('界面语言')}
                         value={prefs.language}
@@ -280,16 +267,6 @@ export function SettingsPanel({
                         {t('重置布局')}
                       </Button>
                     </Row>
-                    <div className="settings-example">
-                      <span>{t('规划示例')}</span>
-                      <strong>{t('启动时检查更新')}</strong>
-                      <p>{t('尚未接入更新服务，此项不可操作。')}</p>
-                      <input
-                        type="checkbox"
-                        disabled
-                        aria-label={t('启动检查更新（示例）')}
-                      />
-                    </div>
                   </>
                 )}
                 {section === 'status' && (
@@ -319,12 +296,6 @@ export function SettingsPanel({
                     <section className="settings-group">
                       <header>
                         <h3>{ui('Presentation', '外观与布局')}</h3>
-                        <p>
-                          {ui(
-                            'Tune the bar to your workflow.',
-                            '调整状态栏的信息密度和视觉表现。',
-                          )}
-                        </p>
                       </header>
                       <Row title={ui('Visual treatment', '显示样式')}>
                         <Select
@@ -376,27 +347,11 @@ export function SettingsPanel({
                             ),
                           ],
                           [
-                            'statusShowIdle',
-                            ui('Show inactive services', '显示空闲服务'),
-                            ui(
-                              'Show the SFTP indicator when idle.',
-                              '空闲时显示 SFTP 指示器。',
-                            ),
-                          ],
-                          [
                             'statusShowHostAddress',
                             ui('Show host address', '显示主机地址'),
                             ui(
                               'Include the active host address in the context chip.',
                               '在当前连接旁显示主机地址。',
-                            ),
-                          ],
-                          [
-                            'statusDetailed',
-                            ui('Expanded detail cards', '丰富详情卡片'),
-                            ui(
-                              'Show connection metadata and recent operation history.',
-                              '展示连接元数据与最近操作记录。',
                             ),
                           ],
                         ] as const
@@ -498,8 +453,8 @@ export function SettingsPanel({
                         <h3>{ui('Visible items', '显示内容')}</h3>
                         <p>
                           {ui(
-                            'Every visible item opens its detail card.',
-                            '点击状态栏项目可打开相应的详情卡片。',
+                            'Status items open the connection and resource overview.',
+                            '点击状态栏可打开连接与资源概览。',
                           )}
                         </p>
                       </header>
@@ -507,11 +462,11 @@ export function SettingsPanel({
                         [
                           ['statusProject', ui('Connection', '连接')],
                           ['statusCwd', t('当前目录')],
-                          ['statusMonitor', t('监视器')],
-                          ['statusSessions', t('连接与终端数量')],
-                          ['statusDuration', t('终端时长')],
-                          ['statusSftp', t('SFTP 状态')],
-                          ['statusErrors', t('错误提示')],
+                          [
+                            'statusMonitor',
+                            ui('Live host resources', '主机实时资源'),
+                          ],
+                          ['statusDuration', ui('Connection time', '连接时长')],
                         ] as const
                       ).map(([key, label]) => (
                         <Row key={key} title={label}>
@@ -532,8 +487,8 @@ export function SettingsPanel({
                         <h3>{ui('Resource monitoring', '资源监控')}</h3>
                         <p>
                           {ui(
-                            'Sampling runs only while the monitor card is open.',
-                            '仅在打开资源卡片时采集数据。',
+                            'Samples the active SSH host or the session selected in the overview.',
+                            '采集当前 SSH 终端或概览中所选会话的资源。',
                           )}
                         </p>
                       </header>
@@ -568,10 +523,7 @@ export function SettingsPanel({
                 )}
                 {section === 'terminal' && (
                   <>
-                    <Row
-                      title={t('字体')}
-                      description={t('使用系统已有字体，不会安装字体。')}
-                    >
+                    <Row title={t('字体')}>
                       <Select
                         label={t('终端字体')}
                         value={prefs.fontFamily}
@@ -680,17 +632,6 @@ export function SettingsPanel({
                         }
                       />
                     </Row>
-                    <div className="settings-example">
-                      <span>{t('规划示例')}</span>
-                      <strong>{t('并行传输数')}</strong>
-                      <p>{t('后续接入传输队列后开放，此处仅预留设计。')}</p>
-                      <input
-                        disabled
-                        value="3"
-                        readOnly
-                        aria-label={t('并行传输数（示例）')}
-                      />
-                    </div>
                   </>
                 )}
                 {section === 'theme' && (
@@ -733,12 +674,6 @@ export function SettingsPanel({
                     </div>
                     <div className="settings-block-heading">
                       <h3>{ui('Interface style', '界面风格')}</h3>
-                      <p>
-                        {ui(
-                          'Choose the interface shape, texture, and depth.',
-                          '选择界面的形状、材质与层次。',
-                        )}
-                      </p>
                     </div>
                     <div className="interface-style-grid">
                       {interfaceStyles.map((style) => (
@@ -775,12 +710,6 @@ export function SettingsPanel({
                     </div>
                     <div className="settings-block-heading">
                       <h3>{ui('Color palette', '颜色配色')}</h3>
-                      <p>
-                        {ui(
-                          'Independent of interface style. Applies to the app, terminal, and editor.',
-                          '配色独立于界面风格，同时应用于界面、终端与编辑器。',
-                        )}
-                      </p>
                     </div>
                     <Row
                       title={ui('Default color mode', '默认明暗模式')}
@@ -902,13 +831,6 @@ export function SettingsPanel({
               </>
             )}
           </div>
-          <footer>
-            <span className="settings-saved-dot" />
-            {ui(
-              'Preferences save automatically. Account changes have a separate Save button.',
-              '偏好自动保存，账户修改请使用账户页的保存按钮。',
-            )}
-          </footer>
         </main>
       </div>
     </Modal>
