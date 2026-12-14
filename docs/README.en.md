@@ -4,17 +4,21 @@
 
 Rovide is an open-source SSH client for Windows and Android. Organize hosts, run several terminals, move files over SFTP and reconnect to the same remote shell from your phone. A Rovide account is never required.
 
+![Windows workspace with sample hosts and local CLI shortcuts](images/windows-workspace.png)
+
 <p align="center">
   <img width="30%" src="images/android-hosts.png" alt="Grouped hosts">
-  <img width="30%" src="images/android-terminal.png" alt="Reattached tmux session">
+  <img width="30%" src="images/android-terminal.png" alt="Switching between two live SSH sessions">
   <img width="30%" src="images/android-sync.png" alt="Encrypted Nutstore sync">
 </p>
 
 ## Start on Windows, continue on Android
 
 1. Save an SSH host and verify its fingerprint through a trusted channel. Import a private key under **Keychain** if needed.
-2. Choose **Persistent session**, pick a host and name the session `work`. The server must have tmux installed. Start your task and detach with `Ctrl+B`, then `D`.
-3. On Android, add the same host or sync the vault. Tap the overlapping windows icon in the host row, enter `work` and connect with the same remote user. A missing session is created automatically.
+2. Click **tmux** beside a host and name the session `work`. The server must have tmux installed. Start your task and detach with `Ctrl+B`, then `D`.
+3. On Android, add the same host or sync the vault. Tap **⋯ → 持久会话** beside the host, enter `work` and connect with the same remote user. A missing session is created automatically.
+
+On Windows, use `Ctrl+K` outside the terminal or `Ctrl+Shift+P` in a terminal to search. Use the arrow keys and Enter to open a result. Entering a new address like `dev@lab.example.org:2222` prefills a host form on either platform. On Android, tap the session counter beside the terminal keys or swipe horizontally on that button or the title bar to switch sessions.
 
 Ordinary SSH works without tmux. Windows also provides split panes, background tabs, local PowerShell, WSL and shortcuts to installed agent CLIs. Android supports direct SSH, multiple sessions, a terminal key row, local snippets and SFTP transfers via the system picker. Android currently uses a Chinese interface. It does not run a local shell or traverse jump hosts.
 

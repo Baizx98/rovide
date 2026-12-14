@@ -16,9 +16,11 @@
 
 Rovide 是一个开源 SSH 客户端。用分组整理主机，用 SFTP 传文件，用命名 tmux 会话让远程任务在断开连接后继续运行。两端可以独立使用，跨设备同步可选，无需注册 Rovide 账号。
 
+![Windows 工作台，使用示例主机展示快速连接和本地启动项](docs/images/windows-workspace.png)
+
 <p align="center">
   <img width="30%" src="docs/images/android-hosts.png" alt="Android 主机分组">
-  <img width="30%" src="docs/images/android-terminal.png" alt="通过 SSH 接回已有的 tmux 会话">
+  <img width="30%" src="docs/images/android-terminal.png" alt="Android 在两条 SSH 会话之间切换">
   <img width="30%" src="docs/images/android-sync.png" alt="在 Android 配置坚果云加密同步">
 </p>
 
@@ -26,12 +28,14 @@ Rovide 是一个开源 SSH 客户端。用分组整理主机，用 SFTP 传文�
 
 当前为 **0.1.0 开发预览**。可以从 [GitHub Actions](https://github.com/Baizx98/rovide/actions/workflows/ci.yml) 成功运行的构建中下载测试包，或[自行构建](CONTRIBUTING.md)。测试包用于试用，请保留主机和密钥的独立备份。
 
-1. **连接主机**。在「主机」点「新增主机」或「新建主机」，输入地址、端口和用户名。密码可以留空，私钥可以从「密钥」导入。首次连接请通过可信渠道核对服务器指纹。
-2. **在 Windows 启动持久会话**。点「持久会话」，选主机并命名为 `work`。在打开的终端里运行构建、训练或 Agent CLI。远端需要安装 [tmux](https://github.com/tmux/tmux)。
-3. **从 Android 接回**。同步或手动添加同一台主机。点主机行右侧的双窗口加号，填入 `work`，使用同一个远端账号连接。可以在电脑上先按 `Ctrl+B` 再按 `D` 分离。
+1. **连接主机**。在工作台输入 `dev@lab.example.org:2222` 这样的地址，回车即可预填新主机。已有的主机可按名称、分组或标签搜索。密码可以留空，私钥可以从「密钥」导入。首次连接请通过可信渠道核对服务器指纹。
+2. **在 Windows 启动持久会话**。点主机右侧的 `tmux`，将会话命名为 `work`。在打开的终端里运行构建、训练或 Agent CLI。远端需要安装 [tmux](https://github.com/tmux/tmux)。
+3. **从 Android 接回**。同步或手动添加同一台主机。点主机行右侧的「⋯ → 持久会话」，填入 `work`，使用同一个远端账号连接。可以在电脑上先按 `Ctrl+B` 再按 `D` 分离。
 4. **结束任务**。在远端 Shell 使用 `exit` 关闭当前窗格。最后一个窗格退出后，tmux 会话也会结束。再次输入相同名字会新建会话。
 
-普通 SSH 不需要 tmux。Windows 关闭标签时选择「放到后台」，可从侧栏找回本机正在运行的终端。退出程序会关闭本机进程和 SSH 连接。
+普通 SSH 不需要 tmux。Windows 关闭标签时选择「放到后台」，可从工作台的「继续会话」找回本机正在运行的终端。退出程序会关闭本机进程和 SSH 连接。
+
+**Android 单手切换**。点终端底部左侧的叠层数字按钮选择会话，或在该按钮、顶部标题栏上左右滑动。用左上角返回键可回到工作台，已打开的终端会留在「继续会话」中。
 
 Android 在连接期间启动前台服务，让你可以切换应用或选择 SFTP 文件。允许通知后，轻点会话通知即可返回终端。最后一条连接断开或从最近任务划掉应用时，服务停止。网络中断或系统回收进程仍会断开普通 SSH。需要跨设备或重启应用后继续的任务请使用命名会话，服务器重启后需自行重新启动任务。
 
@@ -49,11 +53,13 @@ Android 在连接期间启动前台服务，让你可以切换应用或选择 SF
 | 加密同步 | 坚果云和兼容的 WebDAV 服务 | 坚果云 |
 | 命令片段 | 本机保存 | 本机保存，插入后手动执行 |
 
-Windows 在侧栏选「终端」即可选择目录，启动 PowerShell、WSL 或已安装的 Codex、Claude Code、Gemini CLI。WSL 请填写 Linux 绝对路径。
+在 Windows 工作台，点击「快速启动」右侧的目录可切换工作路径。选 PowerShell、WSL 或已安装的 Codex、Claude Code、Gemini CLI 即可启动。WSL 请填写 Linux 绝对路径。
 
 | Windows 快捷键 | 操作 |
 | --- | --- |
-| `Ctrl+Shift+T` | 打开终端启动页，Esc 返回 |
+| `Ctrl+K` | 在工作台和资料库快速查找，终端内保留 Shell 快捷键 |
+| `Ctrl+Shift+P` | 在终端内查找会话、主机或启动项，方向键选择，Enter 打开 |
+| `Ctrl+Shift+T` | 打开工作台，清空搜索后 Esc 返回原终端 |
 | `Ctrl+PageUp` / `Ctrl+PageDown` | 切换标签 |
 | `Ctrl+Shift+D` / `Ctrl+Shift+E` | 左右或上下分屏 |
 | `Ctrl+Shift+N` | 聚焦下一个窗格 |
@@ -64,7 +70,7 @@ Windows 在侧栏选「终端」即可选择目录，启动 PowerShell、WSL 或
 **手动同步会包含保存的密码和托管私钥。** 首次使用建议先用一条测试主机验证下载，再加入常用凭据。
 
 1. 按[坚果云官方说明](https://help.jianguoyun.com/?p=2064)生成第三方应用密码。建议每台设备单独生成。
-2. 在 Windows 侧栏点「坚果云同步」，输入账号与应用密码，验证并保存。启用同步，为资料库设置独立的加密口令，至少 12 个字符。预览本地和云端差异后再确认。
+2. 在 Windows 侧栏点「同步」，输入账号与应用密码，验证并保存。启用同步，为资料库设置独立的加密口令，至少 12 个字符。预览本地和云端差异后再确认。
 3. 在 Android 点「坚果云」，输入同一账号、该设备的应用密码和相同的加密口令。预览后逐条解决冲突，再确认同步。
 4. 在任一设备修改资料后，先在该设备同步，再到另一端同步。手机上的删除也可能传播到电脑，请检查预览中的删除项目。
 
