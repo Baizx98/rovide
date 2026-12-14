@@ -53,7 +53,9 @@ Android 在连接期间启动前台服务，让你可以切换应用或选择 SF
 | 加密同步 | 坚果云和兼容的 WebDAV 服务 | 坚果云 |
 | 命令片段 | 本机保存 | 本机保存，插入后手动执行 |
 
-在 Windows 工作台，点击「快速启动」右侧的目录可切换工作路径。选 PowerShell、WSL 或已安装的 Codex、Claude Code、Gemini CLI 即可启动。WSL 请填写 Linux 绝对路径。
+Windows 新建本地终端或 Agent 会话默认从用户主目录启动。在「设置 → 通用 → 默认工作目录」选择已有目录，或点「重置」恢复默认值。工作台「快速启动」右侧的目录可临时切换路径。选 PowerShell、WSL 或已安装的 Codex、Claude Code、Gemini CLI 即可启动。WSL 请填写 Linux 绝对路径。
+
+按 `Ctrl+,` 打开[设置](docs/images/windows-settings.png)，在「主题与外观」悬停预览配色、点击应用。点击底部「会话」查看[连接与资源](docs/images/windows-sessions.png)，单击会话看详情，双击切回终端。右下角的滑杆按钮可自定义状态栏。
 
 | Windows 快捷键 | 操作 |
 | --- | --- |

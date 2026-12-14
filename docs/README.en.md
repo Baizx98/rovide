@@ -12,6 +12,8 @@ Rovide is an open-source SSH client for Windows and Android. Organize hosts, run
   <img width="30%" src="images/android-sync.png" alt="Encrypted Nutstore sync">
 </p>
 
+Windows terminals and local agents start in your home directory. Use Settings → General → Default folder to choose an existing folder or reset it. Press `Ctrl+,` to [preview colors](images/windows-settings.png) and change the workspace layout. Click [Sessions](images/windows-sessions.png) in the footer to inspect a connection, or double-click a session to switch to it.
+
 ## Start on Windows, continue on Android
 
 1. Save an SSH host and verify its fingerprint through a trusted channel. Import a private key under **Keychain** if needed.
