@@ -1,59 +1,78 @@
+<div align="center">
+
+<img src="public/rovide.svg" width="64" alt="Rovide">
+
 # Rovide
 
-Rovide 是面向 Windows 的终端、SSH 主机管理与 SFTP 客户端。
+**在电脑上启动远程任务，在手机上接着用。**
 
-Tauri 2 · Rust · React · TypeScript · xterm.js
+[![CI](https://github.com/Baizx98/rovide/actions/workflows/ci.yml/badge.svg)](https://github.com/Baizx98/rovide/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT-087664)](LICENSE)
+![Platforms](https://img.shields.io/badge/Windows%20%2B%20Android-SSH-152831)
 
-## 当前功能
+[快速开始](#快速开始) · [坚果云同步](#坚果云同步) · [构建与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [English](docs/README.en.md)
 
-- SSH Vault 启动后显示主机列表，提供搜索、分组、标签、ProxyJump 和本机 SSH Config 读取。顶部的 SSH Vault 菜单可进入密钥、命令片段与操作日志。
-- 顶栏的 `+` 或主菜单的“新建终端”可打开 PowerShell、已安装的 WSL 发行版或 SSH 主机。终端支持多标签、拖放分屏与重新连接。
-- SFTP 支持浏览目录、打开和编辑远程文件、上传和下载，并可跟随 SSH 终端目录。
-- 底部状态栏提供连接详情、会话切换、终端时长、资源监视、SFTP 传输和错误信息。
-- 设置支持终端外观、语言、状态栏、SFTP 和 WebDAV。加密同步包含应用管理的 Host、密钥和身份，详见 [WebDAV 云同步](docs/webdav-sync-design.md)。
+</div>
 
-## 产品方向
+Rovide 是一个开源 SSH 客户端。用分组整理主机，用 SFTP 传文件，用命名 tmux 会话让远程任务在断开连接后继续运行。两端可以独立使用，跨设备同步可选，无需注册 Rovide 账号。
 
-本地和远程 Agent 开发使用 Orca。Rovide 聚焦终端、SFTP、Host 管理与云同步，移动端及跨端同步留待后续开发。原 Agent Workspace 版本保存在本地分支 `codex/backup-workspace`。
+<p align="center">
+  <img width="30%" src="docs/images/android-hosts.png" alt="Android 主机分组">
+  <img width="30%" src="docs/images/android-terminal.png" alt="通过 SSH 接回已有的 tmux 会话">
+  <img width="30%" src="docs/images/android-sync.png" alt="在 Android 配置坚果云加密同步">
+</p>
 
-## 启动
+## 快速开始
 
-需要 Node.js 22.12+、pnpm 11、Rust stable（MSVC）、Visual Studio C++ 桌面开发组件、Windows SDK 和 WebView2。安装 Rust 后须重开终端以刷新 PATH。
+当前为 **0.1.0 开发预览**。可以从 [GitHub Actions](https://github.com/Baizx98/rovide/actions/workflows/ci.yml) 成功运行的构建中下载测试包，或[自行构建](CONTRIBUTING.md)。测试包用于试用，请保留主机和密钥的独立备份。
 
-```powershell
-pnpm install
-pnpm tauri dev
-```
+1. **连接主机**。在「主机」点「新增主机」或「新建主机」，输入地址、端口和用户名。密码可以留空，私钥可以从「密钥」导入。首次连接请通过可信渠道核对服务器指纹。
+2. **在 Windows 启动持久会话**。点「持久会话」，选主机并命名为 `work`。在打开的终端里运行构建、训练或 Agent CLI。远端需要安装 [tmux](https://github.com/tmux/tmux)。
+3. **从 Android 接回**。同步或手动添加同一台主机。点主机行右侧的双窗口加号，填入 `work`，使用同一个远端账号连接。可以在电脑上先按 `Ctrl+B` 再按 `D` 分离。
+4. **结束任务**。在远端 Shell 使用 `exit` 关闭当前窗格。最后一个窗格退出后，tmux 会话也会结束。再次输入相同名字会新建会话。
 
-独立桌面可执行文件（不生成安装包）：
+普通 SSH 不需要 tmux。Windows 关闭标签时选择「放到后台」，可从侧栏找回本机正在运行的终端。退出程序会关闭本机进程和 SSH 连接。Android 进入后台后可能被系统回收。需要跨设备或跨应用重启保留的任务请使用命名会话，服务器重启后需自行重新启动任务。
 
-```powershell
-pnpm desktop:build
-```
+## 平台能力
 
-输出：`src-tauri/target/debug/rovide.exe`，内嵌前端资源，可以直接运行，无需 Vite 服务。正式优化构建使用 `pnpm tauri build --features custom-protocol --no-bundle`。先执行测试，再生成交付构建：Cargo 集成测试可能重建同目录下的开发版二进制。
+| 功能 | Windows | Android |
+| --- | --- | --- |
+| SSH 与主机管理 | 主机、分组、标签、身份、只读 SSH Config | 增删改、分组、搜索、读取同步身份 |
+| 密钥 | 导入、生成、托管 | 从文件导入、选择、同步、移除 |
+| 终端复用 | 多标签、拖动分屏、后台运行 | 多会话切换、触屏快捷键 |
+| 持久任务 | 创建或接回命名 tmux 会话 | 创建或接回命名 tmux 会话 |
+| SFTP | 浏览、上传、下载、远程编辑 | 浏览、通过系统文件选择器上传和下载 |
+| 本地终端 | PowerShell、WSL、Agent CLI 快捷启动 | 仅远程 SSH |
+| 跳板与代理 | 支持主机链与代理 | 仅直连，遇到代理配置会停止 |
+| 加密同步 | 坚果云和兼容的 WebDAV 服务 | 坚果云 |
+| 命令片段 | 本机保存 | 本机保存，插入后手动执行 |
 
-`pnpm dev` 仅用于浏览器 UI 预览，不会提供本机 SSH、密钥或远程文件能力。
+Windows 在侧栏选「终端」即可选择目录，启动 PowerShell、WSL 或已安装的 Codex、Claude Code、Gemini CLI。WSL 请填写 Linux 绝对路径。
 
-## 验证
+| Windows 快捷键 | 操作 |
+| --- | --- |
+| `Ctrl+Shift+T` | 打开终端启动页，Esc 返回 |
+| `Ctrl+PageUp` / `Ctrl+PageDown` | 切换标签 |
+| `Ctrl+Shift+D` / `Ctrl+Shift+E` | 左右或上下分屏 |
+| `Ctrl+Shift+N` | 聚焦下一个窗格 |
+| `Ctrl+Shift+W` | 关闭当前窗格 |
 
-```powershell
-pnpm build
-pnpm test
-cargo test --manifest-path src-tauri/Cargo.toml
-```
+## 坚果云同步
 
-在用户明确授权的服务器上运行 SSH 验收（不会修改远端授权文件）：
+**手动同步会包含保存的密码和托管私钥。** 首次使用建议先用一条测试主机验证下载，再加入常用凭据。
 
-```powershell
-$env:ROVIDE_TEST_SSH_HOST = 'your-ssh-config-alias'
-cargo test --manifest-path src-tauri/Cargo.toml --test ssh_acceptance -- --include-ignored --test-threads=1
-```
+1. 按[坚果云官方说明](https://help.jianguoyun.com/?p=2064)生成第三方应用密码。建议每台设备单独生成。
+2. 在 Windows 侧栏点「坚果云同步」，输入账号与应用密码，验证并保存。启用同步，为资料库设置独立的加密口令，至少 12 个字符。预览本地和云端差异后再确认。
+3. 在 Android 点「坚果云」，输入同一账号、该设备的应用密码和相同的加密口令。预览后逐条解决冲突，再确认同步。
+4. 在任一设备修改资料后，先在该设备同步，再到另一端同步。手机上的删除也可能传播到电脑，请检查预览中的删除项目。
 
-测试包括真实 SSH 和 PowerShell PTY、中文、远程目录、终端 resize、退出码、密钥生成、项目读取、路径边界和 SSH 资源指标。密钥生成测试只使用临时目录。
+云端文件为 `https://dav.jianguoyun.com/dav/rovide/vault.enc`。主机、身份和托管凭据使用 AES-256-GCM 加密。加密口令不随资料库上传，遗失后无法代为恢复。终端滚动记录、运行中的进程、主机信任记录、片段和界面偏好都留在各自设备上。
 
-## 配置与运行时
+如果服务端拒绝条件写入或缺少强 ETag，客户端会停止写入。协议已用本地 WebDAV 服务和双向加密样本测试，真实坚果云账号仍需实测。详见[协议与恢复](docs/webdav-sync-design.md)。
 
-- 主机配置存于应用独立的 `connections.json`。系统 SSH Config 中的主机由应用只读加载。
-- 既有 SSH Vault 标签与终端设置继续使用原来的本地配置。旧 Workspace 保存的终端可从状态栏的会话列表打开，重新连接后恢复交互。
-- 退出应用会关闭终端进程。重启后保留标签，连接可手动恢复。
+## 开发与反馈
+
+- [构建、测试与提交变更](CONTRIBUTING.md)
+- [报告问题](https://github.com/Baizx98/rovide/issues) · [安全问题处理](SECURITY.md)
+- Windows 使用 Tauri、Rust、React 和 xterm.js，Android 使用 Java、JSch、OkHttp 和本地打包的 React / xterm.js。
+- 源代码按 [MIT 许可证](LICENSE) 发布。第三方组件保留各自的许可证，见 [licenses](licenses/)。

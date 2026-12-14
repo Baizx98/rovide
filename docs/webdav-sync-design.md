@@ -1,6 +1,14 @@
 # Rovide WebDAV 云同步
 
-2026-11-13，首版实现说明。
+本文说明 Windows 端的同步协议及 Android 客户端的兼容范围。
+
+## Android 客户端
+
+Android 使用同一个 v1 快照、固定目录、口令派生参数和关联数据。手机仅连接坚果云 HTTPS 端点。账号名和上次同步时间保存在设备资料库中，应用密码和加密口令每次同步重新输入。私钥通过系统文件选择器导入，设备资料使用 Android Keystore 的 AES 密钥加密，写入应用私有目录。
+
+两端都通过记录 ID 合并。Android 在本机加密保存上次同步的记录，Windows 保存记录摘要。手机能使用同步的身份和托管密钥，保留桌面专用配置，遇到跳板或代理会拒绝直连。命令片段、设备信任记录、运行中的终端和滚动内容不进入快照。
+
+仓库中的 `fixtures/android-vault-v1.json` 和 `fixtures/windows-vault-v1.json` 分别由 Java 与 Rust 生成。Java 测试验证两份样本，Rust 测试验证 Java 样本。Android 的 MockWebServer 测试覆盖初次上传、回读、第二台设备下载及并发写入被拒绝。
 
 ## 使用流程
 
