@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -38,6 +39,39 @@ public final class MainActivity extends Activity {
     private WebView view;
     private JSONObject transfer;
     private volatile boolean destroyed;
+    private boolean serviceRunning;
+
+    private void refreshSessionService() {
+        if (destroyed) return;
+        Intent intent = new Intent(this, SessionService.class);
+        if (sessions.isEmpty()) {
+            if (serviceRunning) stopService(intent);
+            serviceRunning = false;
+        } else if (!serviceRunning) {
+            // Invoked while the activity is visible. Android can reject starts during a transition.
+            try {
+                startForegroundService(intent);
+                serviceRunning = true;
+            } catch (IllegalStateException ignored) {
+                // onResume retries while any sessions remain open.
+            }
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshSessionService();
+    }
+
+    private void offerNotification() {
+        if (destroyed || !hasWindowFocus() || android.os.Build.VERSION.SDK_INT < 33) return;
+        String permission = android.Manifest.permission.POST_NOTIFICATIONS;
+        SharedPreferences prefs = getSharedPreferences("notification", MODE_PRIVATE);
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("asked",false)) {
+            prefs.edit().putBoolean("asked",true).apply();
+            requestPermissions(new String[]{permission}, 23);
+        }
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -118,7 +152,10 @@ public final class MainActivity extends Activity {
 
     private SshConnection.Frontend frontend(String id) {
         return new SshConnection.Frontend() {
-            public void event(String type, String data) { emit(id, type, data); }
+            public void event(String type, String data) {
+                emit(id, type, data);
+                if ("connected".equals(type)) runOnUiThread(MainActivity.this::offerNotification);
+            }
             public String prompt(String title, String message, boolean secret) throws Exception {
                 return promptUser(title, message, secret);
             }
@@ -149,6 +186,7 @@ public final class MainActivity extends Activity {
                     case "connect":
                         SshConnection ssh = new SshConnection(frontend(sessionId), args.getInt("cols"), args.getInt("rows"));
                         if (sessions.putIfAbsent(sessionId, ssh) != null) return;
+                        runOnUiThread(MainActivity.this::refreshSessionService);
                         tasks.execute(() -> {
                             try {
                                 ssh.run(vault.read().getJSONObject("records"), args.getString("hostId"), args.optString("name"));
@@ -156,7 +194,10 @@ public final class MainActivity extends Activity {
                                 emit(sessionId, "error", "无法读取本地资料库");
                                 ssh.close();
                                 emit(sessionId, "exit", "");
-                            } finally { sessions.remove(sessionId, ssh); }
+                            } finally {
+                                sessions.remove(sessionId, ssh);
+                                runOnUiThread(MainActivity.this::refreshSessionService);
+                            }
                         });
                         return;
                     case "importKey": case "upload": case "download":
@@ -261,6 +302,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        if (serviceRunning) stopService(new Intent(this, SessionService.class));
         for (SshConnection ssh : sessions.values()) ssh.close();
         tasks.shutdownNow();
         view.removeJavascriptInterface("RovideNative");

@@ -18,7 +18,7 @@ Rovide is an open-source SSH client for Windows and Android. Organize hosts, run
 
 Ordinary SSH works without tmux. Windows also provides split panes, background tabs, local PowerShell, WSL and shortcuts to installed agent CLIs. Android supports direct SSH, multiple sessions, a terminal key row, local snippets and SFTP transfers via the system picker. Android currently uses a Chinese interface. It does not run a local shell or traverse jump hosts.
 
-Background sessions depend on the application process. Use remote tmux when switching networks, closing the app or moving to another device. Server reboots end ordinary tmux sessions.
+Android starts a foreground service for active connections so you can switch apps or select files. Allow notifications to return to the terminal with a tap. Closing the last connection or swiping the task away stops the service. Background sessions still depend on the app process and network. Use remote tmux when switching networks, closing the app or moving to another device. Server reboots end ordinary tmux sessions.
 
 ## Encrypted sync
 
