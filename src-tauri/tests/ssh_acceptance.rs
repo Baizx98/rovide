@@ -158,6 +158,8 @@ fn real_project_preview() {
 #[cfg(windows)]
 fn native_local_terminal() {
     let directory = tempfile::tempdir().unwrap();
+    // PowerShell expands Windows short paths. Verify the working directory by its contents.
+    std::fs::write(directory.path().join("cwd.txt"), "LOCAL_READY").unwrap();
     let terminals = Terminals::default();
     let (tx, rx) = mpsc::channel();
     let id = terminals
@@ -183,10 +185,7 @@ fn native_local_terminal() {
                 output.extend(data);
                 if !sent && String::from_utf8_lossy(&output).contains("PS ") {
                     terminals
-                        .write(
-                            &id,
-                            "[Console]::WriteLine('LOCAL_'+'READY'); (Get-Location).Path; exit\r",
-                        )
+                        .write(&id, "Get-Content -LiteralPath .\\cwd.txt; exit\r")
                         .unwrap();
                     sent = true;
                 }
@@ -202,7 +201,6 @@ fn native_local_terminal() {
     let text = String::from_utf8_lossy(&output);
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("LOCAL_READY"), "{text}");
-    assert!(text.contains(directory.path().to_str().unwrap()), "{text}");
 }
 
 #[test]
