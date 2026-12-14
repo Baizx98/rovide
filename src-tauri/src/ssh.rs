@@ -351,11 +351,21 @@ pub fn list_keys(store: &ConfigStore) -> Result<Vec<PublicKey>, String> {
             });
         }
     }
-    for key in store.key_records()? {
-        result.retain(|k| k.private_path != key.private_path);
-        result.push(key);
+    // A managed metadata record supersedes the directory scan, even when Windows
+    // presents short and long spellings of the same path.
+    let mut positions = std::collections::HashMap::new();
+    let mut keys = Vec::new();
+    for key in result.into_iter().chain(store.key_records()?) {
+        let path = std::fs::canonicalize(&key.private_path)
+            .unwrap_or_else(|_| std::path::PathBuf::from(&key.private_path));
+        if let Some(index) = positions.get(&path).copied() {
+            keys[index] = key;
+        } else {
+            positions.insert(path, keys.len());
+            keys.push(key);
+        }
     }
-    Ok(result)
+    Ok(keys)
 }
 
 pub fn validate_public_key(key: &str) -> Result<(), String> {

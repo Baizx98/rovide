@@ -61,11 +61,20 @@ pub(crate) fn secure_file(path: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+pub(crate) fn same_key_file(left: &str, right: &str) -> bool {
+    let (left, right) = (Path::new(left), Path::new(right));
+    left == right
+        || matches!((fs::canonicalize(left), fs::canonicalize(right)),
+        (Ok(a),Ok(b)) if a==b)
+}
 fn inspect(store: &ConfigStore, path: &Path, label: &str) -> Result<PublicKey, String> {
     if label.trim().is_empty() || label.len() > 120 || label.chars().any(char::is_control) {
         return Err("Label 需为 1–120 个字符".into());
     }
     let path = fs::canonicalize(path).map_err(|_| "密钥文件不存在或不可访问")?;
+    // Compare resolved paths before converting the Win32 extended path for ssh-keygen.
+    // The caller may have reached the same directory using a junction or an 8.3 alias.
+    let managed = fs::canonicalize(store.key_dir()).is_ok_and(|root| path.starts_with(root));
     #[cfg(windows)]
     let path = {
         let value = path.to_string_lossy();
@@ -137,15 +146,7 @@ fn inspect(store: &ConfigStore, path: &Path, label: &str) -> Result<PublicKey, S
         public_key: public.trim().into(),
         fingerprint: fingerprint.trim().into(),
         algorithm,
-        source: if path
-            .starts_with(fs::canonicalize(store.key_dir()).unwrap_or_else(|_| store.key_dir()))
-            || path.starts_with(store.key_dir())
-        {
-            "managed"
-        } else {
-            "reference"
-        }
-        .into(),
+        source: if managed { "managed" } else { "reference" }.into(),
         encrypted,
     })
 }
@@ -378,6 +379,29 @@ mod tests {
         assert!(!json.contains("PRIVATE KEY"));
         assert!(!json.contains("test-only"));
         assert_eq!(store.key_records().unwrap().len(), 1);
+    }
+    #[test]
+    fn managed_keys_are_not_reimported_through_a_directory_alias() {
+        let tmp = tempfile::tempdir().unwrap();
+        let alias = tmp.path().join("subdir");
+        fs::create_dir(&alias).unwrap();
+        let store = ConfigStore::new(alias.join("..").join("config"), tmp.path().join("home"));
+        let key = generate(&store, "alias_check", "ed25519").unwrap();
+        assert_eq!(
+            fs::canonicalize(&key.private_path).unwrap(),
+            fs::canonicalize(store.key_dir().join("alias_check")).unwrap()
+        );
+        let updated = register(
+            &store,
+            &store.key_dir().join("alias_check"),
+            "renamed",
+            false,
+        )
+        .unwrap();
+        assert_eq!(updated.id, key.id);
+        assert_eq!(ssh::list_keys(&store).unwrap().len(), 1);
+        store.remove_key(&key.id).unwrap();
+        assert!(!Path::new(&key.private_path).exists());
     }
     #[test]
     fn generated_keys_and_managed_copies_keep_metadata_separate() {

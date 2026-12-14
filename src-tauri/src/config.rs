@@ -178,12 +178,15 @@ impl ConfigStore {
     ) -> Result<crate::ssh::PublicKey, String> {
         let _guard = self.lock.lock().map_err(|e| e.to_string())?;
         let mut keys = self.key_records()?;
-        if let Some(previous) = keys.iter().find(|k| k.private_path == key.private_path) {
+        let same_file = |k: &crate::ssh::PublicKey| {
+            crate::key_vault::same_key_file(&k.private_path, &key.private_path)
+        };
+        if let Some(previous) = keys.iter().find(|k| same_file(k)) {
             if !previous.id.is_empty() {
                 key.id = previous.id.clone();
             }
         }
-        keys.retain(|k| k.private_path != key.private_path);
+        keys.retain(|k| !same_file(k));
         keys.push(key.clone());
         self.write_json("key-references.json", &keys)?;
         Ok(key)
@@ -217,6 +220,15 @@ impl ConfigStore {
         drop(f);
         fs::rename(&path, self.root.join(name)).map_err(|e| e.to_string())
     }
+    fn in_key_dir(&self, path: &Path) -> bool {
+        let Ok(root) = fs::canonicalize(self.key_dir()) else {
+            return false;
+        };
+        path.parent()
+            .and_then(|parent| fs::canonicalize(parent).ok())
+            .is_some_and(|parent| parent.starts_with(&root))
+            && (!path.exists() || fs::canonicalize(path).is_ok_and(|file| file.starts_with(root)))
+    }
     pub fn remove_key(&self, id: &str) -> Result<(), String> {
         let _guard = self.lock.lock().map_err(|e| e.to_string())?;
         let mut records = self.key_records()?;
@@ -225,7 +237,7 @@ impl ConfigStore {
             .find(|k| k.id == id)
             .ok_or("密钥不存在，请刷新列表")?;
         let path = Path::new(&key.private_path);
-        if key.source != "managed" || !path.starts_with(self.key_dir()) {
+        if key.source != "managed" || !self.in_key_dir(path) {
             return Err("本机密钥为只读来源".into());
         }
         let root = fs::canonicalize(self.key_dir()).map_err(|_| "托管密钥目录不可访问")?;
@@ -241,13 +253,21 @@ impl ConfigStore {
         let mut users: Vec<String> = self
             .read()?
             .into_iter()
-            .filter(|h| h.identity_file.as_deref() == Some(&key.private_path))
+            .filter(|h| {
+                h.identity_file
+                    .as_deref()
+                    .is_some_and(|p| crate::key_vault::same_key_file(p, &key.private_path))
+            })
             .map(|h| h.name)
             .collect();
         users.extend(
             self.identities()?
                 .into_iter()
-                .filter(|i| i.identity_file.as_deref() == Some(&key.private_path))
+                .filter(|i| {
+                    i.identity_file
+                        .as_deref()
+                        .is_some_and(|p| crate::key_vault::same_key_file(p, &key.private_path))
+                })
                 .map(|i| format!("Identity: {}", i.name)),
         );
         if !users.is_empty() {
@@ -282,7 +302,7 @@ impl ConfigStore {
             return Err("Identity 名称、用户名或密钥路径无效".into());
         }
         if let Some(path) = value.identity_file.clone() {
-            if !Path::new(&path).starts_with(self.key_dir()) {
+            if !self.in_key_dir(Path::new(&path)) {
                 value.identity_file = Some(
                     crate::key_vault::register(
                         self,
@@ -549,7 +569,7 @@ impl ConfigStore {
             }
         }
         if let Some(path) = host.identity_file.clone() {
-            if !Path::new(&path).starts_with(self.key_dir()) {
+            if !self.in_key_dir(Path::new(&path)) {
                 host.identity_file = Some(
                     crate::key_vault::register(
                         self,

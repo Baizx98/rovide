@@ -601,11 +601,17 @@ mod tests {
         store
             .write_json("key-references.json", &vec![key.clone()])
             .unwrap();
-        assert_eq!(
-            ssh::list_keys(&store).unwrap().len(),
-            2,
-            "fixture exercises the two path spellings"
+        assert_ne!(
+            key.private_path,
+            store.key_dir().join("fixture").display().to_string()
         );
+        let visible = ssh::list_keys(&store).unwrap();
+        assert_eq!(
+            visible.len(),
+            1,
+            "alternate paths must share a single key entry"
+        );
+        assert_eq!(visible[0].id, key.id);
         let local = capture(&store, &AtomicBool::new(false)).unwrap();
         assert_eq!(local.snapshot.records.len(), 1);
         assert!(local
