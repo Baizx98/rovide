@@ -408,9 +408,10 @@ impl SyncManager {
             let response=client.request("GET",&format!("{}vault.enc",directory(&account.endpoint)?),None,&[],true)?;
             let cloud_exists=response.code==200;
             let remote=match response.code {
+                404 if state.revision.is_some()=>return Err("云端资料库已丢失，请检查账号或恢复云端文件。未修改本地数据。".into()),
                 404=>Snapshot {version:1,..Default::default()},
                 200=>{
-                    transport::strong_etag(response.etag.as_deref())?;
+                    transport::write_validator(&account.endpoint,response.etag.as_deref())?;
                     self.phase("decrypting");
                     let bytes=crypto::open(&response.body,&phrase)?;
                     let value: Snapshot=serde_json::from_slice(&bytes).map_err(|_|"云端快照结构无效")?;
@@ -546,13 +547,13 @@ impl SyncManager {
                 if ![201, 204].contains(&created.code) {
                     return Err("服务不允许创建同步文件".to_string());
                 }
-                let rejected = client.request(
-                    "PUT",
-                    &probe,
-                    Some(b"conditional check"),
-                    &[("If-Match", "\"rovide-invalid-revision\"")],
-                    true,
-                )?;
+                let invalid = match plan.etag.as_deref() {
+                    _ if plan.remote.revision.is_empty() => ("If-None-Match", "*"),
+                    Some(tag) if !tag.starts_with('"') => ("If-Match", "rovide-invalid-revision"),
+                    _ => ("If-Match", "\"rovide-invalid-revision\""),
+                };
+                let rejected =
+                    client.request("PUT", &probe, Some(b"conditional check"), &[invalid], true)?;
                 if rejected.code != 412 {
                     return Err("服务未正确支持条件写入，已停止同步以避免覆盖其他设备".into());
                 }
@@ -571,7 +572,10 @@ impl SyncManager {
                 ]
             } else {
                 vec![
-                    ("If-Match", transport::strong_etag(plan.etag.as_deref())?),
+                    (
+                        "If-Match",
+                        transport::write_validator(&account.endpoint, plan.etag.as_deref())?,
+                    ),
                     ("Content-Type", "application/octet-stream"),
                 ]
             };

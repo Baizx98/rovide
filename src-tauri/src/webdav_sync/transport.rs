@@ -198,10 +198,33 @@ impl Client<'_> {
         })
     }
 }
-pub(super) fn strong_etag(value: Option<&str>) -> Result<&str, String> {
-    value
-        .filter(|v| v.starts_with('"') && v.ends_with('"') && !v.contains(['\r', '\n']))
-        .ok_or_else(|| "服务未提供强 ETag，无法安全提交双向同步".into())
+pub(super) fn write_validator<'a>(
+    endpoint: &str,
+    value: Option<&'a str>,
+) -> Result<&'a str, String> {
+    // Nutstore can return a bare revision and compare If-Match literally.
+    // Preserve the token exactly. Do not strip W/ or manufacture quotes.
+    let tag = value.unwrap_or_default();
+    let quoted = tag
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_graphic() && b != b'"'));
+    let nutstore = Url::parse(endpoint).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.host_str() == Some("dav.jianguoyun.com")
+            && u.port_or_known_default() == Some(443)
+    });
+    let bare = nutstore
+        && !tag.is_empty()
+        && tag.len() <= 512
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-:+=".contains(&b));
+    if quoted || bare {
+        Ok(tag)
+    } else {
+        Err("服务未提供可安全使用的 ETag，无法提交双向同步".into())
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -220,6 +243,17 @@ mod tests {
         }
         assert!(directory("https://user:secret@example.com/dav").is_err());
         assert!(directory("https://example.com/dav?path=other").is_err());
-        assert!(strong_etag(Some("W/\"abc\"")).is_err());
+    }
+    #[test]
+    fn nutstore_preserves_literal_revisions_without_accepting_weak_or_wildcard_tags() {
+        let endpoint = "https://dav.jianguoyun.com/dav/";
+        for valid in ["\"a19\"", "abc_123-456"] {
+            assert_eq!(write_validator(endpoint, Some(valid)).unwrap(), valid);
+        }
+        for invalid in ["", "*", "W/\"abc\"", "\"x\", \"y\"", "a\r\nb", "a b"] {
+            assert!(write_validator(endpoint, Some(invalid)).is_err());
+        }
+        assert!(write_validator("https://dav.jianguoyun.com.example.org/", Some("abc")).is_err());
+        assert!(write_validator("https://example.org/", Some("\"abc\"")).is_ok());
     }
 }

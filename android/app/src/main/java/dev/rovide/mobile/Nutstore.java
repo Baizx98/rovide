@@ -58,6 +58,12 @@ final class Nutstore {
         if (!response.isSuccessful()) throw new IllegalStateException("坚果云请求失败 HTTP " + response.code());
     }
 
+    static boolean validRevision(String tag) {
+        // Nutstore may compare unquoted revisions literally. Preserve the server's bytes.
+        return tag != null && (tag.matches("[a-zA-Z0-9._:+-][a-zA-Z0-9._:+=-]{0,511}") ||
+                tag.matches("\"[!#-~]+\""));
+    }
+
     static boolean equal(Object a, Object b) throws Exception {
         if (a instanceof JSONObject && b instanceof JSONObject) {
             JSONObject left = (JSONObject) a, right = (JSONObject) b;
@@ -156,15 +162,16 @@ final class Nutstore {
             JSONObject result = plan.getJSONObject("snapshot");
             VaultCodec.validate(result);
             if (!exists || !equal(result.getJSONObject("records"), cloud.getJSONObject("records"))) {
-                if (exists && (etag == null || !etag.matches("\"[^\"]+\"")))
-                    throw new IllegalStateException("服务器未提供强 ETag，已停止写入");
+                if (exists && !validRevision(etag))
+                    throw new IllegalStateException("服务器未提供可安全使用的 ETag，已停止写入");
                 byte[] encrypted = VaultCodec.encrypt(result, phrase);
                 if (!exists) try (Response r = request("MKCOL", "", new byte[0], null)) {
                     if (r.code() != 405) check(r);
                 }
                 String probe = ".conditional-" + UUID.randomUUID();
                 try (Response r = request("PUT", probe, new byte[]{1}, "*")) { check(r); }
-                try (Response r = request("PUT", probe, new byte[]{2}, "\"invalid-revision\"")) {
+                String invalid = !exists ? "*" : etag.startsWith("\"") ? "\"invalid-revision\"" : "invalid-revision";
+                try (Response r = request("PUT", probe, new byte[]{2}, invalid)) {
                     if (r.code() != 412) throw new IllegalStateException("服务器未支持安全的条件写入");
                 } finally {
                     try (Response cleanup = request("DELETE", probe, null, null)) { check(cleanup); }

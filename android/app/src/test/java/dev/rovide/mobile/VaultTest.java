@@ -92,7 +92,7 @@ public class VaultTest {
             new Thread(commit).start();
             assertEquals("MKCOL",web.takeRequest(5,java.util.concurrent.TimeUnit.SECONDS).getMethod());
             assertEquals("*",web.takeRequest().getHeader("If-None-Match"));
-            assertNotNull(web.takeRequest().getHeader("If-Match"));
+            assertEquals("*",web.takeRequest().getHeader("If-None-Match"));
             assertEquals("DELETE",web.takeRequest().getMethod());
             RecordedRequest put=web.takeRequest();
             assertEquals("*",put.getHeader("If-None-Match"));
@@ -120,6 +120,25 @@ public class VaultTest {
             assertThrows(IllegalArgumentException.class,()->sync.commit(new JSONObject()));
             for(int code:new int[]{201,412,204,412})web.enqueue(new MockResponse().setResponseCode(code));
             assertThrows(IllegalStateException.class,()->sync.commit(new JSONObject().put(HOST,"local")));
+            assertEquals(0,device.state.getJSONObject("baseline").length());
+        }
+    }
+
+    @Test public void sendsBareNutstoreRevisionExactlyAndStopsOnRace() throws Exception {
+        for (String tag : new String[]{"", "*", "W/\"a\"", "\"a\", \"b\"", "a b", "x\r\nx"})
+            assertFalse(Nutstore.validRevision(tag));
+        try(MockWebServer web=new MockWebServer()){
+            web.start();
+            Memory device = new Memory("phone");
+            Nutstore sync = new Nutstore(device,web.url("/dav/rovide/").toString());
+            web.enqueue(new MockResponse().setHeader("ETag","abc_12-34")
+                    .setBody(new Buffer().write(VaultCodec.encrypt(snapshot("desktop"),PHRASE))));
+            sync.preview(account());
+            for(int code:new int[]{201,412,204,412})web.enqueue(new MockResponse().setResponseCode(code));
+            assertThrows(IllegalStateException.class,()->sync.commit(new JSONObject().put(HOST,"local")));
+            assertEquals(5,web.getRequestCount());
+            for(int i=0;i<4;i++)web.takeRequest();
+            assertEquals("abc_12-34",web.takeRequest().getHeader("If-Match"));
             assertEquals(0,device.state.getJSONObject("baseline").length());
         }
     }

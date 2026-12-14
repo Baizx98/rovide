@@ -68,7 +68,7 @@ Windows 在侧栏选「终端」即可选择目录，启动 PowerShell、WSL 或
 
 云端文件为 `https://dav.jianguoyun.com/dav/rovide/vault.enc`。主机、身份和托管凭据使用 AES-256-GCM 加密。加密口令不随资料库上传，遗失后无法代为恢复。终端滚动记录、运行中的进程、主机信任记录、片段和界面偏好都留在各自设备上。
 
-如果服务端拒绝条件写入或缺少强 ETag，客户端会停止写入。协议已用本地 WebDAV 服务和双向加密样本测试，真实坚果云账号仍需实测。详见[协议与恢复](docs/webdav-sync-design.md)。
+如果服务端忽略条件写入或无法提供可用的 ETag，客户端会停止覆盖云端快照。协议已用本地 WebDAV 服务和双向加密样本测试，真实坚果云账号仍需实测。详见[协议与恢复](docs/webdav-sync-design.md)。
 
 ## 开发与反馈
 
