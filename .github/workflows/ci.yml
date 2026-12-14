@@ -45,8 +45,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK 35
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
       - run: pnpm install --frozen-lockfile
       - run: pnpm android:web
       - run: bash android/gradlew -p android --no-daemon testDebugUnitTest lintDebug assembleDebug
