@@ -128,11 +128,11 @@ export default function Console({
     };
   }, [s.id]);
   useEffect(() => {
-    if (!visible) {
+    if (!visible || blocked) {
       ctrl.current = false;
       arm(false);
     }
-  }, [visible]);
+  }, [visible, blocked]);
   const swipe = {
     onTouchStart: (e: React.TouchEvent) => {
       const p = e.touches[0];

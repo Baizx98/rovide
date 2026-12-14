@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   Cloud,
@@ -139,8 +140,9 @@ function App() {
     show(i === snippets.length ? '新增片段' : '编辑片段');
   }
   function insert(command: string) {
-    if (!current) return;
-    show(undefined);
+    if (current?.state !== '在线') return;
+    // xterm emits onData synchronously. Close the sheet and restore input first.
+    flushSync(() => show(undefined));
     const term = terminals.get(current.id);
     term?.paste(command);
     term?.focus();
