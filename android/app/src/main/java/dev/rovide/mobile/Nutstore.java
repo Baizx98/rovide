@@ -1,0 +1,191 @@
+package dev.rovide.mobile;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import okhttp3.Credentials;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+final class Nutstore {
+    private static final String DIRECTORY = "https://dav.jianguoyun.com/dav/rovide/";
+    private final OkHttpClient client = new OkHttpClient.Builder().followRedirects(false)
+            .followSslRedirects(false).callTimeout(45, TimeUnit.SECONDS).build();
+    interface Store {
+        JSONObject read() throws Exception;
+        void save(JSONObject state) throws Exception;
+    }
+    private final Store vault;
+    private final String directory;
+    private JSONObject local, cloud;
+    private String auth, account, etag, phrase;
+    private boolean exists;
+
+    Nutstore(DeviceVault vault) { this(vault, DIRECTORY); }
+    Nutstore(Store vault, String directory) { this.vault = vault; this.directory = directory; }
+
+    private Response request(String method, String file, byte[] body, String condition) throws Exception {
+        Request.Builder request = new Request.Builder().url(directory + file).header("Authorization", auth);
+        if (condition != null) request.header(condition.equals("*") ? "If-None-Match" : "If-Match", condition);
+        return client.newCall(request.method(method, body == null ? null :
+                RequestBody.create(MediaType.parse("application/octet-stream"), body)).build()).execute();
+    }
+
+    private static byte[] data(Response response) throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (InputStream input = response.body().byteStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (output.size() + count > 64 * 1024 * 1024) throw new IllegalArgumentException("快照过大");
+                output.write(buffer, 0, count);
+            }
+        }
+        return output.toByteArray();
+    }
+
+    private static void check(Response response) {
+        if (response.code() == 412) throw new IllegalStateException("云端已变更，请重新预览");
+        if (!response.isSuccessful()) throw new IllegalStateException("坚果云请求失败 HTTP " + response.code());
+    }
+
+    static boolean equal(Object a, Object b) throws Exception {
+        if (a instanceof JSONObject && b instanceof JSONObject) {
+            JSONObject left = (JSONObject) a, right = (JSONObject) b;
+            if (left.length() != right.length()) return false;
+            for (Iterator<String> it = left.keys(); it.hasNext();) {
+                String key = it.next();
+                if (!right.has(key) || !equal(left.get(key), right.get(key))) return false;
+            }
+            return true;
+        }
+        if (a instanceof JSONArray && b instanceof JSONArray) {
+            JSONArray left = (JSONArray) a, right = (JSONArray) b;
+            if (left.length() != right.length()) return false;
+            for (int i = 0; i < left.length(); i++) if (!equal(left.get(i), right.get(i))) return false;
+            return true;
+        }
+        return java.util.Objects.equals(a, b);
+    }
+
+    static JSONObject merge(JSONObject state, JSONObject cloud, JSONObject choices) throws Exception {
+        JSONObject base = state.getJSONObject("baseline"), local = state.getJSONObject("records");
+        JSONObject remote = cloud.getJSONObject("records"), merged = new JSONObject();
+        Set<String> deleted = new HashSet<>(), ids = new java.util.TreeSet<>();
+        JSONArray tombstones = cloud.getJSONArray("deleted"), changes = new JSONArray();
+        for (int i = 0; i < tombstones.length(); i++) deleted.add(tombstones.getString(i));
+        for (JSONObject records : new JSONObject[]{base, local, remote})
+            for (Iterator<String> it = records.keys(); it.hasNext();) ids.add(it.next());
+        for (String id : ids) {
+            JSONObject left = local.optJSONObject(id), right = remote.optJSONObject(id);
+            JSONObject before = base.optJSONObject(id);
+            JSONObject selected = left;
+            if (!equal(left, right)) {
+                boolean conflict = before == null ? (left != null && (right != null || deleted.contains(id)))
+                        : !equal(left, before) && !equal(right, before);
+                boolean upload = conflict ? "local".equals(choices.optString(id)) : !equal(before, left);
+                selected = upload ? left : right;
+                changes.put(new JSONObject().put("id", id).put("name", (left != null ? left : right).getString("name"))
+                        .put("action", conflict ? "冲突" : selected == null ? (upload ? "删除云端" : "删除本地")
+                                : upload ? "上传" : "下载"));
+            }
+            if (selected == null) deleted.add(id);
+            else {
+                merged.put(id, selected);
+                deleted.remove(id);
+            }
+        }
+        return new JSONObject().put("changes", changes).put("snapshot", new JSONObject()
+                .put("version", 1).put("revision", UUID.randomUUID().toString()).put("records", merged)
+                .put("deleted", new JSONArray(deleted)));
+    }
+
+    synchronized JSONArray preview(JSONObject args) throws Exception {
+        clear();
+        String username = args.getString("account").trim();
+        String secret = args.getString("appPassword");
+        String pass = args.getString("phrase");
+        if (username.isEmpty() || username.contains(":") || secret.isEmpty() || pass.codePointCount(0,pass.length()) < 12)
+            throw new IllegalArgumentException("请填写坚果云账号、应用密码和至少 12 个字符的加密口令");
+        local = vault.read();
+        account = username;
+        auth = Credentials.basic(username, secret, java.nio.charset.StandardCharsets.UTF_8);
+        if (!username.equals(local.optString("account"))) local.put("baseline", new JSONObject());
+        try (Response r = request("GET", "vault.enc", null, null)) {
+            exists = r.code() != 404;
+            if (exists) {
+                check(r);
+                etag = r.header("ETag");
+                cloud = VaultCodec.decrypt(data(r), pass);
+            } else {
+                if (local.getJSONObject("baseline").length() > 0)
+                    throw new IllegalStateException("云端资料库已丢失，请检查账号或恢复云端文件");
+                cloud = new JSONObject().put("records", new JSONObject()).put("deleted", new JSONArray());
+            }
+            JSONArray changes = merge(local, cloud, new JSONObject()).getJSONArray("changes");
+            phrase = pass;
+            return changes;
+        } catch (Exception e) {
+            clear();
+            throw e;
+        }
+    }
+
+    synchronized void commit(JSONObject choices) throws Exception {
+        if (phrase == null) throw new IllegalStateException("请重新预览");
+        synchronized (vault) {
+            if (!equal(local.getJSONObject("records"), vault.read().getJSONObject("records")))
+                throw new IllegalStateException("本地已变更，请重新预览");
+            JSONObject plan = merge(local, cloud, choices);
+            JSONArray changes = plan.getJSONArray("changes");
+            for (int i = 0; i < changes.length(); i++) {
+                JSONObject change = changes.getJSONObject(i);
+                if ("冲突".equals(change.getString("action")) &&
+                        !choices.optString(change.getString("id")).matches("local|cloud"))
+                    throw new IllegalArgumentException("请解决所有冲突");
+            }
+            JSONObject result = plan.getJSONObject("snapshot");
+            VaultCodec.validate(result);
+            if (!exists || !equal(result.getJSONObject("records"), cloud.getJSONObject("records"))) {
+                if (exists && (etag == null || !etag.matches("\"[^\"]+\"")))
+                    throw new IllegalStateException("服务器未提供强 ETag，已停止写入");
+                byte[] encrypted = VaultCodec.encrypt(result, phrase);
+                if (!exists) try (Response r = request("MKCOL", "", new byte[0], null)) {
+                    if (r.code() != 405) check(r);
+                }
+                String probe = ".conditional-" + UUID.randomUUID();
+                try (Response r = request("PUT", probe, new byte[]{1}, "*")) { check(r); }
+                try (Response r = request("PUT", probe, new byte[]{2}, "\"invalid-revision\"")) {
+                    if (r.code() != 412) throw new IllegalStateException("服务器未支持安全的条件写入");
+                } finally {
+                    try (Response cleanup = request("DELETE", probe, null, null)) { check(cleanup); }
+                }
+                try (Response r = request("PUT", "vault.enc", encrypted, exists ? etag : "*")) { check(r); }
+                try (Response r = request("GET", "vault.enc", null, null)) {
+                    check(r);
+                    if (!equal(result, VaultCodec.decrypt(data(r), phrase)))
+                        throw new IllegalStateException("云端校验失败，请重新预览");
+                }
+            }
+            JSONObject state = vault.read();
+            state.put("records", result.getJSONObject("records")).put("baseline", result.getJSONObject("records"))
+                    .put("account", account).put("lastSync", System.currentTimeMillis());
+            vault.save(state);
+            clear();
+        }
+    }
+
+    synchronized void clear() {
+        auth = phrase = account = etag = null;
+        local = cloud = null;
+    }
+}

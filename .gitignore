@@ -5,6 +5,11 @@ src-tauri/gen/
 *.local
 .DS_Store
 artifacts/
+android/.gradle/
+android/**/build/
+android/local.properties
+android/*.jks
+android/*.keystore
 *.tsbuildinfo
 src-tauri/icons/android/
 src-tauri/icons/ios/

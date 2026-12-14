@@ -90,6 +90,26 @@ pub(super) fn open(bytes: &[u8], phrase: &str) -> Result<Zeroizing<Vec<u8>>, Str
 mod tests {
     use super::*;
     #[test]
+    fn reads_android_encrypted_host() {
+        use super::super::data::{validate, Snapshot};
+        let envelope = include_bytes!("../../../fixtures/android-vault-v1.json");
+        let phrase = "跨端测试-fixture-v1";
+        let bytes = open(envelope, phrase).unwrap();
+        let snapshot: Snapshot = serde_json::from_slice(&bytes).unwrap();
+        validate(&snapshot).unwrap();
+        let host = &snapshot.records["host:11111111-2222-4333-8444-555555555555"];
+        assert_eq!(host.name, "工作站");
+        assert_eq!(host.value["host"]["port"], 2222);
+        if std::env::var("ROVIDE_GENERATE_FIXTURE").as_deref() == Ok("1") {
+            let data = serde_json::to_vec(&snapshot).unwrap();
+            std::fs::write(
+                "../fixtures/windows-vault-v1.json",
+                seal(&data, phrase).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+    #[test]
     fn encrypted_snapshot_authenticates_the_password_and_content() {
         let plain = b"PRIVATE KEY fixture";
         let bytes = seal(plain, "correct-sync-passphrase").unwrap();

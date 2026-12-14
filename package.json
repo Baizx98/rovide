@@ -9,6 +9,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "desktop:build": "tauri build --debug --features custom-protocol --no-bundle",
+    "android:web": "tsc -p tsconfig.mobile.json && vite build --config vite.android.ts",
+    "android:build": "pnpm android:web && cd android && gradlew.bat assembleDebug",
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

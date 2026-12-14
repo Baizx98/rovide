@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.rovide.mobile'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'dev.rovide.mobile'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('web')
+    packaging.resources.excludes += ['META-INF/versions/**', 'META-INF/DEPENDENCIES']
+}
+
+dependencies {
+    implementation 'com.github.mwiede:jsch:2.28.9'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.83'
+    implementation 'com.squareup.okhttp3:okhttp:3.14.9'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:3.14.9'
+}
+
+// A missing WebView bundle would otherwise produce a valid but blank APK.
+tasks.register('verifyWebAssets') {
+    doLast {
+        if (!layout.buildDirectory.file('web/index.html').get().asFile.isFile()) {
+            throw new GradleException('Run pnpm android:web from the repository root before assembling the Android app.')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'verifyWebAssets' }
