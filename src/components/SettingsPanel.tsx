@@ -85,14 +85,16 @@ function Row({
 }
 export function SettingsPanel({
   open,
+  initialSection = 'theme',
   onClose,
   inventory,
 }: {
   open: boolean;
+  initialSection?: string;
   onClose: () => void;
   inventory?: HostInventory;
 }) {
-  const [section, setSection] = useState('theme');
+  const [section, setSection] = useState(initialSection);
   const prefs = usePreferences();
   const [search, setSearch] = useState('');
   const orderedGroups = [

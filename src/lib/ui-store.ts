@@ -45,7 +45,10 @@ interface Preferences {
 export const usePreferences = create<Preferences>()(
   persist(
     (set) => ({
-      language: 'en',
+      language:
+        typeof navigator !== 'undefined' && navigator.language?.startsWith('zh')
+          ? 'zh-CN'
+          : 'en',
       interfaceStyle: 'flat',
       durationFormat: 'units',
       durationSeconds: true,
@@ -66,7 +69,7 @@ export const usePreferences = create<Preferences>()(
       toolsHeight: 146,
       environmentHeight: 180,
       vaultWidth: 220,
-      vaultCollapsed: true,
+      vaultCollapsed: false,
       sftpWidth: 300,
       hostView: 'grid',
       fontSize: 13,

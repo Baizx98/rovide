@@ -104,6 +104,31 @@ pub fn terminal_command(
     directory: Option<&str>,
     marker: &str,
 ) -> Result<CommandBuilder, String> {
+    session_command(host, directory, marker, None)
+}
+
+fn tmux_command(name: &str) -> Result<String, String> {
+    if name.is_empty()
+        || name.len() > 48
+        || name.starts_with('-')
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err("会话名仅允许 1–48 个英文字母、数字、下划线或短横线，不能以短横线开头".into());
+    }
+    Ok(format!(
+        "command -v tmux >/dev/null 2>&1 || {{ echo 'Rovide: tmux is not installed on this host. Use regular SSH.' >&2; exit 127; }}; exec tmux new-session -A -s {}",
+        shell_quote(name)
+    ))
+}
+
+pub fn session_command(
+    host: &Host,
+    directory: Option<&str>,
+    marker: &str,
+    persistent_session: Option<&str>,
+) -> Result<CommandBuilder, String> {
     let mut cmd = CommandBuilder::new(ssh_program());
     // OpenSSH sends TERM when allocating the remote PTY. A desktop launch may
     // inherit no terminal type, which leaves ncurses programs with TERM=dumb.
@@ -150,6 +175,11 @@ unset ROVIDE_BOOTSTRAP ROVIDE_ZDOTDIR"#;
         "rovide_boot=$(mktemp -d /tmp/rovide-shell.XXXXXXXX) || exec \"$SHELL\" -i; printf '%s\\n' {} > \"$rovide_boot/.zshenv\"; printf '%s\\n' {} > \"$rovide_boot/.zshrc\"; ROVIDE_ZDOTDIR=\"${{ZDOTDIR:-$HOME}}\" ROVIDE_BOOTSTRAP=\"$rovide_boot\" ZDOTDIR=\"$rovide_boot\" exec \"$SHELL\" -i",
         shell_quote(zsh_env), shell_quote(zsh_rc)
     );
+    if let Some(name) = persistent_session {
+        let attach = tmux_command(name)?;
+        cmd.arg(format!("{cd}printf '\\033]777;{marker}\\007'; {attach}"));
+        return Ok(cmd);
+    }
     // Show actual remote metadata and the available server welcome message.
     let greeting = r#"printf '\033]778;rovide-user=%s\007' "$(id -un 2>/dev/null | tr -d '[:cntrl:]' | head -c 128)"
 printf '\n\033[1;36mRovide · SSH\033[0m\n'
@@ -409,6 +439,24 @@ pub fn public_key_from_path(store: &ConfigStore, private_path: &Path) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn persistent_sessions_use_literal_names_and_reject_shell_syntax() {
+        assert!(tmux_command("rovide_1-dev")
+            .unwrap()
+            .ends_with("exec tmux new-session -A -s 'rovide_1-dev'"));
+        for name in [
+            "",
+            "-D",
+            "a:b",
+            "a.b",
+            "a;exit",
+            "x\n",
+            "$(id)",
+            &"a".repeat(49),
+        ] {
+            assert!(tmux_command(name).is_err());
+        }
+    }
     #[test]
     fn shell_arguments_are_data() {
         assert_eq!(

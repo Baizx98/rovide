@@ -7,6 +7,7 @@ import { Power, RotateCw, LoaderCircle, Unplug } from 'lucide-react';
 import { backend, desktop, type Host } from '../lib/backend';
 import {
   attachTerminal,
+  focusTerminal,
   disconnectTerminal,
   hasTerminal,
   restoreTerminal,
@@ -20,6 +21,7 @@ type TerminalProps = {
   tab: WorkTab;
   host?: Host;
   visible: boolean;
+  focused?: boolean;
   onBind: (id: string) => void;
 };
 function useTerminalControls({ tab, host, onBind }: TerminalProps) {
@@ -45,6 +47,7 @@ function useTerminalControls({ tab, host, onBind }: TerminalProps) {
     queueTerminal(tab.id, {
       type: 'ssh',
       hostId: host.id,
+      persistentSession: tab.persistentSession,
       directory: tab.directory,
     });
   };
@@ -199,12 +202,15 @@ export function TerminalView(
       );
   }, [visible, tab.id, tab.environmentKind]);
   useEffect(() => {
-    if (visible && ended) root.current?.focus({ preventScroll: true });
-  }, [visible, ended]);
-  useEffect(() => {
     if (initialized && visible && ref.current)
       return attachTerminal(tab.id, ref.current);
   }, [tab.id, initialized, visible]);
+  useEffect(() => {
+    if (!visible || !props.focused || document.querySelector('[role="dialog"]'))
+      return;
+    if (ended) root.current?.focus({ preventScroll: true });
+    else if (!progress) focusTerminal(tab.id);
+  }, [tab.id, visible, props.focused, ended, progress]);
   return (
     <div
       className={'terminal-view ' + (progress ? 'connection-layout' : '')}
@@ -482,19 +488,29 @@ export function TerminalView(
       {!progress && recovery && (
         <div
           className={'terminal-inline-notice ' + recovery.phase}
-          title={recovery.detail
-            .split(' · ')
-            .map((part) => t(part))
-            .join(' · ')}
+          title={
+            tab.persistentSession
+              ? ui(
+                  'Reconnect to the named tmux session, creating it if missing.',
+                  '接回指定的 tmux 会话。若会话不存在，将新建同名会话。',
+                )
+              : recovery.detail
+                  .split(' · ')
+                  .map((part) => t(part))
+                  .join(' · ')
+          }
           role="status"
         >
           <Unplug size={14} />
           <div>
             <strong>{t(recovery.label)}</strong>
+            {status?.status === 'error' && status.message && (
+              <span title={status.message}>{status.message}</span>
+            )}
           </div>
           {ended && (
             <>
-              {props.onEdit && (
+              {host && props.onEdit && (
                 <button className="inline-edit" onClick={props.onEdit}>
                   {ui('Edit Host', '编辑主机')}
                 </button>
@@ -504,7 +520,9 @@ export function TerminalView(
                 disabled={!desktop || !visible}
                 onClick={connect}
               >
-                {t('重连 · 新 Shell')}
+                {tab.persistentSession
+                  ? ui('Reattach · ', '接回 · ') + tab.persistentSession
+                  : t('重连 · 新 Shell')}
               </Button>
               <button
                 className="inline-close"

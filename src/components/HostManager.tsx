@@ -17,6 +17,8 @@ import {
   Network,
   ChevronRight,
   Globe,
+  Radio,
+  Cloud,
 } from 'lucide-react';
 import {
   backend,
@@ -59,6 +61,7 @@ type Props = {
   onLaunch: (r: TerminalRequest, title: string, host?: Host) => string | void;
   onReturn?: (section?: 'hosts' | 'keys') => void;
   groupFilter?: string;
+  onSync: () => void;
 };
 export function HostManager(props: Props) {
   return (
@@ -91,6 +94,7 @@ function HostLibrary({
   refresh,
   onLaunch,
   groupFilter,
+  onSync,
   onReturn,
 }: Props) {
   const collapseAction = useRef<() => boolean>(() => false);
@@ -103,6 +107,9 @@ function HostLibrary({
     (id) => panels(boardLayouts[id]).length > 1,
   );
   const [usernameHost, setUsernameHost] = useState<Host | null>(null);
+  const [persistentHost, setPersistentHost] = useState<Host>();
+  const [sessionName, setSessionName] = useState('rovide');
+  const [persistentName, setPersistentName] = useState<string>();
   const [username, setUsername] = useState('');
   const [usernameBusy, setUsernameBusy] = useState(false);
   const [usernameError, setUsernameError] = useState('');
@@ -122,7 +129,8 @@ function HostLibrary({
     (h) =>
       (!groupFilter || h.group === groupFilter) &&
       (!tags.length || tags.some((t) => h.tags?.includes(t))) &&
-      (h.name + ' ' + h.target + ' ' + (h.tags ?? []).join(' '))
+      [h.name, h.target, h.username, h.group, ...(h.tags ?? [])]
+        .join(' ')
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -135,12 +143,20 @@ function HostLibrary({
       setEditing(next);
       setPreview(next);
     });
-  const connectHost = (h: Host) => {
+  const launchHost = (h: Host, name?: string) => {
+    onLaunch(
+      { type: 'ssh', hostId: h.id, persistentSession: name },
+      name ? h.name + ' · ' + name : h.name,
+      h,
+    );
+  };
+  const connectHost = (h: Host, session?: string) => {
     if (h.id.startsWith('draft:') && !h.target) {
       open(h);
       return;
     }
     if (h.source === 'app' && !h.username && !h.identityId) {
+      setPersistentName(session);
       setUsernameHost(h);
       setUsername('');
       setUsernameError('');
@@ -150,7 +166,7 @@ function HostLibrary({
       open(h);
       return;
     }
-    onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
+    launchHost(h, session);
   };
   useEffect(() => {
     const edit = (e: Event) => {
@@ -189,6 +205,19 @@ function HostLibrary({
             collapseDraft();
         }}
       >
+        <div className="fleet-heading">
+          <h1>{groupFilter || ui('Hosts', '主机')}</h1>
+          <button
+            disabled={!desktop || hosts.length === 0}
+            onClick={() => {
+              setPersistentHost(filtered[0] ?? hosts[0]);
+              setSessionName('rovide');
+            }}
+          >
+            <Radio size={16} />
+            {ui('Persistent session', '持久会话')}
+          </button>
+        </div>
         <VaultToolbar
           query={query}
           onQuery={setQuery}
@@ -311,7 +340,16 @@ function HostLibrary({
               key={h.id}
               title={h.name}
               icon={<HostIcon host={h} size={26} />}
-              detail={<HostSummary host={h} />}
+              detail={
+                <>
+                  <HostSummary host={h} />
+                  {h.group || h.tags?.length ? (
+                    <small className="fleet-host-meta">
+                      {[h.group, ...(h.tags ?? [])].filter(Boolean).join(' · ')}
+                    </small>
+                  ) : null}
+                </>
+              }
               selected={editing?.id === h.id}
               onOpen={() => connectHost(h)}
               onEdit={() => open(h)}
@@ -320,7 +358,7 @@ function HostLibrary({
                   ? () => {
                       if (editing.id !== h.id) open(h);
                     }
-                  : undefined
+                  : () => connectHost(h)
               }
               actions={[
                 ...(boards.length
@@ -357,6 +395,13 @@ function HostLibrary({
                   action: () => connectHost(h),
                 },
                 {
+                  label: ui('Persistent session', '持久会话'),
+                  action: () => {
+                    setPersistentHost(h);
+                    setSessionName('rovide');
+                  },
+                },
+                {
                   label: ui('Edit host details', '编辑主机详情'),
                   action: () => open(h),
                 },
@@ -370,10 +415,36 @@ function HostLibrary({
             />
           ))}
         </div>
-        {!filtered.length && (
-          <p className="quiet-empty">
-            {query ? t('没有匹配的主机') : t('暂无主机')}
-          </p>
+        {!hosts.length && !editing && !draftCards.length ? (
+          <div className="fleet-empty">
+            <span className="fleet-mark">
+              <Network size={32} />
+            </span>
+            <h2>{ui('Connect your first host', '连接第一台主机')}</h2>
+            <p>
+              {ui(
+                'Add an SSH address or sync an existing vault from Nutstore.',
+                '添加 SSH 地址，或从坚果云同步已有资料库。',
+              )}
+            </p>
+            <div className="fleet-first-actions">
+              <Button disabled={!desktop} onClick={() => open({ ...blank })}>
+                <Plus size={16} />
+                {ui('Add SSH host', '添加 SSH 主机')}
+              </Button>
+              <Button variant="outline" onClick={onSync}>
+                <Cloud size={16} />
+                {ui('Sync from Nutstore', '从坚果云同步')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          !filtered.length &&
+          !editing && (
+            <p className="quiet-empty">
+              {query ? t('没有匹配的主机') : t('暂无主机')}
+            </p>
+          )
         )}
         {inventory?.warnings.map((w, i) => (
           <div key={i} className="inline-error">
@@ -410,6 +481,64 @@ function HostLibrary({
           }}
         />
       )}
+      <Modal
+        title={ui('Persistent session', '持久会话')}
+        open={!!persistentHost}
+        onClose={() => setPersistentHost(undefined)}
+        description={ui(
+          'Requires tmux on the server. Use the same host, user and name on either device to reattach.',
+          '服务器需安装 tmux。在任一设备使用相同主机、用户和会话名，即可接回任务。',
+        )}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (
+              !persistentHost ||
+              !/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}$/.test(sessionName)
+            )
+              return;
+            connectHost(persistentHost, sessionName);
+            setPersistentHost(undefined);
+          }}
+        >
+          <label className="form-field">
+            {ui('Host', '主机')}
+            <select
+              value={persistentHost?.id ?? ''}
+              onChange={(event) =>
+                setPersistentHost(
+                  hosts.find((h) => h.id === event.target.value),
+                )
+              }
+            >
+              {hosts.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name} · {h.target}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="form-field">
+            {ui('Session name', '会话名')}
+            <input
+              required
+              maxLength={48}
+              autoFocus
+              value={sessionName}
+              onChange={(e) => setSessionName(e.target.value)}
+            />
+          </label>
+          <div className="dialog-actions">
+            <Button
+              type="submit"
+              disabled={!/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}$/.test(sessionName)}
+            >
+              {ui('Create or attach', '新建或接回')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
       <Modal
         title={t('放弃编辑？')}
         description={t('尚未填写主机名称或地址。')}
@@ -471,7 +600,7 @@ function HostLibrary({
                   }));
                 await refresh();
                 setUsernameHost(null);
-                onLaunch({ type: 'ssh', hostId: h.id }, h.name, h);
+                launchHost(h, persistentName);
               })
               .catch((error) => setUsernameError(String(error)))
               .finally(() => setUsernameBusy(false));

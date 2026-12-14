@@ -9,6 +9,8 @@ import './vault-visuals.css';
 import './ui-appearance.css';
 import './status-ui.css';
 import './sync-ui.css';
+import './terminal-launcher.css';
+import './fleet.css';
 async function start() {
   await initializeStorage();
   const { default: App } = await import('./App');

@@ -127,10 +127,16 @@ export type TerminalEvent =
   | { type: 'connected' }
   | { type: 'exit'; code: number | null }
   | { type: 'error'; message: string };
+export type AgentCli = 'codex' | 'claude' | 'gemini';
 export type TerminalRequest =
-  | { type: 'local'; directory?: string }
+  | { type: 'local'; directory?: string; agent?: AgentCli }
   | { type: 'wsl'; distribution: string; directory?: string }
-  | { type: 'ssh'; hostId: string; directory?: string }
+  | {
+      type: 'ssh';
+      hostId: string;
+      directory?: string;
+      persistentSession?: string;
+    }
   | { type: 'keygen'; name: string; algorithm?: 'ed25519' | 'rsa' }
   | { type: 'upload'; hostId: string; privatePath: string };
 export async function call<T>(
@@ -270,6 +276,7 @@ export const backend = {
   removeHost: (id: string) => call<void>('remove_host', { id }),
   resolveHost: (id: string) => call<ResolvedHost>('resolve_host', { id }),
   pickPrivateKey: () => call<string | null>('pick_private_key'),
+  pickTerminalFolder: () => call<string | null>('pick_terminal_folder'),
   pickTransferPath: (save: boolean) =>
     call<string | null>('pick_transfer_path', { save }),
   registerPrivateKey: (path: string, label: string, managed = true) =>
@@ -295,6 +302,7 @@ export const backend = {
       return call<string>('open_environment', {
         ...options,
         kind: request.type,
+        agent: request.type === 'local' ? request.agent : null,
         directory: request.directory ?? null,
         distribution: request.type === 'wsl' ? request.distribution : null,
         cols,
@@ -304,6 +312,7 @@ export const backend = {
       return call<string>('connect_ssh', {
         ...options,
         hostId: request.hostId,
+        persistentSession: request.persistentSession ?? null,
         directory: request.directory ?? null,
         cols,
         rows,

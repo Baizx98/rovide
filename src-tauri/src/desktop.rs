@@ -109,17 +109,23 @@ async fn sample_host(
 #[tauri::command]
 async fn open_environment(
     terminals: tauri::State<'_, Terminals>,
+    config: tauri::State<'_, ConfigStore>,
     kind: String,
     directory: Option<String>,
     distribution: Option<String>,
+    agent: Option<String>,
     cols: u16,
     rows: u16,
     on_event: Channel<TerminalEvent>,
 ) -> Result<String, String> {
+    let home = config.home.clone();
     let terminals = terminals.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let cmd = match kind.as_str() {
-            "local" => crate::environment::local_terminal(directory.as_deref())?,
+            "local" => crate::environment::local_session(
+                directory.as_deref().or(home.to_str()),
+                agent.as_deref(),
+            )?,
             "wsl" => crate::environment::wsl_terminal(
                 &distribution.ok_or("未选择 WSL 发行版")?,
                 directory.as_deref(),
@@ -245,6 +251,7 @@ async fn connect_ssh(
     terminals: tauri::State<'_, Terminals>,
     host_id: String,
     directory: Option<String>,
+    persistent_session: Option<String>,
     cols: u16,
     rows: u16,
     on_event: Channel<TerminalEvent>,
@@ -279,7 +286,12 @@ async fn connect_ssh(
         } else {
             None
         };
-        let cmd = ssh::terminal_command(&host, directory.as_deref(), &marker)?;
+        let cmd = ssh::session_command(
+            &host,
+            directory.as_deref(),
+            &marker,
+            persistent_session.as_deref(),
+        )?;
         terminals.open_authenticated(
             cmd,
             cols,
@@ -396,6 +408,7 @@ pub fn run() {
             list_keys,
             pick_private_key,
             pick_transfer_path,
+            pick_terminal_folder,
             register_private_key,
             import_key_text,
             preview_private_key,
@@ -432,6 +445,12 @@ pub fn run() {
         });
 }
 
+#[tauri::command]
+async fn pick_terminal_folder() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(crate::key_vault::pick_folder)
+        .await
+        .map_err(|e| e.to_string())?
+}
 #[tauri::command]
 async fn pick_private_key() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(crate::key_vault::pick_file)

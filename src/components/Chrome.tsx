@@ -192,14 +192,23 @@ export function AppMenu({
 }
 export function SettingsDialog({
   open,
+  initialSection,
   onClose,
   inventory,
 }: {
   open: boolean;
+  initialSection?: string;
   onClose: () => void;
   inventory?: HostInventory;
 }) {
-  return <SettingsPanel open={open} onClose={onClose} inventory={inventory} />;
+  return (
+    <SettingsPanel
+      initialSection={initialSection}
+      open={open}
+      onClose={onClose}
+      inventory={inventory}
+    />
+  );
 }
 
 export { StatusBar } from './StatusBar';

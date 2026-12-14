@@ -42,6 +42,7 @@ vi.mock('@xterm/xterm', () => ({
       fake.terminals.push(this);
     }
     loadAddon() {}
+    attachCustomKeyEventHandler = vi.fn();
     buffer = { active: { type: 'normal' }, normal: { baseY: 0 } };
     parsed?: () => void;
     onWriteParsed(callback: () => void) {
@@ -160,7 +161,9 @@ describe('live terminal theme switching', () => {
       expect(terminal.options.scrollback).toBe(10000);
       terminal.modes.bracketedPasteMode = false;
       expect(() => pasteSnippet('theme-test', 'echo one\necho two')).toThrow(
-        'Bracketed paste',
+        usePreferences.getState().language === 'zh-CN'
+          ? '未启用括号粘贴'
+          : 'Bracketed paste',
       );
       await runSnippet('theme-test', 'echo fixture');
       expect(fake.write.mock.calls.at(-2)?.[1]).toBe('echo fixture');
@@ -292,6 +295,50 @@ it('restores saved tabs disconnected and reconnects without resetting an existin
     disposeTerminal('restored');
     expect(useTerminalStatus.getState().sessions.restored).toBeUndefined();
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('drains background output and reattaches the same terminal without rerunning its CLI', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.useFakeTimers();
+  const id = 'background-agent';
+  try {
+    const container = {
+      clientWidth: 800,
+      clientHeight: 500,
+      appendChild: vi.fn(),
+    } as unknown as HTMLElement;
+    const previousStarts = fake.start.mock.calls.length;
+    fake.start.mockResolvedValueOnce('original-session');
+    queueTerminal(id, { type: 'local', directory: 'C:\\work', agent: 'codex' });
+    const detach = attachTerminal(id, container);
+    const terminal = fake.terminals.at(-1);
+    const receive = fake.start.mock.calls.at(-1)![1];
+    await vi.advanceTimersByTimeAsync(1);
+    detach();
+    receive({ type: 'data', data: [65, 66] });
+    await vi.advanceTimersByTimeAsync(16);
+    expect(useTerminalStatus.getState().sessions[id].unread).toBe(true);
+    expect(fake.ack).toHaveBeenCalledWith('original-session', 2);
+    const release = attachTerminal(id, container);
+    expect(container.appendChild).toHaveBeenCalledWith(terminal.element);
+    expect(useTerminalStatus.getState().sessions[id].unread).toBe(false);
+    expect(fake.start).toHaveBeenCalledTimes(previousStarts + 1);
+    terminal.data('hello');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.write).toHaveBeenLastCalledWith('original-session', 'hello');
+    expect(terminal.reset).toHaveBeenCalledTimes(1);
+    release();
+  } finally {
+    disposeTerminal(id);
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

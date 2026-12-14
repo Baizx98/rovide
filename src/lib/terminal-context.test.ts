@@ -10,6 +10,17 @@ import {
   validDock,
 } from './dock';
 describe('Vault terminal navigation', () => {
+  it('accepts local drive paths from PowerShell without inheriting network or malformed paths', () => {
+    expect(terminalDirectory('file:///C:/work/%E4%B8%AD%20%23', true)).toBe(
+      'C:\\work\\中 #',
+    );
+    for (const uri of [
+      'file://host/C:/work',
+      'file:///tmp',
+      'file:///C:/work%0Dexit',
+    ])
+      expect(terminalDirectory(uri, true)).toBeUndefined();
+  });
   it('maps pointer positions to four split regions and the merge center', () => {
     const rect = { left: 100, top: 50, width: 800, height: 600 };
     expect(dockEdge(rect, 110, 350)).toBe('left');

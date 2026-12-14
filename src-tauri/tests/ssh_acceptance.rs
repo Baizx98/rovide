@@ -206,6 +206,82 @@ fn native_local_terminal() {
 }
 
 #[test]
+#[cfg(windows)]
+fn agent_returns_to_interactive_shell_and_other_pty_survives_close() {
+    use rovide_lib::environment::local_session;
+    let tmp = tempfile::tempdir().unwrap();
+    let project = tmp.path().join("工作区 & demo");
+    std::fs::create_dir(&project).unwrap();
+    std::fs::write(
+        tmp.path().join("codex.cmd"),
+        "@echo off\r\necho CLI_STARTED\r\n",
+    )
+    .unwrap();
+    assert!(local_session(None, Some("codex; exit")).is_err());
+    let terminals = Terminals::default();
+    let (tx, rx) = mpsc::channel();
+    let mut command = local_session(project.to_str(), Some("codex")).unwrap();
+    command.env(
+        "PATH",
+        std::env::join_paths([tmp.path(), std::path::Path::new(r"C:\Windows\System32")]).unwrap(),
+    );
+    let id = terminals
+        .open(
+            command,
+            120,
+            30,
+            Arc::new(move |e| tx.send(e).is_ok()),
+            None,
+        )
+        .unwrap();
+    let other = terminals
+        .open(
+            local_session(None, None).unwrap(),
+            80,
+            24,
+            Arc::new(|_| true),
+            None,
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut output = Vec::new();
+    let mut sent = false;
+    let mut code = None;
+    while Instant::now() < deadline {
+        match rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(TerminalEvent::Data { data }) => {
+                if data.windows(4).any(|w| w == b"\x1b[6n") {
+                    terminals.write(&id, "\x1b[1;1R").unwrap();
+                }
+                terminals.ack(&id, data.len());
+                output.extend(data);
+                let text = String::from_utf8_lossy(&output);
+                if !sent && text.contains("PS ") {
+                    terminals.close(&other).unwrap();
+                    terminals.resize(&id, 105, 27).unwrap();
+                    terminals
+                        .write(&id, "[Console]::WriteLine('继续'+'运行'); exit 7\r")
+                        .unwrap();
+                    sent = true;
+                }
+            }
+            Ok(TerminalEvent::Exit { code: c }) => {
+                code = c;
+                break;
+            }
+            _ => {}
+        }
+    }
+    terminals.close_all();
+    let text = String::from_utf8_lossy(&output);
+    assert_eq!(code, Some(7), "{text}");
+    assert!(text.contains("CLI_STARTED"), "{text}");
+    assert!(text.contains("继续运行"), "{text}");
+    assert!(text.contains("工作区 & demo"), "{text}");
+    assert!(text.contains("\x1b]7;file:///"), "{text}");
+}
+
+#[test]
 fn native_key_generation() {
     let directory = tempfile::tempdir().unwrap();
     let config = ConfigStore::new(directory.path().join("app"), directory.path().join("home"));

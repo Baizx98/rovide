@@ -31,11 +31,22 @@ export interface RuntimeStatus {
   alternateScreen?: boolean;
   wasConnected?: boolean;
   hasOutput?: boolean;
+  unread?: boolean;
   connectionOutput?: string;
 }
 export const useTerminalStatus = create<{
   sessions: Record<string, RuntimeStatus>;
 }>()(() => ({ sessions: {} }));
+export function isLive(status?: RuntimeStatus) {
+  return (
+    !!status && ['connecting', 'running', 'connected'].includes(status.status)
+  );
+}
+export function focusTerminal(id: string) {
+  const entry = entries.get(id);
+  if (entry && !entry.closed && entry.terminal.element?.getClientRects().length)
+    entry.terminal.focus();
+}
 function update(id: string, status: RuntimeStatus) {
   const previous = useTerminalStatus.getState().sessions[id];
   status.endedAt = ['closed', 'error'].includes(status.status)
@@ -82,6 +93,7 @@ interface Entry {
   request?: TerminalRequest;
   sessionId?: string;
   starting: boolean;
+  attached: boolean;
   hasStarted: boolean;
   closed: boolean;
   pendingAck: number;
@@ -131,6 +143,7 @@ function entryFor(id: string): Entry {
     terminal,
     fit,
     starting: false,
+    attached: false,
     hasStarted: false,
     closed: false,
     pendingAck: 0,
@@ -140,9 +153,32 @@ function entryFor(id: string): Entry {
     connectionStartLine: 0,
   };
   entries.set(id, entry);
+  terminal.attachCustomKeyEventHandler((event) => {
+    if (
+      !event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.type !== 'keydown'
+    )
+      return true;
+    if (event.code === 'KeyC' && terminal.hasSelection()) {
+      // Let WebView dispatch its native copy event to xterm instead of sending SIGINT.
+      if (event.shiftKey) {
+        event.preventDefault();
+        document.execCommand('copy');
+      }
+      return false;
+    }
+    return true;
+  });
   terminal.parser.registerOscHandler(7, (uri) => {
-    const cwd = terminalDirectory(uri);
-    if (cwd && entry!.request?.type === 'ssh')
+    const kind = entry!.request?.type;
+    const cwd = terminalDirectory(uri, kind === 'local');
+    if (
+      cwd &&
+      (kind === 'local' || kind === 'ssh' || kind === 'wsl') &&
+      useTerminalStatus.getState().sessions[id]?.cwd !== cwd
+    )
       useTerminalStatus.setState((s) => ({
         sessions: { ...s.sessions, [id]: { ...s.sessions[id], cwd } },
       }));
@@ -222,6 +258,9 @@ function entryFor(id: string): Entry {
           return backend.write(sessionId, data);
       })
       .catch((error) => {
+        if (entries.get(id) !== e || e.closed || e.generation !== generation)
+          return;
+        disconnectTerminal(id);
         update(id, {
           status: 'error',
           message: String(error),
@@ -238,20 +277,21 @@ function entryFor(id: string): Entry {
 
 export function queueTerminal(id: string, request: TerminalRequest) {
   const existing = entries.get(id);
-  if (existing?.sessionId && !existing.closed) return;
+  if (existing && !existing.closed && (existing.sessionId || existing.starting))
+    return;
   queued.set(id, request);
   if (useTerminalStatus.getState().sessions[id])
     useTerminalStatus.setState((s) => ({
       sessions: {
         ...s.sessions,
-        [id]: { ...s.sessions[id], ptyStartedAt: undefined },
+        [id]: { status: 'idle' },
       },
     }));
   update(id, {
     status: request.type === 'ssh' ? 'connecting' : 'running',
     operation: request.type,
     startedAt: Date.now(),
-    cwd: request.type === 'ssh' ? request.directory : undefined,
+    cwd: 'directory' in request ? request.directory : undefined,
     connectionOutput: '',
     hasOutput: false,
   });
@@ -267,17 +307,21 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
   entry.sessionId = undefined;
   entry.pendingAck = 0;
   entry.pendingInput = [];
+  entry.input = Promise.resolve();
   const generation = ++entry.generation;
   if (!entry.hasStarted) {
     entry.terminal.reset();
     entry.hasStarted = true;
     entry.connectionStartLine = 0;
   } else
-    entry.terminal.write('\r\n\x1b[0m\x1b[?25h', () => {
-      entry.connectionStartLine =
-        entry.terminal.buffer.normal.baseY +
-        entry.terminal.buffer.normal.cursorY;
-    });
+    entry.terminal.write(
+      '\x1b[?1049l\x1b[?2004l\x1b[!p\r\n\x1b[0m\x1b[?25h',
+      () => {
+        entry.connectionStartLine =
+          entry.terminal.buffer.normal.baseY +
+          entry.terminal.buffer.normal.cursorY;
+      },
+    );
   update(id, {
     status: request.type === 'ssh' ? 'connecting' : 'running',
     operation: request.type,
@@ -318,14 +362,19 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
           return;
         if (event.type !== 'data') flushOutput();
         if (event.type === 'data') {
+          const current = useTerminalStatus.getState().sessions[id];
           if (
             event.data.length &&
-            !useTerminalStatus.getState().sessions[id]?.hasOutput
+            (!current?.hasOutput || (!entry.attached && !current.unread))
           )
             useTerminalStatus.setState((s) => ({
               sessions: {
                 ...s.sessions,
-                [id]: { ...s.sessions[id], hasOutput: true },
+                [id]: {
+                  ...s.sessions[id],
+                  hasOutput: true,
+                  unread: !entry.attached,
+                },
               },
             }));
           if (event.data.length) {
@@ -388,17 +437,21 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
       },
     }));
     for (const data of entry.pendingInput.splice(0))
-      entry.input = entry.input.then(() => backend.write(sessionId, data));
+      entry.input = entry.input.then(() => {
+        if (!entry.closed && entry.generation === generation)
+          return backend.write(sessionId, data);
+      });
     await entry.input;
+    if (entry.closed || entry.generation !== generation) return;
     if (entry.pendingAck) {
-      void backend.ack(sessionId, entry.pendingAck);
+      void backend.ack(sessionId, entry.pendingAck).catch(() => {});
       entry.pendingAck = 0;
     }
     if (cols !== entry.terminal.cols || rows !== entry.terminal.rows)
       entry.resize(sessionId, entry.terminal.cols, entry.terminal.rows);
-    if (entry.terminal.element?.getClientRects().length) entry.terminal.focus();
   } catch (error) {
     if (entries.get(id) !== entry || entry.generation !== generation) return;
+    if (entry.sessionId && !entry.closed) disconnectTerminal(id);
     entry.closed = true;
     entry.terminal.options.disableStdin = true;
     update(id, {
@@ -422,6 +475,11 @@ export async function startBackgroundUpload(id: string) {
 }
 export function attachTerminal(id: string, container: HTMLElement) {
   const entry = entryFor(id);
+  entry.attached = true;
+  if (useTerminalStatus.getState().sessions[id]?.unread)
+    useTerminalStatus.setState((s) => ({
+      sessions: { ...s.sessions, [id]: { ...s.sessions[id], unread: false } },
+    }));
   if (entry.terminal.element) container.appendChild(entry.terminal.element);
   else entry.terminal.open(container);
   const resize = () => {
@@ -443,15 +501,17 @@ export function attachTerminal(id: string, container: HTMLElement) {
   const request = queued.get(id);
   if (request) void start(id, entry, request);
   return () => {
+    entry.attached = false;
     clearTimeout(pendingFit);
     observer.disconnect();
   };
 }
 export function disconnectTerminal(id: string) {
+  queued.delete(id);
   const entry = entries.get(id);
-  if (!entry) return;
+  if (!entry || entry.closed) return;
   entry.closed = true;
-  entry.generation++;
+  const generation = ++entry.generation;
   entry.terminal.options.disableStdin = true;
   update(id, {
     status: 'closed',
@@ -459,11 +519,10 @@ export function disconnectTerminal(id: string) {
     operation: entry.request?.type,
   });
   if (entry.sessionId)
-    void backend
-      .close(entry.sessionId)
-      .catch((error) =>
-        update(id, { status: 'error', message: String(error) }),
-      );
+    void backend.close(entry.sessionId).catch((error) => {
+      if (entries.get(id) === entry && entry.generation === generation)
+        update(id, { status: 'error', message: String(error) });
+    });
 }
 export function disposeTerminal(id: string) {
   disconnectTerminal(id);

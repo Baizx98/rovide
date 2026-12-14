@@ -65,17 +65,50 @@ pub fn validate_distribution(name: &str) -> Result<(), String> {
     }
 }
 pub fn local_terminal(directory: Option<&str>) -> Result<CommandBuilder, String> {
+    local_session(directory, None)
+}
+
+pub fn local_session(
+    directory: Option<&str>,
+    agent: Option<&str>,
+) -> Result<CommandBuilder, String> {
+    if !matches!(agent, None | Some("codex" | "claude" | "gemini")) {
+        return Err("未知的 CLI".into());
+    }
     #[cfg(windows)]
     let mut cmd = {
         let root =
             PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()));
         let mut c =
             CommandBuilder::new(root.join("System32/WindowsPowerShell/v1.0/powershell.exe"));
-        c.args(["-NoLogo", "-NoProfile"]);
+        // Keep the interactive shell after the CLI exits. Paths are passed only as cwd.
+        let mut startup = String::from(
+            r#"[Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+function global:prompt {
+    if ($PWD.Provider.Name -eq 'FileSystem') {
+        [Console]::Write(([string][char]27 + ']7;' + ([uri]$PWD.Path).AbsoluteUri + [char]7))
+    }
+    'PS ' + $PWD.Path + '> '
+}"#,
+        );
+        if let Some(name) = agent {
+            startup.push_str(&format!(
+                r#"
+$cli = Get-Command {name} -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($cli) {{ & $cli.Source }} else {{ Write-Warning '{name} was not found on PATH.' }}"#
+            ));
+        }
+        c.args(["-NoLogo", "-NoProfile", "-NoExit", "-Command", &startup]);
         c
     };
     #[cfg(not(windows))]
-    let mut cmd = CommandBuilder::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()));
+    let mut cmd = CommandBuilder::new(
+        agent
+            .map(String::from)
+            .unwrap_or_else(|| std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())),
+    );
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
     if let Some(path) = directory {
         if !Path::new(path).is_absolute() || !Path::new(path).is_dir() {
             return Err("本地项目目录不存在或不是绝对路径".into());

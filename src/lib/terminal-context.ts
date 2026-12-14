@@ -1,8 +1,21 @@
-// OSC 7 is directory metadata from the remote shell, never a command to execute.
-export function terminalDirectory(uri: string): string | undefined {
+// Treat OSC 7 as directory metadata only, including PowerShell drive URIs.
+export function terminalDirectory(
+  uri: string,
+  windows = false,
+): string | undefined {
   try {
     if (!uri.startsWith('file://')) return;
-    const path = decodeURIComponent(new URL(uri).pathname);
+    const url = new URL(uri);
+    const path = decodeURIComponent(url.pathname);
+    if (windows) {
+      if (
+        url.hostname ||
+        !/^\/[a-z]:\//i.test(path) ||
+        /[\x00-\x1f\x7f]/.test(path)
+      )
+        return;
+      return path.slice(1).replaceAll('/', '\\');
+    }
     if (path.startsWith('/') && !/[\x00-\x1f\x7f]/.test(path)) return path;
   } catch {
     /* Ignore malformed terminal metadata. */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Server, Settings2 } from 'lucide-react';
+import { PanelLeft, Settings2 } from 'lucide-react';
 import {
   AppMenu,
   SettingsDialog,
@@ -25,9 +25,8 @@ import '@xterm/xterm/css/xterm.css';
 
 export default function App() {
   const [vaultTopbar, setVaultTopbar] = useState<HTMLDivElement | null>(null);
-  const [vaultMenu, setVaultMenu] = useState<HTMLSpanElement | null>(null);
-  const { language, interfaceStyle } = usePreferences();
-  const [settings, setSettings] = useState(false);
+  const { language, interfaceStyle, vaultCollapsed, set } = usePreferences();
+  const [settings, setSettings] = useState<'theme' | 'sync'>();
   const [inventory, setInventory] = useState<HostInventory>();
   const [hostError, setHostError] = useState('');
 
@@ -81,24 +80,31 @@ export default function App() {
     window.dispatchEvent(new Event('rovide:new-terminal'));
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      if (
+        (!event.ctrlKey && !event.metaKey) ||
+        event.isComposing ||
+        document.querySelector('[role="dialog"]')
+      )
+        return;
       if (event.key === ',') {
         event.preventDefault();
-        setSettings(true);
+        setSettings('theme');
       }
       if (event.key === '`' && !event.repeat) {
         event.preventDefault();
         newTerminal();
       }
     };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
   }, []);
 
   const launch = (request: TerminalRequest, title: string, host?: Host) => {
     const id = useAppStore.getState().openTab(VAULT_TERMINALS, 'terminal', {
       surface: 'vault',
       title,
+      persistentSession:
+        request.type === 'ssh' ? request.persistentSession : undefined,
       hostId: request.type === 'ssh' ? request.hostId : host?.id,
       environmentKind:
         request.type === 'local' ||
@@ -121,25 +127,25 @@ export default function App() {
       <header className="application-bar">
         <AppMenu
           onTerminal={newTerminal}
-          onSettings={() => setSettings(true)}
+          onSettings={() => setSettings('theme')}
         />
         <div className="vault-header-nav">
           <button
-            title={t('打开主机列表')}
-            aria-label={t('打开主机列表')}
-            onClick={() => window.dispatchEvent(new Event('rovide:vault-home'))}
+            title={t('切换侧边栏')}
+            aria-label={t('切换侧边栏')}
+            aria-expanded={!vaultCollapsed}
+            onClick={() => set({ vaultCollapsed: !vaultCollapsed })}
           >
-            <Server size={14} aria-hidden="true" />
-            <span>SSH Vault</span>
+            <PanelLeft size={16} aria-hidden="true" />
+            <span>Rovide</span>
           </button>
-          <span className="vault-menu-slot" ref={setVaultMenu} />
         </div>
         <div className="vault-topbar-slot" ref={setVaultTopbar} />
         <div className="application-actions">
           <button
             className="settings-button"
             aria-label={t('打开设置')}
-            onClick={() => setSettings(true)}
+            onClick={() => setSettings('theme')}
           >
             <Settings2 size={15} />
           </button>
@@ -149,7 +155,7 @@ export default function App() {
       <div className="application-pages">
         <Vault
           topbar={vaultTopbar}
-          menuAnchor={vaultMenu}
+          onSync={() => setSettings('sync')}
           inventory={inventory}
           error={hostError}
           refresh={refresh}
@@ -158,8 +164,10 @@ export default function App() {
       </div>
       <StatusBar inventory={inventory} />
       <SettingsDialog
-        open={settings}
-        onClose={() => setSettings(false)}
+        key={settings}
+        initialSection={settings}
+        open={!!settings}
+        onClose={() => setSettings(undefined)}
         inventory={inventory}
       />
     </div>

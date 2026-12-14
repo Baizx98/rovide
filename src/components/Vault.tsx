@@ -10,9 +10,8 @@ import {
 } from '../lib/remote-documents';
 import { parentPath } from '../lib/sftp-files';
 import { useDiscardGuard } from './PropertyPanel';
-import { VaultCard } from './VaultCard';
+import { TerminalLauncher } from './TerminalLauncher';
 import { createPortal } from 'react-dom';
-import { AnchoredPopover } from './ui/AnchoredPopover';
 import { useEffect, useState, useRef } from 'react';
 import { HostIcon, HostSummary } from './HostIdentity';
 import { focusTab, navigateMenu } from './ui/keyboard-navigation';
@@ -20,7 +19,9 @@ import { flushStorage } from '../lib/app-storage';
 import {
   FolderOpen,
   FileCode2,
-  ChevronDown,
+  Cloud,
+  Folder,
+  Radio,
   Braces,
   FileClock,
   KeyRound,
@@ -28,7 +29,8 @@ import {
   SquareTerminal,
   PanelRight,
   PanelsTopLeft,
-  Search,
+  Columns2,
+  Rows2,
   Plus,
   X,
 } from 'lucide-react';
@@ -61,6 +63,8 @@ import {
 import { usePreferences, useVaultData } from '../lib/ui-store';
 import {
   disposeTerminal,
+  focusTerminal,
+  isLive,
   queueTerminal,
   useTerminalStatus,
 } from '../lib/terminal-runtime';
@@ -74,17 +78,17 @@ import {
 } from '../lib/backend';
 const RemoteEditorPane = lazy(() => import('./RemoteEditorPane'));
 const LEGACY_SCOPE = '__vault_terminals';
-type Section = 'hosts' | 'terminal' | 'keys' | 'snippets' | 'logs';
+type Section = 'start' | 'hosts' | 'terminal' | 'keys' | 'snippets' | 'logs';
 export function Vault({
   topbar,
-  menuAnchor,
+  onSync,
   inventory,
   error,
   refresh,
   onLaunch,
 }: {
   topbar?: HTMLElement | null;
-  menuAnchor?: HTMLElement | null;
+  onSync: () => void;
   inventory?: HostInventory;
   error: string;
   refresh: () => Promise<void>;
@@ -100,6 +104,9 @@ export function Vault({
   const lastTerminalScope = useRef<string | undefined>(undefined);
   const tabScroll = useRef<HTMLDivElement>(null);
   const [section, setSection] = useState<Section>('hosts');
+  const [groupFilter, setGroupFilter] = useState('');
+  const [closingPanels, setClosingPanels] = useState<string[]>([]);
+  const [confirmExit, setConfirmExit] = useState(false);
   useEffect(() => {
     const home = () => {
       setSection('hosts');
@@ -109,7 +116,8 @@ export function Vault({
     return () => window.removeEventListener('rovide:vault-home', home);
   }, []);
   const librarySection = useRef<Section>('hosts');
-  if (section !== 'terminal') librarySection.current = section;
+  if (section !== 'terminal' && section !== 'start')
+    librarySection.current = section;
   const [active, setActive] = useState<string | null>(null);
   const [sftpHost, setSftpHost] = useState<string>();
   const [editorSftpOverride, setEditorSftpOverride] = useState<{
@@ -156,8 +164,6 @@ export function Vault({
   };
   const [renaming, setRenaming] = useState<string>();
   const [terminalName, setTerminalName] = useState('');
-  const [wslDistributions, setWslDistributions] = useState<string[]>([]);
-  const [query, setQuery] = useState('');
   const tabs = useVaultTabs();
   const SCOPE = tabs.active ?? '__vault_empty';
   const store = useAppStore(),
@@ -168,6 +174,7 @@ export function Vault({
     [preferences.sftpFollowFocus],
   );
   const statuses = useTerminalStatus((s) => s.sessions);
+  const liveCount = Object.values(statuses).filter(isLive).length;
   const usage = useVaultData((s) => s.hostUsage);
   const all = Object.entries(store.layouts).flatMap(([owner, l]) =>
     l.tabs
@@ -237,6 +244,11 @@ export function Vault({
   useEffect(() => {
     if (!desktop) return;
     const requestClose = (e: Event) => {
+      if (Object.values(useTerminalStatus.getState().sessions).some(isLive)) {
+        e.preventDefault();
+        setConfirmExit(true);
+        return;
+      }
       if (
         Object.values(useRemoteDocuments.getState().files).some(
           (d) => d.dirty || d.status === 'saving',
@@ -256,7 +268,8 @@ export function Vault({
       await flushStorage();
       await getCurrentWindow().destroy();
     } catch {
-      setCloseEditorError(t('配置保存失败，点击重试'));
+      if (closingApp) setCloseEditorError(t('配置保存失败，点击重试'));
+      else setEditorError(t('配置保存失败，点击重试'));
     }
   };
   useEffect(() => {
@@ -311,6 +324,17 @@ export function Vault({
     setSection('terminal');
     useOperations.setState({ vaultActive: true });
   };
+  const activateScope = (scope: string) => {
+    const available = panels(dock.layouts[scope]);
+    const id =
+      active && available.includes('terminal:' + active)
+        ? active
+        : (available[0]?.replace(/^terminal:/, '') ?? '');
+    tabs.activate(scope);
+    showWorkspace();
+    focus(id);
+    if (active === id) focusTerminal(id);
+  };
   const select = (id: string) => {
     if (
       !Object.values(useAppStore.getState().layouts).some((layout) =>
@@ -350,6 +374,18 @@ export function Vault({
     host?: Host,
     target?: string,
   ) => {
+    if (request.type === 'ssh' && request.persistentSession && !target) {
+      const existing = all.find(
+        ({ tab }) =>
+          tab.hostId === request.hostId &&
+          tab.persistentSession === request.persistentSession &&
+          isLive(statuses[tab.id]),
+      );
+      if (existing) {
+        select(existing.tab.id);
+        return existing.tab.id;
+      }
+    }
     const id = onLaunch(request, title, host);
     if (host) useVaultData.getState().visit(host.id);
     const current = useDockStore.getState().layouts[SCOPE];
@@ -373,27 +409,26 @@ export function Vault({
     return id;
   };
   const addPicker = () => {
-    const id = `picker:${crypto.randomUUID()}`;
-    setQuery('');
-    if (desktop)
-      void backend
-        .environments()
-        .then(({ wslDistributions }) => setWslDistributions(wslDistributions))
-        .catch(() => {});
-    tabs.open(id);
-    showWorkspace();
-    focus(id);
+    setSection('start');
+    useOperations.setState({ vaultActive: false });
   };
   useEffect(() => {
     window.addEventListener('rovide:new-terminal', addPicker);
     return () => window.removeEventListener('rovide:new-terminal', addPicker);
   });
-  const remove = (owner: string, tab: WorkTab) => {
-    disposeTerminal(tab.id);
-    store.closeTab(owner, tab.id);
+  const remove = (owner: string, tab: WorkTab, background: boolean) => {
+    if (!background) {
+      disposeTerminal(tab.id);
+      store.closeTab(owner, tab.id);
+    }
     useDockStore.setState((s) => {
       const layouts = { ...s.layouts };
-      for (const scope of Object.keys(layouts)) {
+      for (const scope of tabs.scopes) {
+        if (
+          !layouts[scope] ||
+          !panelGroup(layouts[scope], 'terminal:' + tab.id)
+        )
+          continue;
         const next = removePanel(layouts[scope], 'terminal:' + tab.id);
         if (next) layouts[scope] = next;
         else delete layouts[scope];
@@ -411,11 +446,14 @@ export function Vault({
       }
     }
     const nextScope = useVaultTabs.getState().active;
-    const next = panels(
+    const remaining = panels(
       nextScope ? useDockStore.getState().layouts[nextScope] : undefined,
-    )[0];
-    if (next) focus(next.replace(/^terminal:/, ''));
-    else {
+    );
+    if (remaining.length) {
+      if (!remaining.includes('terminal:' + active))
+        focus(remaining[0].replace(/^terminal:/, ''));
+    } else {
+      setActive(null);
       setSection('hosts');
       useOperations.setState({
         vaultActive: false,
@@ -424,7 +462,7 @@ export function Vault({
       });
     }
   };
-  const closePanel = (panel: string) => {
+  const finishPanel = (panel: string, background = false) => {
     if (panel.startsWith('editor:')) {
       requestCloseEditor(panel.slice(7));
       return;
@@ -461,7 +499,25 @@ export function Vault({
     }
     const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
     if (!found) return;
-    remove(found.owner, found.tab);
+    remove(found.owner, found.tab, background);
+  };
+  const requestClose = (items: string[]) => {
+    if (
+      items.some(
+        (p) => p.startsWith('terminal:') && isLive(statuses[p.slice(9)]),
+      )
+    )
+      setClosingPanels(items);
+    else items.forEach((p) => finishPanel(p));
+  };
+  const closePanel = (panel: string) => requestClose([panel]);
+  const finishClosing = (background: boolean) => {
+    closingPanels.forEach((panel) => finishPanel(panel, background));
+    setClosingPanels([]);
+    requestAnimationFrame(() => {
+      const id = useOperations.getState().vaultTerminalId;
+      if (id) focusTerminal(id);
+    });
   };
   const duplicate = (panel: string, edge?: Edge) => {
     const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
@@ -477,13 +533,87 @@ export function Vault({
       : tab.environmentKind === 'wsl' && tab.distribution
         ? { type: 'wsl', distribution: tab.distribution, directory }
         : { type: 'local', directory };
-    const id = onLaunch(request, tab.title, host);
+    const id = onLaunch(
+      request,
+      request.type === 'local' ? 'PowerShell' : tab.title,
+      host,
+    );
     if (host) useVaultData.getState().visit(host.id);
     if (edge)
       setTree(movePanel(current, `terminal:${id}`, destination.id, edge));
     else tabs.open(`terminal:${id}`);
     focus(id);
+    showWorkspace();
   };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.isComposing ||
+        e.repeat ||
+        e.altKey ||
+        e.metaKey ||
+        menu ||
+        document.querySelector(
+          '[role="dialog"],[role="menu"],.traditional-menu',
+        )
+      )
+        return;
+      if (section === 'start' && tree && e.key === 'Escape' && !e.ctrlKey) {
+        showWorkspace();
+        return;
+      }
+      const code = e.code;
+      if (
+        e.ctrlKey &&
+        !e.shiftKey &&
+        workspace &&
+        tabs.scopes.length > 1 &&
+        (code === 'PageUp' || code === 'PageDown')
+      ) {
+        const index = tabs.scopes.indexOf(SCOPE);
+        const offset = code === 'PageDown' ? 1 : -1;
+        activateScope(
+          tabs.scopes[
+            (index + offset + tabs.scopes.length) % tabs.scopes.length
+          ],
+        );
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (!e.ctrlKey || !e.shiftKey) return;
+      if (
+        code !== 'KeyT' &&
+        (e.target as HTMLElement).closest?.(
+          'input, textarea:not(.xterm-helper-textarea), [contenteditable="true"]',
+        )
+      )
+        return;
+      if (code === 'KeyT') addPicker();
+      else if (
+        workspace &&
+        active &&
+        !editorId &&
+        (code === 'KeyD' || code === 'KeyE')
+      )
+        duplicate('terminal:' + active, code === 'KeyD' ? 'right' : 'bottom');
+      else if (workspace && active && code === 'KeyW')
+        closePanel('terminal:' + active);
+      else if (workspace && tree && code === 'KeyN') {
+        const ids = groups(tree)
+          .map((g) => g.active)
+          .filter((p) => p.startsWith('terminal:'));
+        if (ids.length < 2) return;
+        select(
+          ids[(ids.indexOf('terminal:' + active) + 1) % ids.length].slice(9),
+        );
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  });
   const removeEditorMarker = (id: string) => {
     useDockStore.setState((s) => {
       const layouts = { ...s.layouts };
@@ -612,6 +742,28 @@ export function Vault({
       </Suspense>
     </RemoteEditorBoundary>
   );
+  const launcher = (panel?: string) => (
+    <TerminalLauncher
+      tabs={all
+        .map((item) => item.tab)
+        .filter(
+          (tab) =>
+            !['upload', 'keygen'].includes(statuses[tab.id]?.operation ?? ''),
+        )}
+      hosts={rankedHosts(inventory?.hosts ?? [], usage)}
+      initialDirectory={
+        selected?.tab.environmentKind === 'local'
+          ? (statuses[selected.tab.id]?.cwd ?? selected.tab.directory)
+          : undefined
+      }
+      onLaunch={(request, title, host) => launch(request, title, host, panel)}
+      onSelect={select}
+      onHosts={() => {
+        setSection('hosts');
+        useOperations.setState({ vaultActive: false });
+      }}
+    />
+  );
   const describe = (panel: string): PanelDescriptor => {
     if (panel.startsWith('editor:'))
       return {
@@ -625,106 +777,7 @@ export function Vault({
       return {
         title: t('新建终端'),
         icon: SquareTerminal,
-        content: () => (
-          <div className="terminal-host-picker">
-            <div
-              className="terminal-picker-shells"
-              role="group"
-              aria-label={ui('Local terminals', '本地终端')}
-            >
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!desktop}
-                onClick={() =>
-                  launch({ type: 'local' }, 'PowerShell', undefined, panel)
-                }
-              >
-                <SquareTerminal size={14} aria-hidden="true" />
-                PowerShell
-              </Button>
-              {wslDistributions.map((distribution) => (
-                <Button
-                  key={distribution}
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    launch(
-                      { type: 'wsl', distribution },
-                      `WSL · ${distribution}`,
-                      undefined,
-                      panel,
-                    )
-                  }
-                >
-                  <SquareTerminal size={14} aria-hidden="true" />
-                  WSL · {distribution}
-                </Button>
-              ))}
-            </div>
-            <div className="picker-search">
-              <Search size={16} />
-              <input
-                aria-label={t('搜索 SSH 连接')}
-                placeholder={t('搜索名称、地址或标签')}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div
-              className={`host-grid ${preferences.hostView === 'list' ? 'host-list' : ''}`}
-            >
-              {rankedHosts(inventory?.hosts ?? [], usage)
-                .filter((h) =>
-                  `${h.name} ${h.target} ${(h.tags ?? []).join(' ')}`
-                    .toLowerCase()
-                    .includes(query.toLowerCase()),
-                )
-                .map((h) => (
-                  <VaultCard
-                    key={h.id}
-                    title={h.name}
-                    icon={<HostIcon host={h} size={26} />}
-                    detail={<HostSummary host={h} />}
-                    onOpen={() => {
-                      if (desktop)
-                        launch({ type: 'ssh', hostId: h.id }, h.name, h, panel);
-                    }}
-                    onSelect={() => {
-                      if (desktop)
-                        launch({ type: 'ssh', hostId: h.id }, h.name, h, panel);
-                    }}
-                    onEdit={() => {
-                      setEditingTerminal(undefined);
-                      setEditingHost(h);
-                    }}
-                    actions={[
-                      {
-                        label: ui('Quick Connect', '快速连接'),
-                        action: () =>
-                          launch(
-                            { type: 'ssh', hostId: h.id },
-                            h.name,
-                            h,
-                            panel,
-                          ),
-                      },
-                      {
-                        label: ui('Edit host details', '编辑主机详情'),
-                        action: () => {
-                          setEditingTerminal(undefined);
-                          setEditingHost(h);
-                        },
-                      },
-                    ]}
-                  />
-                ))}
-            </div>
-            {!inventory?.hosts.length && (
-              <p className="muted">{t('请先在 Hosts 添加连接')}</p>
-            )}
-          </div>
-        ),
+        content: () => launcher(panel),
       };
     const found = all.find(({ tab }) => `terminal:${tab.id}` === panel);
     return found
@@ -753,6 +806,7 @@ export function Vault({
               tab={found.tab}
               host={inventory?.hosts.find((h) => h.id === found.tab.hostId)}
               visible={shown}
+              focused={active === found.tab.id}
               onBind={(hostId) =>
                 store.updateTab(found.owner, found.tab.id, { hostId })
               }
@@ -785,27 +839,35 @@ export function Vault({
     (h) =>
       h.id === effectiveSftpHost || all.some(({ tab }) => tab.hostId === h.id),
   );
+  const hostGroups = [
+    ...new Set(inventory?.hosts.map((host) => host.group).filter(Boolean)),
+  ].sort();
   const navigation = (
-    <nav className="vault-dropdown-navigation" aria-label={t('Vault 导航')}>
+    <nav className="fleet-nav" aria-label={t('Vault 导航')}>
       {[
         { id: 'hosts', label: ui('Hosts', '主机'), icon: Server },
+        { id: 'start', label: ui('Terminals', '终端'), icon: SquareTerminal },
         { id: 'keys', label: ui('Keychain', '密钥'), icon: KeyRound },
         { id: 'snippets', label: ui('Snippets', '命令片段'), icon: Braces },
         { id: 'logs', label: ui('Logs', '日志'), icon: FileClock },
       ].map((item) => (
         <button
           key={item.id}
-          data-dismiss-popover
           aria-label={item.label}
           title={item.label}
-          className={section === item.id ? 'selected' : ''}
+          className={
+            section === item.id && !(item.id === 'hosts' && groupFilter)
+              ? 'selected'
+              : ''
+          }
           onClick={() => {
+            setGroupFilter('');
             setSection(item.id as Section);
             useOperations.setState({ vaultActive: false });
           }}
         >
-          <item.icon size={14} />
-          {item.label}
+          <item.icon size={17} />
+          <span>{item.label}</span>
         </button>
       ))}
     </nav>
@@ -815,17 +877,80 @@ export function Vault({
       onContextMenu={(e) => e.preventDefault()}
       className={`vault-page ${preferences.vaultCollapsed ? 'vault-collapsed' : ''}`}
     >
-      <main className="vault-main">
-        {menuAnchor &&
-          createPortal(
-            <AnchoredPopover
-              label={t('SSH Vault 页面')}
-              icon={<ChevronDown size={13} />}
-            >
-              {navigation}
-            </AnchoredPopover>,
-            menuAnchor,
+      <aside className="fleet-rail">
+        {navigation}
+        <div className="fleet-scroll">
+          {hostGroups.length > 0 && (
+            <>
+              <h2>{ui('Groups', '主机分组')}</h2>
+              {hostGroups.map((group) => (
+                <button
+                  key={group}
+                  className={
+                    section === 'hosts' && groupFilter === group
+                      ? 'selected'
+                      : ''
+                  }
+                  onClick={() => {
+                    setGroupFilter(group);
+                    setSection('hosts');
+                    useOperations.setState({ vaultActive: false });
+                  }}
+                >
+                  <Folder size={15} />
+                  <span>{group}</span>
+                  <small>
+                    {inventory?.hosts.filter((h) => h.group === group).length}
+                  </small>
+                </button>
+              ))}
+            </>
           )}
+          {all.length > 0 && <h2>{ui('Sessions', '会话')}</h2>}
+          {all.map(({ tab }) => {
+            const status = statuses[tab.id];
+            if (
+              status?.operation === 'upload' ||
+              status?.operation === 'keygen'
+            )
+              return null;
+            const state = status?.unread
+              ? ui('New output', '有新输出')
+              : isLive(status)
+                ? t('运行中')
+                : t('已断开');
+            return (
+              <button
+                key={tab.id}
+                title={tab.title + ' · ' + state}
+                className={workspace && active === tab.id ? 'selected' : ''}
+                onClick={() => select(tab.id)}
+              >
+                {tab.persistentSession ? (
+                  <Radio size={15} />
+                ) : (
+                  <SquareTerminal size={15} />
+                )}
+                <span>{tab.title}</span>
+                <i
+                  aria-label={state}
+                  data-live={isLive(status)}
+                  data-unread={!!status?.unread}
+                />
+              </button>
+            );
+          })}
+        </div>
+        <button
+          className="fleet-sync"
+          title={ui('Nutstore sync', '坚果云同步')}
+          onClick={onSync}
+        >
+          <Cloud size={17} />
+          <span>{ui('Nutstore sync', '坚果云同步')}</span>
+        </button>
+      </aside>
+      <main className="vault-main">
         {topbar &&
           createPortal(
             <div
@@ -886,7 +1011,7 @@ export function Vault({
                   const backgroundActive = ps.some((p) => {
                     const status = statuses[p.replace(/^terminal:/, '')];
                     return (
-                      status?.alternateScreen &&
+                      status?.unread &&
                       ['connected', 'running'].includes(status.status)
                     );
                   });
@@ -909,16 +1034,14 @@ export function Vault({
                         if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          tabs.activate(scope);
-                          showWorkspace();
-                          focus(ps[0]?.replace(/^terminal:/, '') ?? '');
+                          activateScope(scope);
                         } else if (
                           !isEditor &&
                           (e.key === 'ContextMenu' ||
                             (e.shiftKey && e.key === 'F10'))
                         ) {
                           e.preventDefault();
-                          tabs.activate(scope);
+                          activateScope(scope);
                           const rect = e.currentTarget.getBoundingClientRect();
                           openTerminalMenu(
                             ps[0],
@@ -930,7 +1053,7 @@ export function Vault({
                       }}
                       onContextMenu={(e) => {
                         e.preventDefault();
-                        tabs.activate(scope);
+                        activateScope(scope);
                         if (!isEditor)
                           openTerminalMenu(
                             ps[0],
@@ -1039,9 +1162,7 @@ export function Vault({
                         const up = (event: PointerEvent) => {
                           cleanup();
                           if (!moved) {
-                            tabs.activate(scope);
-                            showWorkspace();
-                            focus(panel?.replace(/^terminal:/, '') ?? '');
+                            activateScope(scope);
                             return;
                           }
                           const target = document
@@ -1097,7 +1218,7 @@ export function Vault({
                         className="global-tab-close"
                         aria-label={t('关闭 {0}', title)}
                         onClick={() => {
-                          ps.forEach(closePanel);
+                          requestClose(ps);
                           requestAnimationFrame(() => {
                             if (document.activeElement !== document.body)
                               return;
@@ -1118,10 +1239,30 @@ export function Vault({
                   );
                 })}
               </div>
+              {workspace && active && !editorId && (
+                <>
+                  <button
+                    className="launcher-action"
+                    title={t('垂直拆分终端（左右）') + ' · Ctrl+Shift+D'}
+                    aria-label={t('垂直拆分终端（左右）')}
+                    onClick={() => duplicate('terminal:' + active, 'right')}
+                  >
+                    <Columns2 size={16} />
+                  </button>
+                  <button
+                    className="launcher-action"
+                    title={t('水平拆分终端（上下）') + ' · Ctrl+Shift+E'}
+                    aria-label={t('水平拆分终端（上下）')}
+                    onClick={() => duplicate('terminal:' + active, 'bottom')}
+                  >
+                    <Rows2 size={16} />
+                  </button>
+                </>
+              )}
               <button
                 className="vault-global-add"
                 aria-label={t('新建终端')}
-                title={t('新建终端')}
+                title={t('新建终端') + ' · Ctrl+Shift+T'}
                 onClick={addPicker}
               >
                 <Plus size={16} />
@@ -1139,8 +1280,8 @@ export function Vault({
                         setTools(false);
                       });
                     } else {
-                      setTools(false);
-                      setSftpOpen(true);
+                      setTools(!editorFile && !selected?.tab.hostId);
+                      setSftpOpen(!!editorFile || !!selected?.tab.hostId);
                     }
                   }}
                 >
@@ -1150,8 +1291,13 @@ export function Vault({
             </div>,
             topbar,
           )}
-        <div className="vault-library-content" hidden={workspace}>
+        {section === 'start' && launcher()}
+        <div
+          className="vault-library-content"
+          hidden={workspace || section === 'start'}
+        >
           <HostManager
+            onSync={onSync}
             section={librarySection.current === 'keys' ? 'keys' : 'hosts'}
             visible={
               librarySection.current === 'hosts' ||
@@ -1163,7 +1309,7 @@ export function Vault({
             }}
             inventory={inventory}
             error={error}
-            groupFilter=""
+            groupFilter={groupFilter}
             refresh={refresh}
             onLaunch={launch}
           />
@@ -1348,6 +1494,9 @@ export function Vault({
                     queueTerminal(editingTerminal, {
                       type: 'ssh',
                       hostId: h.id,
+                      persistentSession: all.find(
+                        (item) => item.tab.id === editingTerminal,
+                      )?.tab.persistentSession,
                     });
                   else if (connect)
                     launch({ type: 'ssh', hostId: h.id }, h.name, h);
@@ -1357,6 +1506,68 @@ export function Vault({
           </div>
         </div>
       </main>
+      <Modal
+        title={
+          closingPanels.length > 1
+            ? ui(
+                'Close ' + closingPanels.length + ' panes?',
+                '关闭这 ' + closingPanels.length + ' 个窗格？',
+              )
+            : ui('Close terminal?', '关闭终端？')
+        }
+        description={ui(
+          'Background sessions stay in the sidebar. Closing stops local shells and disconnects SSH. Remote tmux sessions keep running.',
+          '后台会话可从侧栏找回。关闭会结束本地进程或断开 SSH，远程 tmux 会话会继续运行。',
+        )}
+        open={closingPanels.length > 0}
+        onClose={() => setClosingPanels([])}
+      >
+        <div className="dialog-actions">
+          <Button variant="ghost" onClick={() => setClosingPanels([])}>
+            {t('取消')}
+          </Button>
+          <Button variant="outline" onClick={() => finishClosing(false)}>
+            {ui('Close terminal', '关闭终端')}
+          </Button>
+          <Button onClick={() => finishClosing(true)}>
+            {ui('Keep running', '放到后台')}
+          </Button>
+        </div>
+      </Modal>
+      <Modal
+        title={ui('Quit Rovide?', '退出 Rovide？')}
+        description={ui(
+          'Quitting ends ' +
+            liveCount +
+            ' live connections or local shells, including background sessions. Remote tmux sessions stay on the server.',
+          '退出会关闭全部 ' +
+            liveCount +
+            ' 个终端，包括后台终端。远程 tmux 会话会保留在服务器上。',
+        )}
+        open={confirmExit}
+        onClose={() => setConfirmExit(false)}
+      >
+        <div className="dialog-actions">
+          <Button variant="outline" onClick={() => setConfirmExit(false)}>
+            {t('取消')}
+          </Button>
+          <Button
+            onClick={() => {
+              setConfirmExit(false);
+              setCloseEditorError('');
+              if (
+                Object.values(remoteDocuments.files).some(
+                  (d) => d.dirty || d.status === 'saving',
+                )
+              )
+                setClosingApp(true);
+              else void finishCloseApp();
+            }}
+          >
+            {t('退出')}
+          </Button>
+        </div>
+      </Modal>
       <Modal
         title={t('编辑器')}
         description=""

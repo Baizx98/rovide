@@ -28,8 +28,8 @@ import { Button } from './ui/button';
 import { Modal } from './Modal';
 
 export function WebDavSettings() {
-  const [endpoint, setEndpoint] = useState(''),
-    [preset, setPreset] = useState('custom');
+  const [endpoint, setEndpoint] = useState('https://dav.jianguoyun.com/dav/'),
+    [preset, setPreset] = useState('nutstore');
   const [username, setUsername] = useState(''),
     [password, setPassword] = useState('');
   const [hasPassword, setHasPassword] = useState(false),
@@ -97,15 +97,19 @@ export function WebDavSettings() {
       void Promise.all([backend.webdavSettings(), backend.webdavSyncStatus()])
         .then(([account, state]) => {
           if (!active || !mounted.current) return;
-          setEndpoint(account.endpoint);
+          setEndpoint(account.endpoint || 'https://dav.jianguoyun.com/dav/');
           setUsername(account.username);
           setHasPassword(account.hasPassword);
           setSavedAccount({
             endpoint: account.endpoint,
             username: account.username,
           });
-          if (account.endpoint.includes('dav.jianguoyun.com'))
+          if (
+            !account.endpoint ||
+            account.endpoint.includes('dav.jianguoyun.com')
+          )
             setPreset('nutstore');
+          else setPreset('custom');
           setStatus(state);
           requestId.current = state.requestId ?? undefined;
           setReady(true);

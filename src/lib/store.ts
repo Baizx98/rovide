@@ -12,6 +12,7 @@ import {
 
 export type TabKind = 'agent' | 'terminal' | 'files' | 'monitor';
 export interface WorkTab {
+  persistentSession?: string;
   surface?: 'vault' | 'workbench';
   environmentKind?: 'ssh' | 'local' | 'wsl';
   distribution?: string;
@@ -69,6 +70,8 @@ export function validLayout(value: unknown): value is Layout {
         typeof t.id === 'string' &&
         ['agent', 'terminal', 'files', 'monitor'].includes(t.kind) &&
         typeof t.title === 'string' &&
+        (t.persistentSession === undefined ||
+          typeof t.persistentSession === 'string') &&
         (t.hostId === undefined || typeof t.hostId === 'string') &&
         (t.directory === undefined || typeof t.directory === 'string') &&
         (t.conversationId === undefined ||

@@ -1,0 +1,253 @@
+:root {
+  --fleet-accent: #087664;
+  --fleet-mint: #8de9c7;
+  --fleet-slate: #152831;
+}
+:root[data-terminal-theme='dark'] {
+  --fleet-accent: #82e2be;
+}
+.rovide-app.vault .fleet-rail {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 213px;
+  min-width: 0;
+  padding: 18px 12px 12px;
+  background: var(--fleet-slate);
+  color: #c3d2d4;
+  gap: 14px;
+  overflow: hidden;
+}
+.fleet-nav,
+.fleet-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fleet-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+}
+.rovide-app.vault .fleet-rail button,
+.fleet-heading button {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  text-align: left;
+  color: inherit;
+  flex-shrink: 0;
+}
+.fleet-rail button span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fleet-rail svg {
+  flex-shrink: 0;
+}
+.fleet-rail h2 {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9bb3ba;
+  letter-spacing: 0.08em;
+  padding: 12px 12px 6px;
+  text-transform: uppercase;
+}
+.rovide-app.vault .fleet-rail button:hover {
+  background: #233b46;
+  color: white;
+}
+.rovide-app.vault .fleet-rail button.selected {
+  background: #254941;
+  color: var(--fleet-mint);
+}
+.rovide-app.vault .fleet-rail button:focus-visible {
+  outline: 2px solid var(--fleet-mint);
+  outline-offset: -2px;
+}
+.fleet-rail .fleet-sync {
+  border-top: 1px solid #344751;
+}
+.fleet-scroll i {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  border: 1px solid #89a3aa;
+}
+.fleet-scroll i[data-live='true'] {
+  background: var(--fleet-mint);
+  border-color: var(--fleet-mint);
+}
+.fleet-scroll i[data-unread='true'] {
+  background: #ffc873;
+  border-color: #ffc873;
+}
+.rovide-app.vault .vault-collapsed .fleet-rail {
+  flex-basis: 60px;
+  padding-inline: 9px;
+}
+.vault-collapsed .fleet-rail :is(span, small, h2, .fleet-scroll) {
+  display: none;
+}
+.vault-collapsed .fleet-sync {
+  margin-top: auto;
+}
+.rovide-app.vault .application-bar .product-mark {
+  background: var(--fleet-slate);
+  color: var(--fleet-mint);
+  border-radius: 8px;
+}
+.rovide-app.vault .vault-header-nav {
+  background: none;
+}
+.rovide-app.vault .vault-header-nav > button {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  gap: 10px;
+}
+.rovide-app.vault .host-library {
+  padding: clamp(16px, 2.6vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.fleet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fleet-heading h1 {
+  font-size: 25px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rovide-app.vault .fleet-heading button {
+  color: var(--fleet-accent);
+  background: color-mix(in srgb, var(--fleet-accent) 8%, transparent);
+}
+.rovide-app.vault .host-library .vault-toolbar {
+  padding: 0;
+  min-height: 38px;
+  gap: 10px;
+  flex-wrap: wrap;
+  height: auto;
+  border: 0;
+}
+.rovide-app.vault .host-library .library-search {
+  min-width: 140px;
+  max-width: 480px;
+  flex: 1;
+  border: 1px solid var(--vault-divider);
+  border-radius: 9px;
+  height: 36px;
+}
+.rovide-app.vault .host-library .host-grid:not(.host-list) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(248px, 100%), 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 0;
+  flex: 0 1 auto;
+}
+.rovide-app.vault .host-library .vault-card {
+  background: var(--vault-field);
+  border: 1px solid var(--vault-divider);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+  cursor: pointer;
+}
+.rovide-app.vault .host-library .host-grid:not(.host-list) .vault-card {
+  height: auto;
+  min-height: 96px;
+}
+.rovide-app.vault .host-library .vault-card:hover {
+  border-color: var(--fleet-accent);
+  background: color-mix(in srgb, var(--fleet-accent) 5%, var(--vault-surface));
+}
+.rovide-app.vault .host-library .host-avatar {
+  color: var(--fleet-accent);
+}
+.rovide-app.vault .host-library .fleet-host-meta {
+  display: block;
+  color: var(--fleet-accent);
+  font-size: 12px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fleet-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding-bottom: 9vh;
+}
+.rovide-app.vault .fleet-rail button svg,
+.rovide-app.vault .fleet-mark svg,
+.rovide-app.vault .host-library button.button-primary svg {
+  color: inherit !important;
+}
+.fleet-mark {
+  display: grid;
+  place-items: center;
+  background: var(--fleet-slate);
+  color: var(--fleet-mint);
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  box-shadow: 5px 5px 0 #90ecd0;
+  margin-bottom: 12px;
+}
+.fleet-first-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rovide-app.vault .host-library .vault-toolbar-actions {
+  margin-left: auto;
+}
+.rovide-app.vault .host-library .vault-toolbar .button-primary {
+  background: var(--fleet-accent);
+  color: var(--vault-on-action);
+}
+.fleet-empty h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.fleet-empty p {
+  font-size: 13px;
+  color: var(--vault-secondary);
+  margin-bottom: 6px;
+}
+.rovide-app.vault .host-library .button-primary {
+  background: var(--fleet-accent);
+  color: var(--vault-on-action);
+  border-radius: 8px;
+}
+@media (max-width: 960px) {
+  .rovide-app.vault .fleet-rail {
+    flex-basis: 158px;
+    padding-inline: 8px;
+  }
+  .rovide-app.vault .host-library {
+    padding: 16px;
+  }
+}

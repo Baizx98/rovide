@@ -212,18 +212,26 @@ pub fn generate(store: &ConfigStore, name: &str, algorithm: &str) -> Result<Publ
     register(store, &path, name, false)
 }
 pub fn pick_file() -> Result<Option<String>, String> {
-    pick_local_path(false, true)
+    pick_local_path(Picker::Key)
 }
 pub fn pick_transfer_path(save: bool) -> Result<Option<String>, String> {
-    pick_local_path(save, false)
+    pick_local_path(if save { Picker::Save } else { Picker::Open })
 }
-fn pick_local_path(save: bool, private_key: bool) -> Result<Option<String>, String> {
-    let title = if private_key {
-        "Select SSH private key"
-    } else if save {
-        "Save downloaded file"
-    } else {
-        "Select file to upload"
+pub fn pick_folder() -> Result<Option<String>, String> {
+    pick_local_path(Picker::Folder)
+}
+enum Picker {
+    Key,
+    Open,
+    Save,
+    Folder,
+}
+fn pick_local_path(picker: Picker) -> Result<Option<String>, String> {
+    let title = match picker {
+        Picker::Key => "Select SSH private key",
+        Picker::Save => "Save downloaded file",
+        Picker::Open => "Select file to upload",
+        Picker::Folder => "Select working directory",
     };
     #[cfg(windows)]
     let mut cmd = {
@@ -231,22 +239,22 @@ fn pick_local_path(save: bool, private_key: bool) -> Result<Option<String>, Stri
             PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()))
                 .join("System32/WindowsPowerShell/v1.0/powershell.exe"),
         );
-        let dialog = if save {
-            "SaveFileDialog"
-        } else {
-            "OpenFileDialog"
+        let (dialog, caption, property) = match picker {
+            Picker::Save => ("SaveFileDialog", "Title", "FileName"),
+            Picker::Folder => ("FolderBrowserDialog", "Description", "SelectedPath"),
+            _ => ("OpenFileDialog", "Title", "FileName"),
         };
-        let script = format!("Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.{dialog}; $d.Title='{title}'; if($d.ShowDialog() -eq 'OK'){{[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write($d.FileName)}}");
+        let script = format!("Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.{dialog}; $d.{caption}='{title}'; if($d.ShowDialog() -eq 'OK'){{[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Write($d.{property})}}");
         c.args(["-NoProfile", "-Sta", "-Command", &script]);
         c
     };
     #[cfg(target_os = "macos")]
     let mut cmd = {
         let mut c = Command::new("osascript");
-        let action = if save {
-            "choose file name"
-        } else {
-            "choose file"
+        let action = match picker {
+            Picker::Save => "choose file name",
+            Picker::Folder => "choose folder",
+            _ => "choose file",
         };
         let script = format!("POSIX path of ({action} with prompt \"{title}\")");
         c.args(["-e", "try", "-e", &script, "-e", "end try"]);
@@ -256,8 +264,10 @@ fn pick_local_path(save: bool, private_key: bool) -> Result<Option<String>, Stri
     let mut cmd = {
         let mut c = Command::new("zenity");
         c.args(["--file-selection", "--title", title]);
-        if save {
+        if matches!(picker, Picker::Save) {
             c.arg("--save");
+        } else if matches!(picker, Picker::Folder) {
+            c.arg("--directory");
         }
         c
     };
