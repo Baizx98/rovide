@@ -36,6 +36,10 @@ type Props = {
   retry: () => void;
   snippets: () => void;
   count: number;
+  position: number;
+  blocked: boolean;
+  switcher: () => void;
+  adjacent: (offset: number) => void;
 };
 export const terminals = new Map<string, Terminal>();
 export default function Console({
@@ -48,9 +52,16 @@ export default function Console({
   retry,
   snippets,
   count,
+  position,
+  blocked,
+  switcher,
+  adjacent,
 }: Props) {
+  const drag = useRef<{ x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
+  const inputBlocked = useRef(false);
+  inputBlocked.current = blocked || !visible;
   const ctrl = useRef(false);
   const [armed, arm] = useState(false);
   const online = s.state === '在线';
@@ -63,10 +74,10 @@ export default function Console({
       scrollback: 3000,
       lineHeight: 1.12,
       theme: {
-        background: '#101d26',
-        foreground: '#e3f0f2',
-        cursor: '#5df2c5',
-        selectionBackground: '#356862',
+        background: '#101113',
+        foreground: '#edeef0',
+        cursor: '#ff874e',
+        selectionBackground: '#764328',
         green: '#60e5aa',
         blue: '#76b7ff',
         red: '#ff8884',
@@ -94,6 +105,7 @@ export default function Console({
       rows: term.rows,
     });
     term.onData((text) => {
+      if (inputBlocked.current) return;
       if (ctrl.current) {
         if (/^[a-z@\[\\\]\^_]$/i.test(text))
           text = String.fromCharCode(text.toUpperCase().charCodeAt(0) & 31);
@@ -115,20 +127,40 @@ export default function Console({
       term.dispose();
     };
   }, [s.id]);
+  useEffect(() => {
+    if (!visible) {
+      ctrl.current = false;
+      arm(false);
+    }
+  }, [visible]);
+  const swipe = {
+    onTouchStart: (e: React.TouchEvent) => {
+      const p = e.touches[0];
+      drag.current = { x: p.clientX, y: p.clientY };
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const p = e.changedTouches[0];
+      const start = drag.current;
+      drag.current = null;
+      if (!start) return;
+      const dx = p.clientX - start.x,
+        dy = p.clientY - start.y;
+      if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.6)
+        adjacent(dx < 0 ? 1 : -1);
+    },
+  };
   return (
     <section className="console" hidden={!visible}>
-      <header>
-        <button aria-label="会话列表" onClick={back}>
+      <header {...swipe}>
+        <button aria-label="返回工作台" onClick={back}>
           <ChevronLeft />
-          <Layers size={16} />
-          {count}
         </button>
-        <div className="grow">
+        <button className="grow terminal-title" onClick={switcher}>
           <strong>{s.host.name}</strong>
           <small>
-            {s.name ? 'tmux · ' + s.name : 'SSH'}　{s.state}
+            {s.name ? 'tmux · ' + s.name : 'SSH ' + position}　{s.state}
           </small>
-        </div>
+        </button>
         <button disabled={!online} onClick={files} aria-label="SFTP">
           <FolderOpen />
         </button>
@@ -153,28 +185,39 @@ export default function Console({
           </button>
         </div>
       )}
-      <div className="keys" onPointerDown={(e) => e.preventDefault()}>
+      <div className="accessory" onPointerDown={(e) => e.preventDefault()}>
         <button
-          aria-pressed={armed}
-          onClick={() => {
-            ctrl.current = !armed;
-            arm(!armed);
-            terminals.get(s.id)?.focus();
-          }}
+          {...swipe}
+          aria-label="切换会话"
+          className="switcher"
+          onClick={switcher}
         >
-          Ctrl
+          <Layers size={16} />
+          {count}
         </button>
-        {keys.map(([label, text]) => (
+        <div className="keys">
           <button
-            key={label}
+            aria-pressed={armed}
             onClick={() => {
-              send('write', { session: s.id, text });
+              ctrl.current = !armed;
+              arm(!armed);
               terminals.get(s.id)?.focus();
             }}
           >
-            {label}
+            Ctrl
           </button>
-        ))}
+          {keys.map(([label, text]) => (
+            <button
+              key={label}
+              onClick={() => {
+                send('write', { session: s.id, text });
+                terminals.get(s.id)?.focus();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );

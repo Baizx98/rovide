@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Cloud,
-  CodeXml,
+  Check,
+  ChevronRight,
+  Ellipsis,
+  Radio,
+  Terminal,
   Command,
-  CopyPlus,
   KeyRound,
   Layers,
   Pencil,
@@ -18,11 +21,21 @@ import {
 import { request, type Host, type Session, type Vault } from './bridge';
 import { Files, HostForm, SnippetForm, Sync } from './Sheets';
 import Console, { terminals } from './Terminal';
+import { Horizon } from '../src/components/Horizon';
+import {
+  endpointLabel,
+  matchesHost,
+  parseEndpoint,
+  type Endpoint,
+} from '../src/lib/quick-connect';
 import './style.css';
 
 const pages = { 主机: Server, 会话: Layers, 片段: ScrollText, 密钥: KeyRound };
 type Page = keyof typeof pages;
 type Sheet =
+  | '主机操作'
+  | '切换会话'
+  | '新建连接'
   | '新增主机'
   | '编辑主机'
   | '坚果云同步'
@@ -53,18 +66,24 @@ function App() {
   const [message, tell] = useState('');
   const current = sessions.find((s) => s.id === active);
   const snippets = vault.snippets ?? [];
-  const groups = new Map<string, Host[]>();
-  for (const h of vault.hosts) {
-    if (
-      ![h.name, h.target, h.username, h.group, ...(h.tags ?? [])]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
-    )
-      continue;
-    const group = h.group || '未分组';
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group)!.push(h);
+  const [group, chooseGroup] = useState('');
+  const [preset, prefill] = useState<Endpoint>();
+  const seed = parseEndpoint(query);
+  const names = Array.from(
+    new Set(vault.hosts.map((h) => h.group).filter(Boolean)),
+  ).sort();
+  const visibleHosts = vault.hosts.filter(
+    (h) => (!group || h.group === group) && matchesHost(h, query),
+  );
+  function switchTo(id: string) {
+    open(id);
+    show(undefined);
+    requestAnimationFrame(() => terminals.get(id)?.focus());
+  }
+  function adjacent(offset: number) {
+    const i = sessions.findIndex((s) => s.id === active);
+    if (i >= 0 && sessions.length > 1)
+      switchTo(sessions[(i + offset + sessions.length) % sessions.length].id);
   }
   function connect(h: Host, name = '', replace?: string) {
     const existing = name
@@ -87,9 +106,10 @@ function App() {
     if (sheet) show(undefined);
     else if (current) {
       open(undefined);
-      navigate('会话');
+      navigate('主机');
     } else if (page !== '主机') navigate('主机');
     else if (query) search('');
+    else if (group) chooseGroup('');
     else return false;
     return true;
   }
@@ -105,9 +125,12 @@ function App() {
     save(state);
     show(undefined);
     search('');
+    chooseGroup('');
+    if (sheet === '新增主机') navigate('主机');
     if (sheet === '坚果云同步') tell('同步完成');
   }
-  const addHost = () => {
+  const addHost = (endpoint?: Endpoint) => {
+    prefill(endpoint);
     select(undefined);
     show('新增主机');
   };
@@ -125,44 +148,36 @@ function App() {
   return (
     <>
       {!current && (
-        <main>
-          <header>
-            <div className="brand">
-              <CodeXml size={21} />
-            </div>
+        <main inert={!!sheet}>
+          <header className="top">
+            <span className="brand">
+              <Terminal size={19} strokeWidth={3} />
+            </span>
             <b>Rovide</b>
             <button className="cloud" onClick={() => show('坚果云同步')}>
-              <Cloud size={19} />
+              <Cloud size={18} />
               坚果云
             </button>
-            {page === '主机' && (
-              <button className="add" aria-label="新增主机" onClick={addHost}>
-                <Plus />
-              </button>
-            )}
-            {page === '片段' && (
-              <button
-                className="add"
-                aria-label="新增片段"
-                onClick={() => snippet(snippets.length)}
-              >
-                <Plus />
-              </button>
-            )}
           </header>
-          <article>
+          <article key={page}>
             <div className="title">
-              <h1>{page}</h1>
-              <span>
-                {
-                  {
-                    主机: vault.hosts.length,
-                    会话: sessions.length,
-                    片段: snippets.length,
-                    密钥: vault.keys.length,
-                  }[page]
-                }
-              </span>
+              {page === '主机' && <Horizon />}
+              <div>
+                <h1>{page === '主机' ? '工作台' : page}</h1>
+                {page === '主机' && (
+                  <small>
+                    {vault.hosts.length} 台主机 ·{' '}
+                    {sessions.filter((s) => s.state === '在线').length}{' '}
+                    个在线会话
+                  </small>
+                )}
+              </div>
+              {page === '片段' && (
+                <button onClick={() => snippet(snippets.length)}>
+                  <Plus size={17} />
+                  新增片段
+                </button>
+              )}
             </div>
             {message && (
               <button className="note wide" onClick={() => tell('')}>
@@ -172,95 +187,118 @@ function App() {
             )}
             {page === '主机' && (
               <>
-                <div className="search">
+                <form
+                  className="search"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (visibleHosts.length) {
+                      connect(visibleHosts[0]);
+                    } else if (seed) {
+                      addHost(seed);
+                    }
+                  }}
+                >
                   <Search size={18} />
                   <input
-                    type="search"
-                    placeholder="搜索主机、地址或标签"
+                    type="text"
+                    inputMode="text"
+                    enterKeyHint="go"
+                    aria-label="搜索或快速连接"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="搜索主机或输入 user@host:port"
                     value={query}
-                    onChange={(e) => search(e.target.value)}
+                    onChange={(e) => {
+                      search(e.target.value);
+                      chooseGroup('');
+                    }}
                   />
-                </div>
-                {!vault.hosts.length ? (
-                  <div className="empty">
-                    <div className="mark">
-                      <SquareTerminal />
+                  {query && (
+                    <button
+                      type="button"
+                      aria-label="清空"
+                      onClick={() => search('')}
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                </form>
+                {sessions.length > 0 && !query && (
+                  <section>
+                    <h3>继续会话</h3>
+                    <div className="resume">
+                      {sessions.map((s, i) => (
+                        <button key={s.id} onClick={() => open(s.id)}>
+                          <span className="light" data-state={s.state} />
+                          <strong>{s.host.name}</strong>
+                          <small>{s.name || 'SSH ' + (i + 1)}</small>
+                        </button>
+                      ))}
                     </div>
-                    <h2>连接你的第一台主机</h2>
-                    <p>
-                      添加 SSH 服务器，或从坚果云取回
-                      <br />
-                      电脑上已有的主机和密钥。
-                    </p>
-                    <button className="primary" onClick={addHost}>
-                      <Plus />
-                      新增主机
+                  </section>
+                )}
+                {vault.hosts.length > 0 && (
+                  <div className="group-strip">
+                    {['', ...names].map((g) => (
+                      <button
+                        key={g}
+                        aria-pressed={group === g}
+                        onClick={() => chooseGroup(g)}
+                      >
+                        {g || '全部主机'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {visibleHosts.length > 0 ? (
+                  <div className="card host-list">
+                    {visibleHosts.map((h) => (
+                      <div key={h.id} className="item">
+                        <button className="main" onClick={() => connect(h)}>
+                          <span className="badge">
+                            <Server size={19} />
+                            {sessions.some(
+                              (s) => sameHost(s.host, h) && s.state === '在线',
+                            ) && <i />}
+                          </span>
+                          <div className="grow">
+                            <strong>{h.name}</strong>
+                            <small>{endpointLabel(h)}</small>
+                          </div>
+                        </button>
+                        <button
+                          aria-label={'主机操作 ' + h.name}
+                          onClick={() => {
+                            select(h);
+                            show('主机操作');
+                          }}
+                        >
+                          <Ellipsis size={21} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : seed ? (
+                  <button className="primary" onClick={() => addHost(seed)}>
+                    <Plus size={17} />
+                    添加 {endpointLabel(seed)}
+                  </button>
+                ) : query ? (
+                  <p>没有匹配的主机，试试 user@host:port</p>
+                ) : (
+                  <div className="empty">
+                    <h2>连接第一台服务器</h2>
+                    <p>添加 SSH 主机，或从坚果云取回已同步的主机和密钥。</p>
+                    <button className="primary" onClick={() => addHost()}>
+                      <Plus size={19} />
+                      新建 SSH 主机
                     </button>
                     <button className="wide" onClick={() => show('坚果云同步')}>
-                      <Cloud />
+                      <Cloud size={18} />
                       从坚果云同步
                     </button>
                   </div>
-                ) : !groups.size ? (
-                  <p>没有匹配的主机</p>
-                ) : (
-                  <>
-                    {[...groups].map(([group, hosts]) => (
-                      <section key={group}>
-                        <h3>
-                          {group}　{hosts.length}
-                        </h3>
-                        <div className="card">
-                          {hosts.map((h) => (
-                            <div key={h.id} className="item">
-                              <button
-                                className="main"
-                                onClick={() => connect(h)}
-                              >
-                                <span className="badge">
-                                  <Server size={19} />
-                                  {sessions.some(
-                                    (s) =>
-                                      sameHost(s.host, h) && s.state === '在线',
-                                  ) && <i />}
-                                </span>
-                                <div className="grow">
-                                  <strong>{h.name}</strong>
-                                  <small>
-                                    {h.username && h.username + '@'}
-                                    {h.target}
-                                    {h.port !== 22 && ':' + h.port}
-                                  </small>
-                                </div>
-                              </button>
-                              <button
-                                aria-label="命名会话"
-                                onClick={() => {
-                                  select(h);
-                                  show('命名会话');
-                                }}
-                              >
-                                <CopyPlus size={19} />
-                              </button>
-                              <button
-                                aria-label="编辑主机"
-                                onClick={() => {
-                                  select(h);
-                                  show('编辑主机');
-                                }}
-                              >
-                                <Pencil size={17} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    ))}
-                    <p className="hint">
-                      点主机直接连接 · 点 <CopyPlus size={15} /> 新建或接回 tmux
-                      会话
-                    </p>
-                  </>
                 )}
                 {vault.lastSync > 0 && (
                   <small className="hint">
@@ -287,14 +325,15 @@ function App() {
                   </div>
                 ) : (
                   <div className="card">
-                    {sessions.map((s) => (
+                    {sessions.map((s, i) => (
                       <div className="item" key={s.id}>
                         <button className="main" onClick={() => open(s.id)}>
                           <SquareTerminal />
                           <div className="grow">
                             <strong>{s.host.name}</strong>
                             <small>
-                              {s.name ? 'tmux · ' + s.name : 'SSH'}　{s.state}
+                              {s.name ? 'tmux · ' + s.name : 'SSH ' + (i + 1)}　
+                              {s.state}
                             </small>
                           </div>
                         </button>
@@ -372,29 +411,44 @@ function App() {
             )}
           </article>
           <nav>
-            {Object.entries(pages).map(([name, Icon]) => (
-              <button
-                key={name}
-                aria-pressed={page === name}
-                onClick={() => {
-                  navigate(name as Page);
-                  tell('');
-                }}
-              >
-                <Icon size={21} />
-                {name}
-                {name === '会话' && sessions.length > 0 && <i />}
-              </button>
+            {Object.entries(pages).map(([name, Icon], i) => (
+              <Fragment key={name}>
+                {i === 2 && (
+                  <button
+                    className="create"
+                    aria-label="新建连接"
+                    onClick={() => show('新建连接')}
+                  >
+                    <Plus size={23} />
+                  </button>
+                )}
+                <button
+                  key={name}
+                  aria-pressed={page === name}
+                  onClick={() => {
+                    navigate(name as Page);
+                    tell('');
+                  }}
+                >
+                  <Icon size={21} />
+                  {name === '主机' ? '工作台' : name}
+                  {name === '会话' && sessions.length > 0 && <i />}
+                </button>
+              </Fragment>
             ))}
           </nav>
         </main>
       )}
-      {sessions.map((s) => (
+      {sessions.map((s, i) => (
         <Console
+          blocked={!!sheet}
+          position={i + 1}
           key={s.id}
           s={s}
           visible={s.id === active}
           count={sessions.length}
+          switcher={() => show('切换会话')}
+          adjacent={adjacent}
           update={(state) =>
             set((prev) =>
               prev.map((t) => (t.id === s.id ? { ...t, state } : t)),
@@ -414,15 +468,122 @@ function App() {
             if (e.target === e.currentTarget) back();
           }}
         >
-          <aside role="dialog" aria-label={sheet}>
+          <aside key={sheet} aria-modal="true" role="dialog" aria-label={sheet}>
             <div className="bar">
               <h2>{sheet}</h2>
               <button disabled={locked} onClick={back} aria-label="取消">
                 <X />
               </button>
             </div>
+            {sheet === '新建连接' && (
+              <>
+                <button className="line" onClick={() => addHost()}>
+                  <Plus />
+                  新建 SSH 主机
+                </button>
+                <button
+                  className="line"
+                  onClick={() => {
+                    show('坚果云同步');
+                  }}
+                >
+                  <Cloud />
+                  从坚果云同步
+                </button>
+                {vault.hosts.length > 0 && (
+                  <>
+                    <h3>连接已保存主机</h3>
+                    {vault.hosts.map((h) => (
+                      <button
+                        key={h.id}
+                        className="line"
+                        onClick={() => {
+                          select(h);
+                          show('主机操作');
+                        }}
+                      >
+                        <Server size={18} />
+                        <div className="grow">
+                          {h.name}
+                          <small>{endpointLabel(h)}</small>
+                        </div>
+                        <ChevronRight size={16} />
+                      </button>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+            {sheet === '主机操作' && host && (
+              <>
+                <div className="note">
+                  <Server />
+                  <div className="grow">
+                    <strong>{host.name}</strong>
+                    <small>{endpointLabel(host)}</small>
+                  </div>
+                </div>
+                <button className="line" onClick={() => connect(host)}>
+                  <Terminal />
+                  连接 SSH
+                </button>
+                <button className="line" onClick={() => show('命名会话')}>
+                  <Radio />
+                  <div>
+                    持久会话<small>用 tmux 新建或接回远程任务</small>
+                  </div>
+                </button>
+                <button className="line" onClick={() => show('编辑主机')}>
+                  <Pencil size={19} />
+                  编辑主机
+                </button>
+              </>
+            )}
+            {sheet === '切换会话' && current && (
+              <>
+                {sessions.map((s, i) => (
+                  <button
+                    key={s.id}
+                    className="line"
+                    aria-current={s.id === current.id ? 'true' : undefined}
+                    onClick={() => switchTo(s.id)}
+                  >
+                    <span className="light" data-state={s.state} />
+                    <div className="grow">
+                      <strong>{s.host.name}</strong>
+                      <small>
+                        {s.name ? 'tmux · ' + s.name : 'SSH ' + (i + 1)} ·{' '}
+                        {s.state}
+                      </small>
+                    </div>
+                    {s.id === current.id && <Check size={18} />}
+                  </button>
+                ))}
+                <button
+                  className="primary"
+                  onClick={() => {
+                    open(undefined);
+                    navigate('主机');
+                    search('');
+                    chooseGroup('');
+                    show(undefined);
+                  }}
+                >
+                  <Plus size={18} />
+                  连接其他主机
+                </button>
+                <button className="wide" onClick={() => show('断开会话')}>
+                  断开当前会话
+                </button>
+              </>
+            )}
             {(sheet === '新增主机' || sheet === '编辑主机') && (
-              <HostForm host={host} vault={vault} done={done} />
+              <HostForm
+                seed={host ? undefined : preset}
+                host={host}
+                vault={vault}
+                done={done}
+              />
             )}
             {sheet === '坚果云同步' && (
               <Sync vault={vault} done={done} lock={lock} />

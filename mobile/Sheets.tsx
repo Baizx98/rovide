@@ -7,15 +7,18 @@ import {
   LockKeyhole,
   Upload,
 } from 'lucide-react';
+import type { Endpoint } from '../src/lib/quick-connect';
 import { request, type Vault, type Host } from './bridge';
 
 type Done = (state: Vault) => void;
 export function HostForm({
   host,
+  seed,
   vault,
   done,
 }: {
   host?: Host;
+  seed?: Endpoint;
   vault: Vault;
   done: Done;
 }) {
@@ -60,7 +63,7 @@ export function HostForm({
               required
               maxLength={120}
               placeholder="例如 工作站"
-              defaultValue={host?.name}
+              defaultValue={host?.name ?? seed?.target}
             />
           </label>
           <div className="pair">
@@ -72,7 +75,7 @@ export function HostForm({
                 spellCheck={false}
                 required
                 placeholder="主机名或 IP"
-                defaultValue={host?.target}
+                defaultValue={host?.target ?? seed?.target}
               />
             </label>
             <label>
@@ -83,7 +86,7 @@ export function HostForm({
                 min={1}
                 max={65535}
                 required
-                defaultValue={host?.port ?? 22}
+                defaultValue={host?.port ?? seed?.port ?? 22}
               />
             </label>
           </div>
@@ -94,7 +97,7 @@ export function HostForm({
               autoCapitalize="none"
               spellCheck={false}
               required
-              defaultValue={host?.username}
+              defaultValue={host?.username ?? seed?.username}
             />
           </label>
           <label>

@@ -75,12 +75,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setStatusBarColor(Color.rgb(16, 17, 19));
+        getWindow().setNavigationBarColor(Color.rgb(16, 17, 19));
         vault = new DeviceVault(this);
         sync = new Nutstore(vault);
         pins = getSharedPreferences("host-keys", MODE_PRIVATE);
         view = new WebView(this);
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.rgb(21, 40, 49));
+        frame.setBackgroundColor(Color.rgb(16, 17, 19));
         frame.addView(view);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
