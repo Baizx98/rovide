@@ -81,6 +81,11 @@ pub fn local_session(
             PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()));
         let mut c =
             CommandBuilder::new(root.join("System32/WindowsPowerShell/v1.0/powershell.exe"));
+        // portable-pty rebuilds PATH from the registry, losing tools added by
+        // the calling shell (for example a project-specific Node environment).
+        if let Some(path) = std::env::var_os("PATH") {
+            c.env("Path", path);
+        }
         // Keep the interactive shell after the CLI exits. Paths are passed only as cwd.
         let mut startup = String::from(
             r#"[Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -117,6 +122,17 @@ if ($cli) {{ & $cli.Source }} else {{ Write-Warning '{name} was not found on PAT
     }
     Ok(cmd)
 }
+
+#[cfg(all(windows, test))]
+#[test]
+fn local_shell_and_agent_launchers_keep_the_callers_search_path() {
+    let path = std::env::var_os("PATH").unwrap();
+    for agent in [None, Some("codex"), Some("claude"), Some("gemini")] {
+        let cmd = local_session(None, agent).unwrap();
+        assert_eq!(cmd.get_env("Path"), Some(path.as_os_str()));
+    }
+}
+
 pub fn wsl_terminal(name: &str, directory: Option<&str>) -> Result<CommandBuilder, String> {
     validate_distribution(name)?;
     let mut cmd = CommandBuilder::new(wsl_program());
