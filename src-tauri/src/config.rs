@@ -220,7 +220,7 @@ impl ConfigStore {
         drop(f);
         fs::rename(&path, self.root.join(name)).map_err(|e| e.to_string())
     }
-    fn in_key_dir(&self, path: &Path) -> bool {
+    pub(crate) fn in_key_dir(&self, path: &Path) -> bool {
         let Ok(root) = fs::canonicalize(self.key_dir()) else {
             return false;
         };

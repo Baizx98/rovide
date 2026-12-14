@@ -392,8 +392,19 @@ pub fn migrate_legacy(store: &ConfigStore, old: &Path) -> Result<(), String> {
             fn rewrite(v: &mut serde_json::Value, old: &Path, new: &Path) {
                 match v {
                     serde_json::Value::String(s) => {
-                        if let Ok(p) = Path::new(s).strip_prefix(old) {
-                            *s = new.join(p).display().to_string();
+                        let path = Path::new(s);
+                        // The legacy root may use a short name or a junction while
+                        // the saved key path is absolute and fully expanded.
+                        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                            if path.is_absolute()
+                                && (parent == old
+                                    || matches!((fs::canonicalize(parent),fs::canonicalize(old)),
+                                    (Ok(a),Ok(b)) if a==b))
+                            {
+                                if let Some(name) = path.file_name() {
+                                    *s = new.join(name).display().to_string();
+                                }
+                            }
                         }
                     }
                     serde_json::Value::Array(a) => a.iter_mut().for_each(|v| rewrite(v, old, new)),
@@ -413,12 +424,12 @@ pub fn migrate_legacy(store: &ConfigStore, old: &Path) -> Result<(), String> {
     }
     // Convert legacy application references into managed copies. System SSH sources are never changed.
     let mut replacements = std::collections::BTreeMap::<String, String>::new();
+    let mut imported_ids = std::collections::BTreeMap::new();
     for key in store.key_records()? {
-        if !Path::new(&key.private_path).starts_with(store.key_dir()) {
-            let mut managed =
+        if !store.in_key_dir(Path::new(&key.private_path)) {
+            let managed =
                 crate::key_vault::register(store, Path::new(&key.private_path), &key.name, true)?;
-            managed.id = key.id.clone();
-            store.save_key_record(managed.clone())?;
+            imported_ids.insert(managed.private_path.clone(), key.id);
             replacements.insert(key.private_path, managed.private_path);
         }
     }
@@ -443,7 +454,7 @@ pub fn migrate_legacy(store: &ConfigStore, old: &Path) -> Result<(), String> {
                 }
                 serde_json::Value::Object(o) => {
                     if let Some(serde_json::Value::String(p)) = o.get_mut("identityFile") {
-                        if !Path::new(p).starts_with(store.key_dir()) {
+                        if !store.in_key_dir(Path::new(p)) {
                             let next = if let Some(next) = map.get(p) {
                                 next.clone()
                             } else {
@@ -474,6 +485,12 @@ pub fn migrate_legacy(store: &ConfigStore, old: &Path) -> Result<(), String> {
         .key_records()?
         .into_iter()
         .filter(|k| !replacements.contains_key(&k.private_path))
+        .map(|mut key| {
+            if let Some(id) = imported_ids.remove(&key.private_path) {
+                key.id = id;
+            }
+            key
+        })
         .collect();
     store.write_json("key-references.json", &keys)?;
     fs::write(
@@ -490,7 +507,9 @@ mod tests {
     fn legacy_migration_is_idempotent_and_retains_originals() {
         let tmp = tempfile::tempdir().unwrap();
         let home = tmp.path().join("home");
-        let old = ConfigStore::new(tmp.path().join("old"), home.clone());
+        let alias = tmp.path().join("alias");
+        fs::create_dir(&alias).unwrap();
+        let old = ConfigStore::new(alias.join("..").join("old"), home.clone());
         let key = crate::key_vault::generate(&old, "migration_fixture", "ed25519").unwrap();
         let bytes = fs::read(&key.private_path).unwrap();
         let new = ConfigStore::new(tmp.path().join(".rovide"), home);
