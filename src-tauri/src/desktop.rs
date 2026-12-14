@@ -376,6 +376,26 @@ pub fn run() {
         .manage(crate::connections::EnvironmentConnections::default())
         .manage(crate::webdav_sync::SyncManager::default())
         .setup(|app| {
+            // Let the workspace and PTY handle Ctrl chords instead of WebView2
+            // opening a browser dialog (notably Ctrl+Shift+P for printing).
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                window.with_webview(|view| {
+                    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+                    use windows_core::Interface;
+                    // SAFETY: Tauri runs this closure on the WebView's owning UI thread.
+                    // Older runtimes may not expose Settings3. Don't abort startup on them.
+                    let settings = unsafe {
+                        view.controller()
+                            .CoreWebView2()
+                            .and_then(|webview| webview.Settings())
+                            .and_then(|settings| settings.cast::<ICoreWebView2Settings3>())
+                    };
+                    if let Ok(settings) = settings {
+                        let _ = unsafe { settings.SetAreBrowserAcceleratorKeysEnabled(false) };
+                    }
+                })?;
+            }
             let home = app.path().home_dir()?;
             let old = app.path().app_config_dir()?;
             let root = home.join(".rovide");

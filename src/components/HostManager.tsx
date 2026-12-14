@@ -1,3 +1,5 @@
+import type { HostAction } from './TerminalLauncher';
+import { matchesHost } from '../lib/quick-connect';
 import { t, ui } from '../lib/i18n';
 import { useVaultTabs, panels, boardName } from '../lib/vault-tabs';
 import { useDockStore } from '../lib/dock-store';
@@ -7,6 +9,7 @@ import { HostOptionsPage } from './HostOptionsPage';
 import { useEffect, useState, useRef } from 'react';
 import {
   Tags,
+  Folder,
   RefreshCw,
   SquareTerminal,
   Plus,
@@ -15,6 +18,7 @@ import {
   Tag,
   TextCursorInput,
   Network,
+  Server,
   ChevronRight,
   Globe,
   Radio,
@@ -53,6 +57,8 @@ const blank: Host = {
   tags: [],
 };
 type Props = {
+  actionRef: React.RefObject<((action: HostAction) => void) | null>;
+  onGroup: (group: string) => void;
   section: 'hosts' | 'keys';
   visible?: boolean;
   inventory?: HostInventory;
@@ -94,6 +100,8 @@ function HostLibrary({
   refresh,
   onLaunch,
   groupFilter,
+  actionRef,
+  onGroup,
   onSync,
   onReturn,
 }: Props) {
@@ -129,11 +137,11 @@ function HostLibrary({
     (h) =>
       (!groupFilter || h.group === groupFilter) &&
       (!tags.length || tags.some((t) => h.tags?.includes(t))) &&
-      [h.name, h.target, h.username, h.group, ...(h.tags ?? [])]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+      matchesHost(h, query),
   );
+  const hostGroups = Array.from(
+    new Set(hosts.map((h) => h.group).filter(Boolean)),
+  ).sort();
   const open = (host: Host) =>
     guard.request(() => {
       setDirty(false);
@@ -143,6 +151,9 @@ function HostLibrary({
       setEditing(next);
       setPreview(next);
     });
+  useEffect(() => {
+    if (groupFilter && !hostGroups.includes(groupFilter)) onGroup('');
+  }, [groupFilter, hosts]);
   const launchHost = (h: Host, name?: string) => {
     onLaunch(
       { type: 'ssh', hostId: h.id, persistentSession: name },
@@ -176,6 +187,25 @@ function HostLibrary({
     window.addEventListener('rovide:edit-host', edit);
     return () => window.removeEventListener('rovide:edit-host', edit);
   });
+  useEffect(() => {
+    actionRef.current = (action) => {
+      if (action.type === 'add') {
+        setQuery('');
+        setTags([]);
+        open({
+          ...blank,
+          ...action.endpoint,
+          name: action.endpoint?.target ?? '',
+        });
+      } else if (action.type === 'tmux') {
+        setPersistentHost(action.host);
+        setSessionName('rovide');
+      } else connectHost(action.host);
+    };
+    return () => {
+      actionRef.current = null;
+    };
+  });
   const collapseDraft = () => {
     if (!editing || editing.id) return;
     if (!preview?.name.trim() && !preview?.target.trim()) {
@@ -205,8 +235,11 @@ function HostLibrary({
             collapseDraft();
         }}
       >
-        <div className="fleet-heading">
-          <h1>{groupFilter || ui('Hosts', '主机')}</h1>
+        <div className="host-heading">
+          <h1>
+            {ui('Hosts', '主机')}
+            <small>{hosts.length}</small>
+          </h1>
           <button
             disabled={!desktop || hosts.length === 0}
             onClick={() => {
@@ -218,7 +251,26 @@ function HostLibrary({
             {ui('Persistent session', '持久会话')}
           </button>
         </div>
+        {hostGroups.length > 0 && (
+          <div className="host-filters">
+            {['', ...hostGroups].map((g) => (
+              <button
+                key={g}
+                aria-pressed={g === (groupFilter ?? '')}
+                onClick={() => onGroup(g)}
+              >
+                {g || ui('All', '全部')}
+                <span>
+                  {g ? hosts.filter((h) => h.group === g).length : hosts.length}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <VaultToolbar
+          onEnter={() => {
+            if (filtered.length) connectHost(filtered[0]);
+          }}
           query={query}
           onQuery={setQuery}
           placeholder={ui('Search hosts', '搜索主机')}
@@ -292,8 +344,8 @@ function HostLibrary({
               </button>
               <Button
                 size="sm"
-                disabled={!desktop}
-                onClick={() => open({ ...blank })}
+
+                onClick={() => open({ ...blank, group: groupFilter ?? '' })}
               >
                 <Plus size={14} />
                 {ui('New Host', '新建主机')}
@@ -339,12 +391,16 @@ function HostLibrary({
             <VaultCard
               key={h.id}
               title={h.name}
+              onPersistent={() => {
+                setPersistentHost(h);
+                setSessionName('rovide');
+              }}
               icon={<HostIcon host={h} size={26} />}
               detail={
                 <>
                   <HostSummary host={h} />
                   {h.group || h.tags?.length ? (
-                    <small className="fleet-host-meta">
+                    <small className="host-meta">
                       {[h.group, ...(h.tags ?? [])].filter(Boolean).join(' · ')}
                     </small>
                   ) : null}
@@ -416,9 +472,9 @@ function HostLibrary({
           ))}
         </div>
         {!hosts.length && !editing && !draftCards.length ? (
-          <div className="fleet-empty">
-            <span className="fleet-mark">
-              <Network size={32} />
+          <div className="hosts-empty">
+            <span className="hosts-mark">
+              <Server size={25} />
             </span>
             <h2>{ui('Connect your first host', '连接第一台主机')}</h2>
             <p>
@@ -427,8 +483,8 @@ function HostLibrary({
                 '添加 SSH 地址，或从坚果云同步已有资料库。',
               )}
             </p>
-            <div className="fleet-first-actions">
-              <Button disabled={!desktop} onClick={() => open({ ...blank })}>
+            <div className="hosts-actions">
+              <Button onClick={() => open({ ...blank })}>
                 <Plus size={16} />
                 {ui('Add SSH host', '添加 SSH 主机')}
               </Button>
@@ -469,6 +525,7 @@ function HostLibrary({
             })
           }
           onSaved={async (host, connect) => {
+            if (groupFilter && host.group !== groupFilter) onGroup('');
             if (draftId)
               useVaultData.setState((s) => ({
                 hostDrafts: s.hostDrafts.filter((d) => d.id !== draftId),
@@ -562,7 +619,10 @@ function HostLibrary({
       </Modal>
       <Modal
         title={ui('SSH username', 'SSH 用户名')}
-        description="Enter the account to use for this connection."
+        description={ui(
+          'Enter the account to use for this connection.',
+          '请输入此次连接使用的用户名。',
+        )}
         className="ssh-username-dialog"
         open={!!usernameHost}
         onClose={() => {
@@ -886,7 +946,9 @@ function HostEditor({
           disabled={busy || !value.target.trim()}
           onClick={() => void save(true)}
         >
-          {ui('Connect', '连接')}
+          {readonly
+            ? ui('Connect', '连接')
+            : ui('Save & connect', '保存并连接')}
         </Button>
       }
     >
@@ -920,6 +982,17 @@ function HostEditor({
           />
         </label>
         <label className="icon-field">
+          <Folder size={16} />
+          <input
+            aria-label={ui('Group', '分组')}
+            placeholder={ui('Group', '分组')}
+            disabled={readonly}
+            maxLength={120}
+            value={value.group}
+            onChange={(e) => set('group', e.target.value)}
+          />
+        </label>
+        <label className="icon-field">
           <Tag size={16} />
           <input
             aria-label={ui('Tags', '标签')}
@@ -933,7 +1006,7 @@ function HostEditor({
       <section className="property-section">
         <h3>{ui('SSH & Credentials', 'SSH 与凭据')}</h3>
         <label className="host-port-line">
-          <span>{ui('SSH on', 'SSH 端口')}</span>
+          <span>{ui('SSH port', 'SSH 端口')}</span>
           <input
             aria-label={ui('SSH Port', 'SSH 端口')}
             disabled={readonly}
@@ -942,7 +1015,6 @@ function HostEditor({
             placeholder="22"
             onChange={(e) => setPort(e.target.value)}
           />
-          <span>port</span>
         </label>
         <label className="icon-field">
           <UserRound size={16} />
@@ -989,7 +1061,7 @@ function HostEditor({
             onClick={() => setCredentials(!credentials)}
           >
             <Plus size={13} />
-            SSH ID, Key
+            {ui('Choose identity or key', '选择身份或密钥')}
           </button>
         )}
         {!readonly && credentials && (

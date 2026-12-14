@@ -1,7 +1,7 @@
 import { t, ui } from '../lib/i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil, ChevronRight, PanelsTopLeft } from 'lucide-react';
+import { Radio, Pencil, ChevronRight, PanelsTopLeft } from 'lucide-react';
 export type CardAction = {
   label: string;
   action: () => void;
@@ -17,6 +17,7 @@ export function VaultCard({
   onSelect,
   onOpen,
   onEdit,
+  onPersistent,
   actions,
 }: {
   icon: ReactNode;
@@ -26,6 +27,7 @@ export function VaultCard({
   onSelect?: () => void;
   onOpen: () => void;
   onEdit: () => void;
+  onPersistent?: () => void;
   actions: CardAction[];
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -57,8 +59,10 @@ export function VaultCard({
         className={`host-card vault-card ${selected ? 'selected' : ''}`}
         tabIndex={0}
         aria-label={title}
-        onClick={onSelect}
-        onDoubleClick={onOpen}
+        onClick={(e) => {
+          if (!onPersistent || e.detail <= 1) onSelect?.();
+        }}
+        onDoubleClick={onPersistent ? undefined : onOpen}
         onContextMenu={(e) => {
           e.preventDefault();
           setMenu({
@@ -81,6 +85,20 @@ export function VaultCard({
           <h2>{title}</h2>
           {detail}
         </div>
+        {onPersistent && (
+          <button
+            className="card-tmux"
+            title={ui('Persistent session', '持久会话')}
+            aria-label={'tmux · ' + title}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPersistent();
+            }}
+          >
+            <Radio size={15} />
+            tmux
+          </button>
+        )}
         <button
           className="icon-button host-edit"
           aria-label={t('编辑 {0}', title)}

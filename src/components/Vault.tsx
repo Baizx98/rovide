@@ -1,4 +1,5 @@
 import { t, ui } from '../lib/i18n';
+import { workspaceKey } from '../lib/quick-connect';
 import { RemoteEditorBoundary } from './RemoteEditorBoundary';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { lazy, Suspense } from 'react';
@@ -10,7 +11,7 @@ import {
 } from '../lib/remote-documents';
 import { parentPath } from '../lib/sftp-files';
 import { useDiscardGuard } from './PropertyPanel';
-import { TerminalLauncher } from './TerminalLauncher';
+import { TerminalLauncher, type HostAction } from './TerminalLauncher';
 import { createPortal } from 'react-dom';
 import { useEffect, useState, useRef } from 'react';
 import { HostIcon, HostSummary } from './HostIdentity';
@@ -20,8 +21,8 @@ import {
   FolderOpen,
   FileCode2,
   Cloud,
-  Folder,
-  Radio,
+  LayoutDashboard,
+  Search,
   Braces,
   FileClock,
   KeyRound,
@@ -103,13 +104,16 @@ export function Vault({
   const [closeEditorError, setCloseEditorError] = useState('');
   const lastTerminalScope = useRef<string | undefined>(undefined);
   const tabScroll = useRef<HTMLDivElement>(null);
-  const [section, setSection] = useState<Section>('hosts');
+  const [section, setSection] = useState<Section>('start');
+  const [palette, setPalette] = useState(false);
+  const [focusKey, refocus] = useState(0);
+  const hostAction = useRef<((action: HostAction) => void) | null>(null);
   const [groupFilter, setGroupFilter] = useState('');
   const [closingPanels, setClosingPanels] = useState<string[]>([]);
   const [confirmExit, setConfirmExit] = useState(false);
   useEffect(() => {
     const home = () => {
-      setSection('hosts');
+      setSection('start');
       useOperations.setState({ vaultActive: false });
     };
     window.addEventListener('rovide:vault-home', home);
@@ -295,7 +299,7 @@ export function Vault({
   }, [store.layouts]);
   useEffect(() => {
     if (workspace && !tree) {
-      setSection('hosts');
+      setSection('start');
       useOperations.setState({
         vaultActive: false,
         vaultHostId: undefined,
@@ -409,6 +413,7 @@ export function Vault({
     return id;
   };
   const addPicker = () => {
+    refocus((k) => k + 1);
     setSection('start');
     useOperations.setState({ vaultActive: false });
   };
@@ -454,7 +459,7 @@ export function Vault({
         focus(remaining[0].replace(/^terminal:/, ''));
     } else {
       setActive(null);
-      setSection('hosts');
+      setSection('start');
       useOperations.setState({
         vaultActive: false,
         vaultHostId: undefined,
@@ -487,7 +492,7 @@ export function Vault({
           )[0];
           if (next) focus(next.replace(/^terminal:/, ''));
           else {
-            setSection('hosts');
+            setSection('start');
             useOperations.setState({
               vaultActive: false,
               vaultHostId: undefined,
@@ -558,11 +563,28 @@ export function Vault({
         )
       )
         return;
-      if (section === 'start' && tree && e.key === 'Escape' && !e.ctrlKey) {
+      const code = workspaceKey(e);
+      if (
+        e.ctrlKey &&
+        ((!workspace && !e.shiftKey && code === 'KeyK') ||
+          (e.shiftKey && code === 'KeyP'))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (section === 'start') refocus((k) => k + 1);
+        else setPalette(true);
+        return;
+      }
+      if (
+        section === 'start' &&
+        tree &&
+        e.key === 'Escape' &&
+        !e.ctrlKey &&
+        !(e.target instanceof HTMLInputElement && e.target.value)
+      ) {
         showWorkspace();
         return;
       }
-      const code = e.code;
       if (
         e.ctrlKey &&
         !e.shiftKey &&
@@ -632,7 +654,7 @@ export function Vault({
     editors.closeGroup(id);
     setClosingEditor(undefined);
     const nextScope = useVaultTabs.getState().active;
-    if (!nextScope) setSection('hosts');
+    if (!nextScope) setSection('start');
     else {
       const next = panels(useDockStore.getState().layouts[nextScope])[0];
       if (next) focus(next.replace(/^terminal:/, ''));
@@ -742,8 +764,24 @@ export function Vault({
       </Suspense>
     </RemoteEditorBoundary>
   );
-  const launcher = (panel?: string) => (
+  const launcher = (panel?: string, compact = false) => (
     <TerminalLauncher
+      compact={compact}
+      focusKey={focusKey}
+      hostError={error}
+      onSync={() => {
+        setPalette(false);
+        onSync();
+      }}
+      onHostAction={(action) => {
+        setPalette(false);
+        if (action.type === 'add') {
+          setGroupFilter('');
+          setSection('hosts');
+          useOperations.setState({ vaultActive: false });
+        }
+        hostAction.current?.(action);
+      }}
       tabs={all
         .map((item) => item.tab)
         .filter(
@@ -756,9 +794,17 @@ export function Vault({
           ? (statuses[selected.tab.id]?.cwd ?? selected.tab.directory)
           : undefined
       }
-      onLaunch={(request, title, host) => launch(request, title, host, panel)}
-      onSelect={select}
+      onLaunch={(request, title, host) => {
+        setPalette(false);
+        launch(request, title, host, panel);
+      }}
+      onSelect={(id) => {
+        setPalette(false);
+        select(id);
+      }}
       onHosts={() => {
+        setPalette(false);
+        setGroupFilter('');
         setSection('hosts');
         useOperations.setState({ vaultActive: false });
       }}
@@ -839,117 +885,66 @@ export function Vault({
     (h) =>
       h.id === effectiveSftpHost || all.some(({ tab }) => tab.hostId === h.id),
   );
-  const hostGroups = [
-    ...new Set(inventory?.hosts.map((host) => host.group).filter(Boolean)),
-  ].sort();
-  const navigation = (
-    <nav className="fleet-nav" aria-label={t('Vault 导航')}>
-      {[
-        { id: 'hosts', label: ui('Hosts', '主机'), icon: Server },
-        { id: 'start', label: ui('Terminals', '终端'), icon: SquareTerminal },
-        { id: 'keys', label: ui('Keychain', '密钥'), icon: KeyRound },
-        { id: 'snippets', label: ui('Snippets', '命令片段'), icon: Braces },
-        { id: 'logs', label: ui('Logs', '日志'), icon: FileClock },
-      ].map((item) => (
-        <button
-          key={item.id}
-          aria-label={item.label}
-          title={item.label}
-          className={
-            section === item.id && !(item.id === 'hosts' && groupFilter)
-              ? 'selected'
-              : ''
-          }
-          onClick={() => {
-            setGroupFilter('');
-            setSection(item.id as Section);
-            useOperations.setState({ vaultActive: false });
-          }}
-        >
-          <item.icon size={17} />
-          <span>{item.label}</span>
-        </button>
-      ))}
-    </nav>
-  );
+  const links = [
+    { id: 'start', label: ui('Desk', '工作台'), icon: LayoutDashboard },
+    { id: 'hosts', label: ui('Hosts', '主机'), icon: Server },
+    { id: 'keys', label: ui('Keys', '密钥'), icon: KeyRound },
+    { id: 'snippets', label: ui('Snippets', '片段'), icon: Braces },
+    { id: 'logs', label: ui('Logs', '日志'), icon: FileClock },
+  ] as const;
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
+      data-view={section}
       className={`vault-page ${preferences.vaultCollapsed ? 'vault-collapsed' : ''}`}
     >
-      <aside className="fleet-rail">
-        {navigation}
-        <div className="fleet-scroll">
-          {hostGroups.length > 0 && (
-            <>
-              <h2>{ui('Groups', '主机分组')}</h2>
-              {hostGroups.map((group) => (
-                <button
-                  key={group}
-                  className={
-                    section === 'hosts' && groupFilter === group
-                      ? 'selected'
-                      : ''
-                  }
-                  onClick={() => {
-                    setGroupFilter(group);
-                    setSection('hosts');
-                    useOperations.setState({ vaultActive: false });
-                  }}
-                >
-                  <Folder size={15} />
-                  <span>{group}</span>
-                  <small>
-                    {inventory?.hosts.filter((h) => h.group === group).length}
-                  </small>
-                </button>
-              ))}
-            </>
-          )}
-          {all.length > 0 && <h2>{ui('Sessions', '会话')}</h2>}
-          {all.map(({ tab }) => {
-            const status = statuses[tab.id];
-            if (
-              status?.operation === 'upload' ||
-              status?.operation === 'keygen'
-            )
-              return null;
-            const state = status?.unread
-              ? ui('New output', '有新输出')
-              : isLive(status)
-                ? t('运行中')
-                : t('已断开');
-            return (
-              <button
-                key={tab.id}
-                title={tab.title + ' · ' + state}
-                className={workspace && active === tab.id ? 'selected' : ''}
-                onClick={() => select(tab.id)}
-              >
-                {tab.persistentSession ? (
-                  <Radio size={15} />
-                ) : (
-                  <SquareTerminal size={15} />
-                )}
-                <span>{tab.title}</span>
-                <i
-                  aria-label={state}
-                  data-live={isLive(status)}
-                  data-unread={!!status?.unread}
-                />
-              </button>
-            );
-          })}
-        </div>
+      <nav className="desk-nav" aria-label={ui('Navigation', '导航')}>
+        {links.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            title={label}
+            aria-label={label}
+            aria-current={section === id ? 'page' : undefined}
+            onClick={() => {
+              if (id === 'start') addPicker();
+              else {
+                setGroupFilter('');
+                setSection(id);
+                useOperations.setState({ vaultActive: false });
+              }
+            }}
+          >
+            <Icon size={19} />
+            <span>{label}</span>
+            {id === 'start' &&
+              all.some(({ tab }) => statuses[tab.id]?.unread) && <i />}
+          </button>
+        ))}
         <button
-          className="fleet-sync"
           title={ui('Nutstore sync', '坚果云同步')}
+          aria-label={ui('Nutstore sync', '坚果云同步')}
           onClick={onSync}
         >
-          <Cloud size={17} />
-          <span>{ui('Nutstore sync', '坚果云同步')}</span>
+          <Cloud size={20} />
+          <span>{ui('Sync', '同步')}</span>
         </button>
-      </aside>
+      </nav>
+      <Modal
+        open={palette}
+        onClose={() => {
+          setPalette(false);
+          if (workspace && active)
+            requestAnimationFrame(() => focusTerminal(active));
+        }}
+        className="switch-dialog"
+        title={ui('Quick connect', '快速连接')}
+        description={ui(
+          'Search sessions, hosts and commands',
+          '搜索会话、主机和命令',
+        )}
+      >
+        {palette && launcher(undefined, true)}
+      </Modal>
       <main className="vault-main">
         {topbar &&
           createPortal(
@@ -978,6 +973,14 @@ export function Vault({
                 } catch {}
               }}
             >
+              <button
+                className="desk-find"
+                title={ui('Quick connect', '快速连接') + ' · Ctrl+Shift+P'}
+                aria-label={ui('Quick connect', '快速连接')}
+                onClick={() => setPalette(true)}
+              >
+                <Search size={16} />
+              </button>
               <div
                 className="vault-tab-scroll"
                 ref={tabScroll}
@@ -1297,6 +1300,8 @@ export function Vault({
           hidden={workspace || section === 'start'}
         >
           <HostManager
+            actionRef={hostAction}
+            onGroup={setGroupFilter}
             onSync={onSync}
             section={librarySection.current === 'keys' ? 'keys' : 'hosts'}
             visible={

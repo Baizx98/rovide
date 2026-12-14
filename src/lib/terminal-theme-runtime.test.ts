@@ -121,7 +121,7 @@ describe('live terminal theme switching', () => {
       ).toBe(output.join('\n'));
       expect(terminal.options.theme.background).toBe('#FAFAFA');
       usePreferences.getState().set({ terminalTheme: 'dark' });
-      expect(terminal.options.theme.background).toBe('#28313D');
+      expect(terminal.options.theme.background).toBe('#101113');
       usePreferences.getState().set({ terminalTheme: 'light' });
       expect(terminal.options.theme.foreground).toBe('#596579');
       expect(terminal.options.cursorInactiveStyle).toBe('none');

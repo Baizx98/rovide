@@ -1,0 +1,909 @@
+/* Workspace surfaces follow explicit terminal palettes. Dusk is the app default. */
+:root[data-terminal-theme] {
+  --desk-bg: var(--terminal-bg);
+  --desk-panel: color-mix(in srgb, var(--desk-bg) 96%, var(--terminal-fg));
+  --desk-lift: color-mix(in srgb, var(--desk-bg) 92%, var(--terminal-fg));
+  --desk-line: color-mix(in srgb, var(--desk-bg) 88%, var(--terminal-fg));
+  --desk-text: var(--vault-ink);
+  --desk-dim: var(--vault-secondary);
+  --desk-hue: #b64412;
+  --desk-on: #fff;
+  --desk-tint: color-mix(in srgb, var(--desk-hue) 12%, var(--desk-bg));
+  --desk-mono: 'Cascadia Mono', Consolas, monospace;
+  --vault-action: var(--desk-hue);
+  --vault-on-action: var(--desk-on);
+  --vault-divider: var(--desk-line);
+  --vault-hover: var(--desk-lift);
+  --vault-field: var(--desk-panel);
+  --vault-focus: 2px solid var(--desk-hue);
+}
+:root[data-terminal-theme='dark'] {
+  --desk-hue: #ff874e;
+  --desk-on: #19120e;
+  --desk-dim: #a4a6b0;
+  --vault-secondary: var(--desk-dim);
+}
+:root[data-terminal-theme='dark'][data-palette='default'] {
+  --desk-text: #f4f4f6;
+  --desk-panel: #1a1b1e;
+  --desk-lift: #242529;
+  --desk-line: #303135;
+  --vault-ink: var(--desk-text);
+}
+.rovide-app.vault {
+  font-family:
+    Inter, 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI',
+    sans-serif;
+}
+.rovide-app.vault .application-bar,
+.rovide-app.vault .status-bar {
+  background: var(--desk-bg);
+  border-color: var(--desk-line);
+}
+.rovide-app.vault .application-bar {
+  height: 46px;
+  min-height: 46px;
+  gap: 6px;
+  padding-left: 12px;
+  border-bottom: 1px solid var(--desk-line);
+}
+.rovide-app.vault .application-bar .product-mark {
+  background: transparent;
+  box-shadow: none;
+  width: 25px;
+  height: 25px;
+}
+.rovide-app.vault .vault-header-nav {
+  background: none;
+}
+.rovide-app.vault .vault-header-nav > button {
+  flex-direction: row-reverse;
+  gap: 18px;
+  padding: 0 10px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.rovide-app.vault .vault-topbar-slot {
+  border-left: 1px solid var(--desk-line);
+  padding-left: 6px;
+  min-width: 0;
+}
+.rovide-app.vault .vault-global-tabs {
+  gap: 5px;
+  align-items: center;
+  background: none;
+}
+.rovide-app.vault
+  .vault-global-tabs
+  :is(.desk-find, .launcher-action, .vault-global-add, .vault-sidebar-toggle) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 31px;
+  height: 31px;
+  border-radius: 7px;
+  color: var(--desk-dim);
+}
+.rovide-app.vault .vault-global-tabs button:hover {
+  background: var(--desk-lift);
+}
+.rovide-app.vault .vault-topbar-slot .vault-global-tab {
+  border: 0;
+  border-radius: 7px;
+  height: 32px;
+}
+.rovide-app.vault .vault-topbar-slot .vault-global-tab.active {
+  background: var(--desk-lift);
+  box-shadow: inset 0 -2px var(--desk-hue);
+  color: var(--desk-text);
+}
+.rovide-app.vault .status-bar {
+  border-top: 1px solid var(--desk-line);
+  min-height: 28px;
+}
+.rovide-app.vault .desk-nav {
+  display: flex;
+  flex-flow: column;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 80px;
+  background: var(--desk-bg);
+  border-right: 1px solid var(--desk-line);
+  padding: 18px 0 10px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.rovide-app.vault .desk-nav button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-flow: column;
+  gap: 6px;
+  color: var(--desk-dim);
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 10px;
+  width: 64px;
+  min-height: 60px;
+}
+.rovide-app.vault .desk-nav button svg,
+.rovide-app.vault .launchpad button svg,
+.rovide-app.vault .host-heading button svg {
+  color: inherit !important;
+}
+.rovide-app.vault .desk-nav button:hover {
+  background: var(--desk-panel);
+  color: var(--desk-text);
+}
+.rovide-app.vault .desk-nav [aria-current] {
+  background: var(--desk-tint);
+  color: var(--desk-hue);
+}
+.desk-nav button:last-child {
+  margin-top: auto;
+}
+.desk-nav i,
+.pad-kicker i,
+.session-ribbon i {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: var(--desk-hue);
+  flex: none;
+}
+.desk-nav i {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+}
+.rovide-app.vault .vault-collapsed .desk-nav {
+  flex-basis: 49px;
+}
+.rovide-app.vault .vault-collapsed .desk-nav button {
+  width: 37px;
+  min-height: 38px;
+}
+.vault-collapsed .desk-nav span {
+  display: none;
+}
+.rovide-app.vault .vault-page[data-view='terminal'].vault-collapsed .desk-nav {
+  display: none;
+}
+.terminal-inline-notice > div > span {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rovide-app.vault .vault-terminal-dock .dock-separator {
+  background: var(--desk-line);
+}
+.rovide-app.vault .vault-session-body .vault-pane-heading,
+.rovide-app.vault .vault-sidebar-nav {
+  background: var(--desk-panel);
+  border-color: var(--desk-line);
+}
+.rovide-app.vault
+  .vault-terminal-dock
+  .dock-split
+  .dock-group[data-pane-active='true']::after {
+  border-color: var(--desk-hue);
+}
+.rovide-app.vault .vault-sidebar-nav button[aria-selected='true'] {
+  color: var(--desk-hue);
+}
+.launchpad {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  color: var(--desk-text);
+  font-size: 14px;
+  container-type: inline-size;
+  background: var(--desk-bg);
+  height: 100%;
+}
+.pad-inner {
+  width: min(1060px, 90%);
+  margin: clamp(16px, 4vh, 66px) auto 44px;
+}
+.pad-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: clamp(144px, 20vh, 230px);
+  display: flex;
+  align-items: center;
+}
+.pad-cover .rv-horizon {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  width: auto;
+  mask-image:
+    linear-gradient(to right, transparent, #000 27%, #000 88%, transparent),
+    linear-gradient(to top, transparent, #000 23%);
+  mask-composite: intersect;
+}
+.pad-title {
+  display: grid;
+  gap: 12px;
+  padding: 0 0 8px 3px;
+}
+.pad-kicker,
+.pad-title p,
+.launchpad h2,
+.launchpad button,
+.pad-help,
+.pad-search,
+.pad-path,
+.pad-connect,
+.pad-host {
+  display: flex;
+  align-items: center;
+}
+.pad-kicker {
+  gap: 10px;
+  color: var(--desk-hue);
+  font: 600 11px var(--desk-mono);
+  letter-spacing: 0.14em;
+}
+.pad-kicker i {
+  border-radius: 1px;
+}
+.pad-kicker span,
+.pad-title b {
+  color: var(--desk-dim);
+  font-weight: 400;
+}
+.pad-title h1 {
+  font-size: clamp(30px, 3.2vw, 42px);
+  font-weight: 650;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+}
+.pad-title p {
+  font-size: 13px;
+  color: var(--desk-dim);
+  gap: 10px;
+}
+.launchpad button {
+  gap: 9px;
+  min-width: 0;
+  cursor: pointer;
+  transition:
+    background 0.14s,
+    border-color 0.14s;
+  color: inherit;
+}
+.launchpad button:disabled {
+  cursor: default;
+}
+.launchpad :is(strong, small, .pad-dir span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.launchpad button svg {
+  flex: none;
+}
+.launchpad strong {
+  font-weight: 550;
+}
+.launchpad :is(button, select, input):focus-visible,
+.desk-nav button:focus-visible,
+.host-filters button:focus-visible {
+  outline: var(--vault-focus);
+  outline-offset: -2px;
+}
+.pad-search {
+  position: relative;
+  gap: 14px;
+  padding: 0 17px;
+  height: 54px;
+  background: var(--desk-panel);
+  border: 1px solid var(--desk-line);
+  border-radius: 12px;
+  color: var(--desk-dim);
+}
+.pad-search:focus-within {
+  border-color: color-mix(in srgb, var(--desk-hue) 63%, var(--desk-line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-hue) 8%, transparent);
+}
+.pad-search:focus-within > svg {
+  color: var(--desk-hue);
+}
+.launchpad :is(.pad-search, .pad-path) input {
+  border: 0;
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+  color: var(--desk-text);
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  height: 100%;
+  padding: 0;
+}
+.launchpad input::placeholder {
+  color: var(--desk-dim);
+  opacity: 0.95;
+}
+.launchpad kbd {
+  font: 12px var(--desk-mono);
+  border-radius: 5px;
+  padding: 3px 6px;
+  color: var(--desk-dim);
+  border: 1px solid var(--desk-line);
+  background: var(--desk-lift);
+}
+.launchpad section {
+  margin-top: clamp(24px, 4.5vh, 44px);
+}
+.launchpad h2 {
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+  min-height: 24px;
+}
+.launchpad h2 > span,
+.host-heading small {
+  font: 13px var(--desk-mono);
+  color: var(--desk-dim);
+}
+.launchpad .pad-dir {
+  margin-left: auto;
+  max-width: 60%;
+  font-size: 13px;
+  font-weight: 400;
+  gap: 7px;
+  color: var(--desk-dim);
+  padding: 4px 0;
+}
+.launchpad .pad-dir:hover,
+.launchpad .pad-host button:hover {
+  color: var(--desk-hue);
+}
+.pad-path {
+  gap: 10px;
+  background: var(--desk-panel);
+  padding: 8px 12px;
+  border-radius: 9px;
+  margin-bottom: 12px;
+  min-height: 48px;
+  flex-wrap: wrap;
+}
+.pad-path select {
+  max-width: 35%;
+  background: var(--desk-lift);
+  color: inherit;
+  border: 1px solid var(--desk-line);
+  height: 32px;
+  border-radius: 6px;
+}
+.launchpad .pad-path input {
+  font-family: var(--desk-mono);
+  height: 32px;
+  min-width: 120px;
+}
+.pad-path button {
+  min-height: 32px;
+  padding: 0 6px;
+}
+.profile-grid,
+.session-ribbon {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rovide-app.vault .profile-grid button,
+.rovide-app.vault .session-ribbon button {
+  color: var(--desk-text);
+  border: 1px solid var(--desk-line);
+  background: var(--desk-panel);
+  padding: 0 16px;
+  gap: 13px;
+  min-height: 74px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.profile-grid button span {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--p, #a7bbff);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.profile-grid [data-profile='local'] {
+  --p: #71b6ff;
+}
+.profile-grid [data-profile='codex'] {
+  --p: #8de1c8;
+}
+.profile-grid [data-profile='claude'] {
+  --p: #ff966e;
+}
+.profile-grid [data-profile='gemini'] {
+  --p: #ba9afa;
+}
+.profile-grid button > svg,
+.session-ribbon button > svg {
+  margin-left: auto;
+  opacity: 0.55;
+  transform: rotate(-45deg);
+}
+.rovide-app.vault .launchpad :is(.profile-grid, .session-ribbon) button:hover {
+  background: var(--desk-lift);
+  border-color: color-mix(in srgb, var(--desk-dim) 55%, var(--desk-line));
+}
+.session-ribbon {
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+.rovide-app.vault .session-ribbon button {
+  min-height: 52px;
+}
+.session-ribbon i {
+  background: var(--desk-dim);
+}
+.session-ribbon i[data-live='true'] {
+  background: #56ca9b;
+}
+.session-ribbon i[data-unread='true'] {
+  background: var(--desk-hue);
+}
+.launchpad small {
+  font-size: 12px;
+  color: var(--desk-dim);
+  min-width: 0;
+}
+.pad-host {
+  border-bottom: 1px solid var(--desk-line);
+  gap: 10px;
+}
+.pad-host button {
+  min-height: 50px;
+  padding: 0 8px;
+}
+.pad-host button:not(:first-child) {
+  color: var(--desk-dim);
+  font: 13px var(--desk-mono);
+}
+.pad-host button:first-child {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 24px minmax(80px, 35%) 1fr;
+  text-align: left;
+}
+.pad-host small {
+  font: 13px var(--desk-mono);
+}
+.pad-connect {
+  gap: 12px;
+  margin-top: 16px;
+}
+.rovide-app.vault .pad-connect button,
+.rovide-app.vault .hosts-actions button {
+  font-weight: 550;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 0 16px;
+  min-height: 40px;
+  background: var(--desk-panel);
+  border: 1px solid var(--desk-line);
+}
+.rovide-app.vault :is(.pad-connect, .hosts-actions) button:first-child {
+  color: var(--desk-on);
+  border-color: transparent;
+  background: var(--desk-hue);
+}
+.rovide-app.vault .pad-connect button:hover {
+  filter: brightness(1.1);
+}
+.launchpad p[role='alert'] {
+  color: var(--vault-danger);
+  margin-top: 10px;
+}
+.pad-results {
+  margin-top: 12px;
+  overflow: auto;
+  max-height: 48vh;
+  padding: 2px;
+}
+.pad-results button {
+  width: 100%;
+  border-radius: 8px;
+  padding: 0 14px;
+  min-height: 46px;
+  gap: 14px;
+  text-align: left;
+}
+.pad-results button[aria-selected='true'] {
+  background: var(--desk-tint);
+  color: var(--desk-hue);
+}
+.pad-results small {
+  margin-left: auto;
+  max-width: 50%;
+}
+.pad-results p {
+  padding: 22px;
+  color: var(--desk-dim);
+}
+.pad-help {
+  gap: 8px;
+  font-size: 12px;
+  color: var(--desk-dim);
+  margin-top: 15px;
+}
+.pad-help kbd:not(:first-child) {
+  margin-left: 10px;
+}
+.dialog-content.switch-dialog {
+  width: min(630px, 94vw);
+  max-width: 94vw;
+  background: var(--desk-bg);
+  border: 1px solid var(--desk-line);
+  border-radius: 16px;
+  padding: 18px;
+}
+.switch-dialog > h2,
+.switch-dialog > p {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.switch-dialog .modal-close {
+  display: none;
+}
+.launchpad.compact .pad-inner {
+  width: auto;
+  margin: 0;
+}
+@container (max-width:875px) {
+  .profile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pad-cover .rv-horizon {
+    right: -6%;
+    mask-image:
+      linear-gradient(
+        to right,
+        transparent 24%,
+        #000 48%,
+        #000 86%,
+        transparent
+      ),
+      linear-gradient(to top, transparent, #000 17%);
+    mask-composite: intersect;
+  }
+}
+@container (max-width:640px) {
+  .pad-cover .rv-horizon {
+    right: -100px;
+    height: 130px;
+  }
+  .pad-title h1 {
+    font-size: 28px;
+  }
+  .pad-kicker {
+    font-size: 10px;
+  }
+  .pad-inner {
+    margin-top: 12px;
+  }
+  .pad-host button:first-child {
+    grid-template-columns: 18px 1fr;
+  }
+  .pad-host small {
+    display: none;
+  }
+}
+@container (max-width:420px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+  .pad-cover .rv-horizon {
+    display: none;
+  }
+  .pad-connect {
+    flex-wrap: wrap;
+  }
+  .pad-search kbd {
+    display: none;
+  }
+}
+
+.rovide-app.vault .host-library {
+  display: flex;
+  flex-flow: column;
+  gap: 18px;
+  padding: clamp(18px, 3vw, 42px);
+  container-type: inline-size;
+}
+.host-heading,
+.host-heading h1,
+.host-heading button,
+.host-filters,
+.host-filters button,
+.hosts-actions,
+.card-tmux {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.host-heading {
+  justify-content: space-between;
+}
+.host-heading h1 {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.rovide-app.vault .host-heading button,
+.rovide-app.vault .host-filters button {
+  color: var(--desk-dim);
+  height: 34px;
+  flex: none;
+  padding: 0 13px;
+  border: 1px solid var(--desk-line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.rovide-app.vault .host-heading button {
+  background: var(--desk-panel);
+  color: var(--desk-text);
+}
+.rovide-app.vault .host-heading button:disabled {
+  opacity: 0.45;
+}
+.host-filters {
+  overflow: auto;
+  flex: none;
+  padding-bottom: 3px;
+}
+.host-filters button span {
+  font: 12px var(--desk-mono);
+}
+.rovide-app.vault .host-filters button[aria-pressed='true'],
+.rovide-app.vault .host-heading button:hover {
+  background: var(--desk-tint);
+  color: var(--desk-hue);
+  border-color: transparent;
+}
+.rovide-app.vault .host-library .vault-toolbar {
+  height: auto;
+  flex-wrap: wrap;
+  padding: 0;
+  border: none;
+  gap: 10px;
+}
+.rovide-app.vault .host-library .library-search {
+  min-width: 150px;
+  flex: 1;
+  max-width: 540px;
+  background: var(--desk-panel);
+  border: 1px solid var(--desk-line);
+  border-radius: 8px;
+  height: 38px;
+}
+.host-library .vault-toolbar-actions {
+  margin-left: auto;
+}
+.rovide-app.vault .host-library .button-primary {
+  background: var(--desk-hue);
+  color: var(--desk-on);
+}
+.rovide-app.vault .host-library button.button-primary svg {
+  color: inherit !important;
+}
+.rovide-app.vault .host-library .host-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr));
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 0;
+  overflow: visible;
+  align-content: start;
+}
+.rovide-app.vault .host-library .host-grid.host-list {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.rovide-app.vault .host-library .host-grid .vault-card {
+  display: grid;
+  grid-template-columns: 36px 1fr auto auto;
+  min-width: 0;
+  align-items: center;
+  cursor: pointer;
+  gap: 12px;
+  min-height: 70px;
+  height: auto;
+  border: 1px solid var(--desk-line);
+  border-radius: 12px;
+  padding: 13px 16px;
+  background: var(--desk-panel);
+}
+.rovide-app.vault .host-library .host-grid:not(.host-list) .vault-card {
+  grid-template-columns: 36px 1fr auto;
+  grid-template-rows: 44px auto;
+  row-gap: 10px;
+  padding: 18px;
+}
+.rovide-app.vault .host-library .host-grid:not(.host-list) .host-card-copy {
+  grid-column: 1/-1;
+  grid-row: 2;
+  display: block;
+}
+.rovide-app.vault .host-library .host-grid:not(.host-list) .host-edit {
+  grid-column: 3;
+  grid-row: 1;
+}
+.rovide-app.vault .host-library .host-grid .host-edit {
+  opacity: 1;
+  position: static;
+  display: grid;
+  place-items: center;
+  color: var(--desk-dim);
+  height: 30px;
+  width: 30px;
+}
+.rovide-app.vault .host-library .host-grid .host-card-copy {
+  min-width: 0;
+  overflow: hidden;
+}
+.rovide-app.vault .host-library .host-grid h2 {
+  font-size: 15px;
+  color: var(--desk-text);
+  font-weight: 600;
+}
+.rovide-app.vault .host-library .host-grid .vault-card:hover,
+.rovide-app.vault .host-library .host-grid .vault-card.selected {
+  border-color: var(--desk-hue);
+  background: var(--desk-lift);
+}
+.rovide-app.vault .host-library .host-grid .host-avatar {
+  color: var(--desk-hue);
+  background: var(--desk-tint);
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.rovide-app.vault .host-library .card-tmux {
+  justify-self: end;
+  gap: 5px;
+  color: var(--desk-dim);
+  height: 30px;
+  font: 13px var(--desk-mono);
+  padding: 0 8px;
+  border-radius: 6px;
+}
+.rovide-app.vault .host-library :is(.card-tmux, .host-edit):hover {
+  color: var(--desk-hue);
+  background: var(--desk-tint);
+}
+.host-meta {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--desk-dim);
+  font-size: 12px;
+  margin-top: 5px;
+}
+.hosts-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  margin: auto;
+  text-align: center;
+  padding-bottom: 7vh;
+}
+.hosts-empty h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.hosts-empty p {
+  font-size: 13px;
+  color: var(--desk-dim);
+}
+.hosts-mark {
+  color: var(--desk-hue);
+  padding: 15px;
+  background: var(--desk-tint);
+  border-radius: 14px;
+}
+.hosts-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.rovide-app.vault .vault-property-panel {
+  background: var(--desk-panel);
+  border-color: var(--desk-line);
+  flex-basis: min(400px, 100%);
+  box-shadow: -16px 0 36px #0001;
+}
+.rovide-app.vault .vault-property-panel :is(header, footer, .property-section) {
+  border-color: var(--desk-line);
+}
+.rovide-app.vault
+  .vault-property-panel
+  :is(.icon-field, .property-address > div, .credential-add) {
+  background: var(--desk-bg);
+  border: 1px solid var(--desk-line);
+  border-radius: 8px;
+}
+.rovide-app.vault .vault-property-panel .button-primary {
+  background: var(--desk-hue);
+  color: var(--desk-on);
+}
+@media (max-width: 920px) {
+  .host-editor-layout:has(> .vault-property-panel) > .host-library {
+    display: none;
+  }
+  .host-editor-layout > .vault-property-panel {
+    margin: 0 auto;
+    height: 100%;
+    flex-grow: 1;
+    max-width: 620px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launchpad button {
+    transition: none;
+  }
+}
+:root .launchpad .pad-search input:focus-visible {
+  outline: none !important;
+}
+.rovide-app.vault .host-editor-layout > .vault-property-panel {
+  height: 100%;
+}
+.rovide-app.vault .application-bar button:not(.application-brand) svg {
+  color: var(--desk-dim) !important;
+}
+.rovide-app.vault .application-bar button:hover svg {
+  color: var(--desk-text) !important;
+}
+.rovide-app.vault .vault-property-panel .property-section .credential-add {
+  width: 100%;
+  height: 34px;
+  justify-content: center;
+  color: var(--desk-hue);
+}
+.rovide-app.vault .vault-property-panel .host-connect-button {
+  min-height: 38px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.rovide-app.vault
+  .host-library
+  .host-grid:not(.host-list)
+  .vault-card:has(.card-tmux)
+  .host-avatar {
+  grid-area: 1/1;
+}
+.rovide-app.vault
+  .host-library
+  .host-grid:not(.host-list)
+  .vault-card
+  .card-tmux {
+  grid-area: 1/2;
+}
+.rovide-app.vault .host-library .host-card-copy .host-summary {
+  color: var(--desk-dim);
+  margin-top: 4px;
+}

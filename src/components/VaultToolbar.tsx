@@ -3,10 +3,12 @@ import { Grid2X2, List, Search } from 'lucide-react';
 export function VaultToolbar({
   query,
   onQuery,
+  onEnter,
   placeholder,
   actions,
 }: {
   query: string;
+  onEnter?: () => void;
   onQuery: (value: string) => void;
   placeholder: string;
   actions?: ReactNode;
@@ -19,6 +21,11 @@ export function VaultToolbar({
           aria-label={placeholder}
           placeholder={placeholder}
           value={query}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Enter') onEnter?.();
+            if (e.key === 'Escape') onQuery('');
+          }}
           onChange={(e) => onQuery(e.target.value)}
         />
       </label>

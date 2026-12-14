@@ -30,10 +30,10 @@ export const terminalPalettes: Record<
     brightWhite: '#303945',
   },
   dark: {
-    background: '#28313D',
+    background: '#101113',
     foreground: '#E2E9F1',
-    cursor: '#ADCCF3',
-    cursorAccent: '#28313D',
+    cursor: '#FF874C',
+    cursorAccent: '#101113',
     selectionBackground: '#486587',
     selectionInactiveBackground: '#384A61',
     black: '#17212B',
@@ -71,7 +71,5 @@ export function currentAppAppearance(): TerminalAppearance {
     matchMedia('(prefers-color-scheme: dark)').matches
   )
     return 'dark';
-  // Rovide currently has a light application shell; do not inherit a dark OS
-  // preference unless the application explicitly follows the system theme.
   return 'light';
 }

@@ -140,15 +140,7 @@ export function AppMenu({
         onClick={() => setOpen(!open)}
       >
         <span className="product-mark">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path
-              d="M6 18V6h7a4 4 0 0 1 0 8h-3l7 4"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <img src="/rovide.svg" width="25" height="25" alt="" />
         </span>
       </button>
       {open && (
