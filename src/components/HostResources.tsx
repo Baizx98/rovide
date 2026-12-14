@@ -123,6 +123,12 @@ export function HostResources({
               <strong>{label}</strong>
               <span>{value}</span>
             </div>
+            <meter
+              min={0}
+              max={100}
+              value={select(metrics)}
+              aria-label={label}
+            />
             {history.length > 1 && (
               <svg
                 viewBox="0 0 200 44"

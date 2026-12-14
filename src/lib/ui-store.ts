@@ -6,6 +6,7 @@ import type { TerminalThemeMode } from './terminal-appearance';
 import type { InterfaceStyle } from './ui-appearance';
 import { resolveDurationStyle, type DurationStyle } from './ui-format';
 interface Preferences {
+  defaultDirectory: string;
   language: 'en' | 'zh-CN';
   interfaceStyle: InterfaceStyle;
   durationFormat: 'units' | 'clock';
@@ -49,6 +50,7 @@ export const usePreferences = create<Preferences>()(
         typeof navigator !== 'undefined' && navigator.language?.startsWith('zh')
           ? 'zh-CN'
           : 'en',
+      defaultDirectory: '',
       interfaceStyle: 'flat',
       durationFormat: 'units',
       durationSeconds: true,

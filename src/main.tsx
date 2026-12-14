@@ -10,6 +10,7 @@ import './ui-appearance.css';
 import './status-ui.css';
 import './sync-ui.css';
 import './workspace.css';
+import './studio.css';
 async function start() {
   await initializeStorage();
   const { default: App } = await import('./App');

@@ -1,41 +1,30 @@
 export const interfaceStyles = [
   {
     id: 'flat',
-    name: 'Clean',
-    chinese: '简约扁平',
-    detail: 'Crisp borders, restrained surfaces',
-    description: '清晰边界，轻量层次，专注工作',
+    name: 'Studio',
+    chinese: '标准',
+    detail: 'Balanced spacing',
+    description: '均衡留白',
   },
   {
-    id: 'glass',
-    name: 'Glass',
-    chinese: '通透毛玻璃',
-    detail: 'Translucent layers and soft light',
-    description: '半透明浮层与柔和光感',
+    id: 'compact',
+    name: 'Dense',
+    chinese: '紧凑',
+    detail: 'Narrow rail and rows',
+    description: '窄边栏与紧凑行距',
   },
   {
-    id: 'material',
-    name: 'Material',
-    chinese: 'Material 设计',
-    detail: 'Tonal surfaces and rounded controls',
-    description: '色调表面、大圆角与清晰状态',
-  },
-  {
-    id: 'skeuomorphic',
-    name: 'Tactile',
-    chinese: '立体拟物',
-    detail: 'Raised controls and inset fields',
-    description: '立体按钮、内凹输入与触感层次',
-  },
-  {
-    id: 'tech',
-    name: 'Circuit',
-    chinese: '科技线框',
-    detail: 'Precise geometry and accent lines',
-    description: '精确几何、强调线与微光边缘',
+    id: 'soft',
+    name: 'Soft',
+    chinese: '舒展',
+    detail: 'Roomy surfaces',
+    description: '大圆角与宽行距',
   },
 ] as const;
 export type InterfaceStyle = (typeof interfaceStyles)[number]['id'];
 export function resolveInterfaceStyle(value: unknown): InterfaceStyle {
+  if (value === 'tech') return 'compact';
+  if (['glass', 'material', 'skeuomorphic'].includes(String(value)))
+    return 'soft';
   return interfaceStyles.find((style) => style.id === value)?.id ?? 'flat';
 }

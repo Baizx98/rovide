@@ -11,6 +11,11 @@ import {
   Server,
   SquareTerminal,
   UserRound,
+  ArrowUpRight,
+  ChevronUp,
+  SlidersHorizontal,
+  Folder,
+  Plus,
 } from 'lucide-react';
 import { t, ui } from '../lib/i18n';
 import { formatDuration } from '../lib/ui-format';
@@ -21,9 +26,14 @@ import { useOperations } from '../lib/operations';
 import type { HostInventory } from '../lib/backend';
 import { Modal } from './Modal';
 import { bytes, HostResources, rate, useHostMetrics } from './HostResources';
-import { Select } from './ui/Select';
 
-export function StatusBar({ inventory }: { inventory?: HostInventory }) {
+export function StatusBar({
+  inventory,
+  onSettings,
+}: {
+  inventory?: HostInventory;
+  onSettings: () => void;
+}) {
   const layouts = useAppStore((s) => s.layouts);
   const prefs = usePreferences();
   const operations = useOperations();
@@ -50,13 +60,15 @@ export function StatusBar({ inventory }: { inventory?: HostInventory }) {
     : undefined;
   const selectedTab =
     (open ? terminals.find((tab) => tab.id === selectedId) : undefined) ??
-    activeTab;
+    activeTab ??
+    (open ? terminals[0] : undefined);
   const active = activeTab ? statuses[activeTab.id] : undefined;
   const selected = selectedTab ? statuses[selectedTab.id] : undefined;
   const host = inventory?.hosts.find((item) => item.id === activeTab?.hostId);
   const selectedHost = inventory?.hosts.find(
     (item) => item.id === selectedTab?.hostId,
   );
+  const selectedStart = selected?.connectedAt ?? selected?.startedAt;
   const targetId =
     selected?.status === 'connected' && prefs.statusMonitor
       ? selected.hostId
@@ -117,6 +129,12 @@ export function StatusBar({ inventory }: { inventory?: HostInventory }) {
           .sort((a, b) => b.mount.length - a.mount.length)[0]
       : undefined) ?? inline?.mounts[0];
   const title = ui('Connections and resources', '连接与资源');
+  const activate = (id: string) => {
+    setOpen(false);
+    window.dispatchEvent(
+      new CustomEvent('rovide:terminal-select', { detail: id }),
+    );
+  };
   const showOverview = () => {
     setSelectedId(
       activeTab?.id ??
@@ -128,7 +146,7 @@ export function StatusBar({ inventory }: { inventory?: HostInventory }) {
 
   return (
     <footer
-      className="status-bar status-overview"
+      className="status-bar status-overview pulse"
       data-density={prefs.statusDensity}
       data-appearance={prefs.statusAppearance}
       data-labels={prefs.statusShowLabels}
@@ -142,6 +160,11 @@ export function StatusBar({ inventory }: { inventory?: HostInventory }) {
           aria-label={title}
           onClick={showOverview}
         >
+          <Activity size={15} />
+          <span>{ui('Sessions', '会话')}</span>
+          <ChevronUp size={13} />
+        </button>
+        <button className="status-item counts" onClick={showOverview}>
           <SquareTerminal size={14} aria-hidden="true" />
           <strong>{terminals.length}</strong>
           <span className="status-label">{ui('terminals', '个终端')}</span>
@@ -169,12 +192,39 @@ export function StatusBar({ inventory }: { inventory?: HostInventory }) {
             )}
           </button>
         )}
+        {active?.cwd && prefs.statusCwd && (
+          <button
+            className="status-item pulse-path"
+            title={active.cwd}
+            onClick={showOverview}
+          >
+            <Folder size={14} />
+            <span>{active.cwd}</span>
+          </button>
+        )}
+        <span className="pulse-space" />
+        {!activeTab && (
+          <button
+            className="pulse-launch"
+            onClick={() =>
+              window.dispatchEvent(new Event('rovide:new-terminal'))
+            }
+          >
+            <Plus size={14} />
+            {ui('New terminal', '新建终端')}
+            <kbd>Ctrl Shift T</kbd>
+          </button>
+        )}
         {prefs.statusDuration &&
           active &&
           (active.connectedAt != null || active.status === 'running') && (
             <StatusMetric
               icon={<Clock3 />}
-              label={ui('Connected time', '连接时长')}
+              label={
+                activeTab?.hostId
+                  ? ui('Connected time', '连接时长')
+                  : ui('Elapsed', '运行时长')
+              }
               value={uptime(
                 active.connectedAt ?? active.startedAt,
                 active.endedAt,
@@ -281,127 +331,184 @@ export function StatusBar({ inventory }: { inventory?: HostInventory }) {
           </time>
         )}
       </div>
+      <button
+        className="pulse-settings"
+        aria-label={ui('Customize status bar', '自定义状态栏')}
+        title={ui('Customize status bar', '自定义状态栏')}
+        onClick={onSettings}
+      >
+        <SlidersHorizontal size={15} />
+      </button>
       <Modal
-        className="status-dashboard connection-dashboard"
-        placement="bottom"
+        restoreTerminal
+        className="pulse-drawer"
         title={title}
         description=""
         open={open}
         onClose={() => setOpen(false)}
       >
-        <div className="status-card-heading">
-          <h3>{title}</h3>
-        </div>
-        {terminals.length > 0 ? (
-          <>
-            <div className="connection-dashboard-picker">
-              <Select
-                label={ui('Terminal session', '终端会话')}
-                value={selectedTab?.id ?? ''}
-                onChange={setSelectedId}
-                options={terminals.map((tab, index) => ({
-                  value: tab.id,
-                  label:
-                    index +
-                    1 +
-                    ' · ' +
-                    tab.title +
-                    ' · ' +
-                    stateNames[statuses[tab.id]?.status ?? 'idle'],
-                }))}
-              />
-              {selectedTab && (
-                <button
-                  className="button button-outline"
-                  onClick={() => {
-                    window.dispatchEvent(
-                      new CustomEvent('rovide:terminal-select', {
-                        detail: selectedTab.id,
-                      }),
-                    );
-                    setOpen(false);
-                  }}
-                >
-                  {t('打开终端')}
-                </button>
-              )}
-            </div>
-            {selectedTab && (
-              <>
-                <dl className="status-info-grid connection-summary">
-                  <div>
-                    <dt>{ui('Login user', '登录用户')}</dt>
-                    <dd>
-                      {selected?.username ?? selectedHost?.username ?? '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{ui('Connected at', '连接时间')}</dt>
-                    <dd>
-                      {selected?.connectedAt
-                        ? new Date(selected.connectedAt).toLocaleString(
-                            prefs.language,
-                          )
-                        : '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{ui('Duration', '时长')}</dt>
-                    <dd>
-                      {uptime(
-                        selected?.connectedAt ?? selected?.startedAt,
-                        selected?.endedAt,
-                      )}
-                    </dd>
-                  </div>
-                  {selectedHost && (
-                    <div>
-                      <dt>{ui('Host', '主机')}</dt>
-                      <dd>{selectedHost.target}</dd>
-                    </div>
-                  )}
-                  {prefs.statusCwd && selected?.cwd && (
-                    <div>
-                      <dt>{t('当前目录')}</dt>
-                      <dd>{selected.cwd}</dd>
-                    </div>
-                  )}
-                </dl>
-                {selected?.status === 'error' && (
-                  <p className="resource-error" role="alert">
-                    {selected.message ?? t('终端连接失败')}
-                  </p>
-                )}
-                {targetId &&
-                  (metrics ? (
-                    <HostResources
-                      metrics={metrics}
-                      history={
-                        prefs.monitorHistory ? (samples?.samples ?? []) : []
-                      }
-                    />
-                  ) : samples?.error ? (
-                    <p className="resource-error" role="alert">
-                      {samples.error}
-                    </p>
-                  ) : (
-                    <p role="status" className="resource-loading">
-                      {t('正在采集主机状态…')}
-                    </p>
-                  ))}
-              </>
-            )}
-          </>
-        ) : (
-          <div className="status-empty">
-            <p>{ui('No terminal sessions', '尚无终端会话')}</p>
+        <header className="pulse-heading">
+          <Activity size={19} />
+          <strong>{title}</strong>
+        </header>
+        <div className="pulse-body">
+          <div className="pulse-stats">
+            {[
+              [ui('Terminals', '终端'), terminals.length],
+              [ui('Online hosts', '在线主机'), connected],
+              [ui('Errors', '异常'), errors.length],
+            ].map(([name, n]) => (
+              <div key={name}>
+                <span>{name}</span>
+                <b>{n}</b>
+              </div>
+            ))}
           </div>
-        )}
-        {!!operations.sftpPending && (
-          <p role="status" className="resource-updated">
-            {t('{0} 个文件操作进行中', operations.sftpPending)}
-          </p>
-        )}
+          {terminals.length > 0 ? (
+            <>
+              <div className="pulse-list">
+                {terminals.map((tab, index) => {
+                  const state = statuses[tab.id]?.status ?? 'idle';
+                  return (
+                    <button
+                      key={tab.id}
+                      aria-pressed={tab.id === selectedTab?.id}
+                      onDoubleClick={() => activate(tab.id)}
+                      onClick={() => setSelectedId(tab.id)}
+                    >
+                      <small>{String(index + 1).padStart(2, '0')}</small>
+                      <strong>
+                        {tab.title}
+                        {prefs.statusCwd && statuses[tab.id]?.cwd && (
+                          <small>{statuses[tab.id]?.cwd}</small>
+                        )}
+                      </strong>
+                      <i className="status-dot" data-state={state} />
+                      {stateNames[state]}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="pulse-actions">
+                <strong>{ui('Session details', '会话详情')}</strong>
+                {selectedTab && (
+                  <button
+                    className="button button-outline"
+                    onClick={() => activate(selectedTab.id)}
+                  >
+                    {t('打开终端')} <ArrowUpRight size={15} />
+                  </button>
+                )}
+              </div>
+              {selectedTab && (
+                <>
+                  <dl className="status-info-grid connection-summary">
+                    <div>
+                      <dt>
+                        {selectedTab.hostId
+                          ? ui('Login user', '登录用户')
+                          : ui('Environment', '运行环境')}
+                      </dt>
+                      <dd>
+                        {selected?.username ??
+                          selectedHost?.username ??
+                          (selectedTab.hostId
+                            ? '—'
+                            : (selectedTab.distribution ?? selectedTab.title))}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>
+                        {selectedTab.hostId
+                          ? ui('Connected at', '连接时间')
+                          : ui('Started', '启动时间')}
+                      </dt>
+                      <dd>
+                        {selectedStart
+                          ? new Date(selectedStart).toLocaleString(
+                              prefs.language,
+                            )
+                          : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{ui('Duration', '时长')}</dt>
+                      <dd>
+                        {uptime(
+                          selected?.connectedAt ?? selected?.startedAt,
+                          selected?.endedAt,
+                        )}
+                      </dd>
+                    </div>
+                    {selectedHost && (
+                      <div>
+                        <dt>{ui('Host', '主机')}</dt>
+                        <dd>{selectedHost.target}</dd>
+                      </div>
+                    )}
+                    {prefs.statusCwd && selected?.cwd && (
+                      <div>
+                        <dt>{t('当前目录')}</dt>
+                        <dd>{selected.cwd}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  {selected?.status === 'error' && (
+                    <p className="resource-error" role="alert">
+                      {selected.message ?? t('终端连接失败')}
+                    </p>
+                  )}
+                  {targetId &&
+                    (metrics ? (
+                      <HostResources
+                        metrics={metrics}
+                        history={
+                          prefs.monitorHistory ? (samples?.samples ?? []) : []
+                        }
+                      />
+                    ) : samples?.error ? (
+                      <p className="resource-error" role="alert">
+                        {samples.error}
+                      </p>
+                    ) : (
+                      <p role="status" className="resource-loading">
+                        {t('正在采集主机状态…')}
+                      </p>
+                    ))}
+                </>
+              )}
+            </>
+          ) : (
+            <div className="pulse-empty">
+              <SquareTerminal size={35} />
+              <p>{ui('No terminal sessions', '尚无终端会话')}</p>
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  window.dispatchEvent(new Event('rovide:new-terminal'));
+                }}
+              >
+                <Plus size={16} />
+                {ui('New terminal', '新建终端')}
+              </button>
+            </div>
+          )}
+          {!!operations.sftpPending && (
+            <p role="status" className="resource-updated">
+              {t('{0} 个文件操作进行中', operations.sftpPending)}
+            </p>
+          )}
+        </div>
+        <button
+          className="pulse-config"
+          onClick={() => {
+            setOpen(false);
+            onSettings();
+          }}
+        >
+          <SlidersHorizontal size={16} />
+          {ui('Customize status bar', '自定义状态栏')}
+        </button>
       </Modal>
     </footer>
   );

@@ -26,7 +26,7 @@ import '@xterm/xterm/css/xterm.css';
 export default function App() {
   const [vaultTopbar, setVaultTopbar] = useState<HTMLDivElement | null>(null);
   const { language, interfaceStyle, vaultCollapsed, set } = usePreferences();
-  const [settings, setSettings] = useState<'theme' | 'sync'>();
+  const [settings, setSettings] = useState<'theme' | 'sync' | 'status'>();
   const [inventory, setInventory] = useState<HostInventory>();
   const [hostError, setHostError] = useState('');
 
@@ -162,7 +162,10 @@ export default function App() {
           onLaunch={launch}
         />
       </div>
-      <StatusBar inventory={inventory} />
+      <StatusBar
+        inventory={inventory}
+        onSettings={() => setSettings('status')}
+      />
       <SettingsDialog
         key={settings}
         initialSection={settings}

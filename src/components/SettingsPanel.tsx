@@ -1,12 +1,10 @@
 import { t, ui } from '../lib/i18n';
-import { bundledThemes } from '../lib/bundled-themes';
+import { DirectoryChoice, Studio } from './Studio';
 import {
   durationStyles,
   formatDuration,
   type DurationStyle,
 } from '../lib/ui-format';
-import { interfaceStyles, resolveInterfaceStyle } from '../lib/ui-appearance';
-import { terminalPalettes } from '../lib/terminal-appearance';
 import { useState, type ReactNode } from 'react';
 import {
   Settings2,
@@ -17,7 +15,7 @@ import {
   Info,
   RotateCcw,
   Search,
-  Check,
+  Activity,
 } from 'lucide-react';
 import { Modal } from './Modal';
 import { Select } from './ui/Select';
@@ -59,7 +57,7 @@ const groups = [
   {
     id: 'status',
     label: '状态栏',
-    icon: Settings2,
+    icon: Activity,
     description: '选择状态栏组件与时长显示',
   },
   { id: 'about', label: '关于', icon: Info, description: 'Rovide 与本机配置' },
@@ -108,9 +106,9 @@ export function SettingsPanel({
   ].map((id) => groups.find((g) => g.id === id)!);
   const keywords: Record<string, string> = {
     theme:
-      'color style glass material palette theme dark light 毛玻璃 拟物 扁平 科技 配色 深色 浅色',
+      'color style palette theme dark light 模板 颜色 配色 深色 浅色 布局 紧凑 舒展',
     general:
-      'language host grid list layout logs 语言 主机 网格 列表 布局 日志',
+      'directory folder path 默认 工作目录 路径 language host grid list layout logs 语言 主机 网格 列表 布局 日志',
     terminal: 'font size cursor scrollback 字体 字号 行高 光标 回滚',
     sftp: 'files hidden directory follow 文件 隐藏 目录 跟随',
     status: 'duration clock monitor 时长 秒数 监控 状态',
@@ -126,11 +124,6 @@ export function SettingsPanel({
     setSection(id);
     setSearch('');
   };
-  const selectedPalette =
-    prefs.palette === 'default'
-      ? terminalPalettes[prefs.terminalTheme === 'dark' ? 'dark' : 'light']
-      : bundledThemes[prefs.palette];
-
   const durationNames: Record<DurationStyle, string> = {
     'units-seconds': ui('Units with seconds', '单位时长 · 含秒'),
     'units-minutes': ui('Units without seconds', '单位时长 · 不含秒'),
@@ -145,22 +138,31 @@ export function SettingsPanel({
   const group = groups.find((g) => g.id === section)!;
   return (
     <Modal
-      className="settings-panel-dialog"
+      restoreTerminal
+      className="studio-dialog"
       title={ui('Settings', '设置')}
       description={ui('Rovide preferences', 'Rovide 偏好设置')}
       open={open}
       onClose={onClose}
     >
-      <div className="settings-panel-layout">
+      <div className="studio-shell">
         <nav aria-label={t('设置分类')}>
-          <div className="settings-brand">
+          <div className="studio-brand">
             <Settings2 size={18} />
             {ui('Settings', '设置')}
           </div>
-          <label className="settings-search">
+          <label className="studio-search">
             <Search size={16} aria-hidden="true" />
             <input
               value={search}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  results[0] &&
+                  !e.nativeEvent.isComposing
+                )
+                  selectSection(results[0].id);
+              }}
               onChange={(event) => setSearch(event.target.value)}
               placeholder={ui('Search settings', '搜索设置')}
               aria-label={ui('Search settings', '搜索设置')}
@@ -185,8 +187,9 @@ export function SettingsPanel({
                 ? ui('Search results', '搜索结果')
                 : t(group.label)}
             </h2>
+            <small>{ui('Changes save automatically', '自动保存更改')}</small>
           </header>
-          <div className="settings-section-scroll" key={section}>
+          <div className="studio-scroll" key={section}>
             {search.trim() ? (
               <div className="settings-search-results">
                 {results.length ? (
@@ -212,6 +215,15 @@ export function SettingsPanel({
               <>
                 {section === 'general' && (
                   <>
+                    <Row
+                      title={ui('Default folder', '默认工作目录')}
+                      description={ui(
+                        'New local shells and agent sessions',
+                        '用于新的本地终端和 Agent 会话',
+                      )}
+                    >
+                      <DirectoryChoice />
+                    </Row>
                     <Row title={t('界面语言')}>
                       <Select
                         label={t('界面语言')}
@@ -274,18 +286,23 @@ export function SettingsPanel({
                 {section === 'status' && (
                   <div className="status-settings">
                     <div
-                      className="status-preview"
-                      aria-label={ui('Status bar preview', '状态栏预览')}
+                      className="bar-demo"
                       data-density={prefs.statusDensity}
-                      data-appearance={prefs.statusAppearance}
+                      data-look={prefs.statusAppearance}
                     >
-                      <small>{ui('LIVE PREVIEW', '即时预览')}</small>
-                      <div>
+                      <span>
+                        <Activity size={14} /> {ui('Sessions', '会话')}
+                      </span>
+                      {prefs.statusProject && (
                         <span>
-                          <i className="status-dot" data-state="connected" />{' '}
-                          SSH Vault
+                          {prefs.statusShowHostAddress
+                            ? 'dev@lab.example.org'
+                            : 'Lab'}
                         </span>
-                        <span>2 {ui('hosts', '台主机')}</span>
+                      )}
+                      {prefs.statusCwd && <span>~/project</span>}
+                      <i />
+                      {prefs.statusDuration && (
                         <span>
                           {formatDuration(
                             5025,
@@ -293,50 +310,61 @@ export function SettingsPanel({
                             prefs.language,
                           )}
                         </span>
-                      </div>
+                      )}
+                      {prefs.statusMonitor && (
+                        <span>{prefs.statusShowLabels ? 'CPU ' : ''}24%</span>
+                      )}
+                      {prefs.statusClock && (
+                        <span>
+                          {new Date(2026, 1, 1, 16, 30, 8).toLocaleTimeString(
+                            prefs.language,
+                            {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: prefs.statusClockFormat.endsWith(
+                                'seconds',
+                              )
+                                ? '2-digit'
+                                : undefined,
+                              hour12: prefs.statusClockFormat.startsWith('12h'),
+                            },
+                          )}
+                        </span>
+                      )}
                     </div>
                     <section className="settings-group">
                       <header>
                         <h3>{ui('Presentation', '外观与布局')}</h3>
                       </header>
                       <Row title={ui('Visual treatment', '显示样式')}>
-                        <Select
-                          label={ui('Status bar appearance', '状态栏显示样式')}
-                          value={prefs.statusAppearance}
-                          onChange={(v) =>
-                            prefs.set({
-                              statusAppearance: v as 'pills' | 'minimal',
-                            })
-                          }
-                          options={[
-                            {
-                              value: 'pills',
-                              label: ui('Soft capsules', '柔和胶囊'),
-                            },
-                            {
-                              value: 'minimal',
-                              label: ui('Minimal', '轻量文字'),
-                            },
-                          ]}
-                        />
+                        <div className="mode-toggle">
+                          {(['pills', 'minimal'] as const).map((v) => (
+                            <button
+                              key={v}
+                              aria-pressed={prefs.statusAppearance === v}
+                              onClick={() => prefs.set({ statusAppearance: v })}
+                            >
+                              {v === 'pills'
+                                ? ui('Grouped', '分组')
+                                : ui('Minimal', '极简')}
+                            </button>
+                          ))}
+                        </div>
                       </Row>
                       <Row title={ui('Density', '信息密度')}>
-                        <Select
-                          label={ui('Status bar density', '状态栏信息密度')}
-                          value={prefs.statusDensity}
-                          onChange={(v) =>
-                            prefs.set({
-                              statusDensity: v as 'compact' | 'comfortable',
-                            })
-                          }
-                          options={[
-                            { value: 'compact', label: ui('Compact', '紧凑') },
-                            {
-                              value: 'comfortable',
-                              label: ui('Comfortable', '舒适'),
-                            },
-                          ]}
-                        />
+                        <div className="mode-toggle">
+                          {(['compact', 'comfortable'] as const).map((v) => (
+                            <button
+                              key={v}
+                              aria-pressed={prefs.statusDensity === v}
+                              onClick={() => prefs.set({ statusDensity: v })}
+                            >
+                              {v === 'compact'
+                                ? ui('Compact', '紧凑')
+                                : ui('Comfortable', '舒适')}
+                            </button>
+                          ))}
+                        </div>
                       </Row>
                       {(
                         [
@@ -636,179 +664,7 @@ export function SettingsPanel({
                     </Row>
                   </>
                 )}
-                {section === 'theme' && (
-                  <>
-                    <div
-                      className="appearance-live-preview"
-                      aria-label={ui('Live appearance preview', '外观即时预览')}
-                    >
-                      <div className="appearance-preview-bar">
-                        <span className="preview-dots">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                        <span>Rovide</span>
-                        <span>{ui('Live preview', '即时预览')}</span>
-                      </div>
-                      <div className="appearance-preview-body">
-                        <aside>
-                          <span className="preview-nav-active">SSH Vault</span>
-                          <span>Terminal</span>
-                          <span>SFTP</span>
-                        </aside>
-                        <div>
-                          <span className="preview-session">~/projects</span>
-                          <p>
-                            <span>$</span> ssh dev-host
-                          </p>
-                          <p className="preview-success">
-                            {ui(
-                              'Connected to dev-host.',
-                              '已连接到 dev-host。',
-                            )}
-                          </p>
-                          <p>
-                            <span>❯</span> <i className="preview-caret" />
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="settings-block-heading">
-                      <h3>{ui('Interface style', '界面风格')}</h3>
-                    </div>
-                    <div className="interface-style-grid">
-                      {interfaceStyles.map((style) => (
-                        <button
-                          key={style.id}
-                          className="interface-style-option"
-                          data-preview-style={style.id}
-                          aria-pressed={
-                            resolveInterfaceStyle(prefs.interfaceStyle) ===
-                            style.id
-                          }
-                          onClick={() =>
-                            prefs.set({ interfaceStyle: style.id })
-                          }
-                        >
-                          <div className="style-sample" aria-hidden="true">
-                            <span />
-                            <div>
-                              <i />
-                              <i />
-                              <b />
-                            </div>
-                          </div>
-                          <strong>
-                            {ui(style.name, style.chinese)}
-                            {resolveInterfaceStyle(prefs.interfaceStyle) ===
-                              style.id && (
-                              <Check size={14} aria-hidden="true" />
-                            )}
-                          </strong>
-                          <small>{ui(style.detail, style.description)}</small>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="settings-block-heading">
-                      <h3>{ui('Color palette', '颜色配色')}</h3>
-                    </div>
-                    <Row
-                      title={ui('Default color mode', '默认明暗模式')}
-                      description={ui(
-                        'Selecting a mode activates the default Rovide palette.',
-                        '选择明暗模式时应用默认 Rovide 配色。',
-                      )}
-                    >
-                      <Select
-                        label={ui('Default color mode', '默认明暗模式')}
-                        value={prefs.terminalTheme}
-                        onChange={(value) =>
-                          prefs.set({
-                            terminalTheme: value as 'auto' | 'light' | 'dark',
-                            palette: 'default',
-                          })
-                        }
-                        options={[
-                          { value: 'auto', label: t('跟随应用主题') },
-                          { value: 'light', label: ui('Light', '浅色') },
-                          { value: 'dark', label: ui('Dark', '深色') },
-                        ]}
-                      />
-                    </Row>
-                    <div className="palette-option-grid">
-                      {(['light', 'dark'] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          className="palette-option"
-                          aria-pressed={
-                            prefs.palette === 'default' &&
-                            (prefs.terminalTheme === mode ||
-                              (mode === 'light' &&
-                                prefs.terminalTheme === 'auto'))
-                          }
-                          onClick={() =>
-                            prefs.set({
-                              palette: 'default',
-                              terminalTheme: mode,
-                            })
-                          }
-                        >
-                          <span
-                            className="palette-swatches"
-                            style={{
-                              background: terminalPalettes[mode].background,
-                            }}
-                          >
-                            {[
-                              terminalPalettes[mode].foreground,
-                              terminalPalettes[mode].blue,
-                              terminalPalettes[mode].green,
-                              terminalPalettes[mode].magenta,
-                            ].map((color, i) => (
-                              <i key={i} style={{ background: color }} />
-                            ))}
-                          </span>
-                          <strong>
-                            {mode === 'light'
-                              ? ui('Rovide Light', 'Rovide 浅色')
-                              : ui('Rovide Dark', 'Rovide 深色')}
-                          </strong>
-                        </button>
-                      ))}
-                      {Object.entries(bundledThemes).map(([id, palette]) => (
-                        <button
-                          key={id}
-                          className="palette-option"
-                          aria-pressed={prefs.palette === id}
-                          onClick={() =>
-                            prefs.set({ palette: id as typeof prefs.palette })
-                          }
-                        >
-                          <span
-                            className="palette-swatches"
-                            style={{ background: palette.background }}
-                          >
-                            {[
-                              palette.foreground,
-                              palette.blue,
-                              palette.green,
-                              palette.magenta,
-                            ].map((color, i) => (
-                              <i key={i} style={{ background: color }} />
-                            ))}
-                          </span>
-                          <strong>{palette.label}</strong>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="settings-selection-note">
-                      <Check size={14} />
-                      {ui('Applied instantly', '已即时应用')} ·{' '}
-                      {selectedPalette.background.toUpperCase()}
-                    </div>
-                  </>
-                )}
+                {section === 'theme' && <Studio />}
                 {section === 'sync' && open && <WebDavSettings />}
                 {section === 'about' && (
                   <div className="settings-about">

@@ -1,3 +1,4 @@
+import { usePreferences } from '../lib/ui-store';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -56,7 +57,6 @@ export type HostAction =
 export function TerminalLauncher({
   tabs,
   hosts,
-  initialDirectory,
   onLaunch,
   onSelect,
   onHosts,
@@ -68,7 +68,6 @@ export function TerminalLauncher({
 }: {
   tabs: WorkTab[];
   hosts: Host[];
-  initialDirectory?: string;
   onLaunch: (request: TerminalRequest, title: string, host?: Host) => void;
   onSelect: (id: string) => void;
   onHosts: () => void;
@@ -82,7 +81,10 @@ export function TerminalLauncher({
   const [environment, setEnvironment] =
     useState<Awaited<ReturnType<typeof backend.environments>>>();
   const [distribution, setDistribution] = useState('');
-  const [localPath, setLocalPath] = useState(initialDirectory ?? '');
+  const home = usePreferences((s) => s.defaultDirectory);
+  const [override, setLocalPath] = useState<string>();
+  const localPath = override ?? home;
+  useEffect(() => setLocalPath(undefined), [home]);
   const [linuxPath, setLinuxPath] = useState('');
   const [query, setQuery] = useState('');
   const [cursor, point] = useState(0);
@@ -392,7 +394,12 @@ export function TerminalLauncher({
                   title={directory || placeholder}
                 >
                   <FolderOpen size={15} />
-                  <span>{directory || placeholder}</span>
+                  <span>
+                    {directory ||
+                      (distribution
+                        ? placeholder
+                        : ui('Home directory', '用户主目录'))}
+                  </span>
                   <ChevronDown size={14} />
                 </button>
               </h2>

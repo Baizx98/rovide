@@ -1,3 +1,5 @@
+import { focusTerminal } from '../lib/terminal-runtime';
+import { useOperations } from '../lib/operations';
 import { t } from '../lib/i18n';
 import type { ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -8,6 +10,7 @@ export function Modal({
   open,
   onClose,
   children,
+  restoreTerminal = false,
   placement = 'center',
   className = '',
 }: {
@@ -16,6 +19,7 @@ export function Modal({
   open: boolean;
   onClose: () => void;
   children: ReactNode;
+  restoreTerminal?: boolean;
   placement?: 'center' | 'bottom';
   className?: string;
 }) {
@@ -31,6 +35,20 @@ export function Modal({
           className={`dialog-overlay ${placement === 'bottom' ? 'status-popover-overlay' : ''}`}
         />
         <Dialog.Content
+          onCloseAutoFocus={
+            restoreTerminal
+              ? (event) => {
+                  const { vaultActive, vaultTerminalId } =
+                    useOperations.getState();
+                  if (!vaultActive || !vaultTerminalId) return;
+                  event.preventDefault();
+                  requestAnimationFrame(() => {
+                    if (!document.querySelector('[role=dialog]'))
+                      focusTerminal(vaultTerminalId);
+                  });
+                }
+              : undefined
+          }
           className={`dialog-content ${placement === 'bottom' ? 'status-popover' : ''} ${className}`}
         >
           <Dialog.Title>{title}</Dialog.Title>

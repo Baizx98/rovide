@@ -789,11 +789,6 @@ export function Vault({
             !['upload', 'keygen'].includes(statuses[tab.id]?.operation ?? ''),
         )}
       hosts={rankedHosts(inventory?.hosts ?? [], usage)}
-      initialDirectory={
-        selected?.tab.environmentKind === 'local'
-          ? (statuses[selected.tab.id]?.cwd ?? selected.tab.directory)
-          : undefined
-      }
       onLaunch={(request, title, host) => {
         setPalette(false);
         launch(request, title, host, panel);
