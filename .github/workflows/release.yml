@@ -1,17 +1,34 @@
-name: Prepare signed draft
+name: Signed packages
+run-name: "${{ github.ref_name }} · ${{ inputs.mode }} · #${{ github.run_number }}"
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/release-pipeline]
-    paths: ['.github/workflows/release.yml']
+    inputs:
+      mode:
+        description: "package 仅打包，draft 仅 main 可创建未公开草稿"
+        type: choice
+        required: true
+        default: package
+        options: [package, draft]
 permissions:
   contents: read
 concurrency:
-  group: release-draft
+  group: signed-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch and purpose
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$GITHUB_REF/$MODE" in
+            refs/heads/dev/package|refs/heads/main/package|refs/heads/main/draft) ;;
+            *) echo "::error::Only main may create drafts. Use package on dev."; exit 1 ;;
+          esac
   android:
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -33,6 +50,7 @@ jobs:
           if-no-files-found: error
           retention-days: 2
   windows:
+    needs: check
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -87,8 +105,9 @@ jobs:
           name: verified-packages
           path: artifacts/release/v*/*
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 14
   draft:
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'draft'
     needs: sign
     runs-on: ubuntu-latest
     permissions:

@@ -2,7 +2,7 @@ name: Build and test
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:
@@ -27,12 +27,7 @@ jobs:
       - run: rustup component add rustfmt
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: pnpm tauri build --features custom-protocol --no-bundle
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Rovide-Windows-x64
-          path: src-tauri/target/release/rovide.exe
-          if-no-files-found: error
+      - run: pnpm build
 
   android:
     runs-on: ubuntu-latest
@@ -52,8 +47,3 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm android:web
       - run: bash android/gradlew -p android --no-daemon testDebugUnitTest lintDebug assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Rovide-Android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
