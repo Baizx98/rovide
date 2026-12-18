@@ -733,3 +733,53 @@ mod tests {
         assert!(selection("id", &snapshot(Some(local)), &remote, &SyncState::default()).is_err());
     }
 }
+
+// The application encrypts history separately from the SSH vault.
+pub fn history_blob(
+    store: &ConfigStore,
+    payload: Option<String>,
+    revision: String,
+) -> Result<serde_json::Value, String> {
+    let account = secure_store::webdav_account(store)?;
+    if !state_for(store, &account_id(&account)?)?.enabled {
+        return Err("请先在资料同步设置 WebDAV".into());
+    }
+    let cancel = AtomicBool::new(false);
+    let client = transport::Client {
+        store,
+        account: &account,
+        cancel: &cancel,
+    };
+    let dir = directory(&account.endpoint)?;
+    let path = format!("{dir}history-v1.enc");
+    if let Some(body) = payload.as_deref() {
+        if !body.starts_with("RVH1.") || body.len() > 1_048_576 {
+            return Err("历史快照无效".into());
+        }
+        let condition = if revision.is_empty() {
+            ("If-None-Match", "*")
+        } else {
+            (
+                "If-Match",
+                transport::write_validator(&account.endpoint, Some(&revision))?,
+            )
+        };
+        let response = client.request("PUT", &path, Some(body.as_bytes()), &[condition], false)?;
+        if !(200..300).contains(&response.code) {
+            return Err(format!("无法合并历史，请重试 (HTTP {})", response.code));
+        }
+    }
+    let read = client.request("GET", &path, None, &[], false)?;
+    if read.code == 404 && payload.is_none() {
+        return Ok(serde_json::json!({"body":"","revision":""}));
+    }
+    if read.code != 200 || read.body.len() > 1_048_576 || read.body.is_empty() {
+        return Err(format!("读取命令历史失败 (HTTP {})", read.code));
+    }
+    let text = String::from_utf8(read.body).map_err(|_| "快照编码错误")?;
+    if payload.as_ref().is_some_and(|v| v != &text) {
+        return Err("云端副本已变化，请重试".into());
+    }
+    let tag = transport::write_validator(&account.endpoint, read.etag.as_deref())?;
+    Ok(serde_json::json!({"body":text,"revision":tag}))
+}

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { rememberVisible } from './command-recall';
 import { bundledThemes } from './bundled-themes';
 import { latestResize } from './terminal-resize';
 import { t } from './i18n';
@@ -246,6 +247,7 @@ function entryFor(id: string): Entry {
   terminal.onData((data) => {
     const e = entries.get(id);
     if (!e || e.closed) return;
+    rememberVisible(terminal, data);
     if (!e.sessionId) {
       if (e.starting) e.pendingInput.push(data);
       return;
@@ -327,6 +329,16 @@ async function start(id: string, entry: Entry, request: TerminalRequest) {
     operation: request.type,
     startedAt: Date.now(),
   });
+  if (
+    request.type === 'local' ||
+    request.type === 'wsl' ||
+    (request.type === 'ssh' && request.persistentSession)
+  )
+    entry.terminal.write(
+      '\x1b[1;36m❯_ Rovide · ' +
+        (request.type === 'ssh' ? 'tmux' : request.type.toUpperCase()) +
+        '\x1b[0m\r\n',
+    );
   entry.terminal.options.disableStdin = false;
   const cols = Math.max(2, entry.terminal.cols);
   const rows = Math.max(1, entry.terminal.rows);

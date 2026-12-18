@@ -104,7 +104,7 @@ pub fn terminal_command(
     directory: Option<&str>,
     marker: &str,
 ) -> Result<CommandBuilder, String> {
-    session_command(host, directory, marker, None)
+    session_command(host, directory, marker, None, None, None, false)
 }
 
 fn tmux_command(name: &str) -> Result<String, String> {
@@ -118,9 +118,16 @@ fn tmux_command(name: &str) -> Result<String, String> {
         return Err("会话名仅允许 1–48 个英文字母、数字、下划线或短横线，不能以短横线开头".into());
     }
     Ok(format!(
-        "command -v tmux >/dev/null 2>&1 || {{ echo 'Rovide: tmux is not installed on this host. Use regular SSH.' >&2; exit 127; }}; exec tmux new-session -A -s {}",
+        "command -v tmux >/dev/null 2>&1 || {{ echo 'Rovide: tmux is not installed on this host. Use regular SSH.' >&2; exit 127; }}; exec tmux new-session -s {}",
         shell_quote(name)
     ))
+}
+
+pub fn tmux_target(id: &str) -> Result<String, String> {
+    if id.is_empty() || id.len() > 16 || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("会话编号无效".into());
+    }
+    Ok(format!("'${id}'"))
 }
 
 pub fn session_command(
@@ -128,6 +135,9 @@ pub fn session_command(
     directory: Option<&str>,
     marker: &str,
     persistent_session: Option<&str>,
+    tmux_id: Option<&str>,
+    tmux_created: Option<u64>,
+    exclusive: bool,
 ) -> Result<CommandBuilder, String> {
     let mut cmd = CommandBuilder::new(ssh_program());
     // OpenSSH sends TERM when allocating the remote PTY. A desktop launch may
@@ -136,6 +146,15 @@ pub fn session_command(
     cmd.args(ssh_arguments(host)?);
     cmd.arg("-tt");
     cmd.arg(&host.target);
+    if let Some(id) = tmux_id {
+        let target = tmux_target(id)?;
+        let created = tmux_created.ok_or("缺少会话创建时间，请刷新列表")?;
+        let flag = if exclusive { "-d " } else { "" };
+        cmd.arg(format!(
+            "[ \"$(tmux display-message -p -t {target} '#{{session_created}}')\" = '{created}' ] || {{ echo 'Rovide: tmux session expired'; exit 1; }}; printf '\\033]777;{marker}\\007'; exec tmux attach-session {flag}-t {target}"
+        ));
+        return Ok(cmd);
+    }
     let cd = match directory {
         Some(dir) if !dir.is_empty() => {
             if !dir.starts_with('/') || dir.contains(['\0', '\n', '\r']) {
@@ -176,7 +195,10 @@ unset ROVIDE_BOOTSTRAP ROVIDE_ZDOTDIR"#;
         shell_quote(zsh_env), shell_quote(zsh_rc)
     );
     if let Some(name) = persistent_session {
-        let attach = tmux_command(name)?;
+        let mut attach = tmux_command(name)?;
+        if !cd.is_empty() {
+            attach.push_str(" -c \"$PWD\"");
+        }
         cmd.arg(format!("{cd}printf '\\033]777;{marker}\\007'; {attach}"));
         return Ok(cmd);
     }
@@ -453,7 +475,7 @@ mod tests {
     fn persistent_sessions_use_literal_names_and_reject_shell_syntax() {
         assert!(tmux_command("rovide_1-dev")
             .unwrap()
-            .ends_with("exec tmux new-session -A -s 'rovide_1-dev'"));
+            .ends_with("exec tmux new-session -s 'rovide_1-dev'"));
         for name in [
             "",
             "-D",

@@ -1,0 +1,342 @@
+body {
+  --vio: #6255dc;
+  --pale: #eeecff;
+  --line: #e7e9ef;
+  --dim: #666b80;
+  --green: #13836b;
+}
+header {
+  height: 42px;
+  background: #f7f8fa;
+  gap: 6px;
+  padding: 0 8px;
+}
+header .brand {
+  font-size: 16px;
+  margin-right: 10px;
+}
+.brand svg {
+  height: 24px;
+  width: 24px;
+  border-radius: 6px;
+}
+.term-head {
+  height: 32px;
+  background: #191c2d;
+}
+.status {
+  height: 24px;
+}
+.explorer {
+  width: 220px;
+  background: #fcfcfe;
+}
+.monitor {
+  width: 264px;
+}
+.status button {
+  min-height: 22px;
+}
+.tabs {
+  padding-top: 4px;
+  gap: 2px;
+}
+.tabs .tab31 {
+  border-radius: 6px 6px 0 0;
+  height: 100%;
+  gap: 0;
+  flex: none;
+}
+.tab31.on {
+  box-shadow:
+    inset 0 -2px var(--vio),
+    0 0 0 1px var(--line);
+  background: white;
+}
+.tabs .tab31 button,
+.tabs .split button {
+  min-width: 0;
+  padding: 0 8px;
+  max-width: 170px;
+  border-radius: 5px;
+}
+.tabs .tab31 button:first-child {
+  padding-left: 12px;
+}
+.tabs .tab31.on button {
+  color: var(--vio);
+}
+.tab31 button:last-child svg {
+  width: 13px;
+}
+.tab31 svg {
+  width: 15px;
+}
+.tabs .split {
+  gap: 0;
+  margin-left: 4px;
+  height: 30px;
+}
+.tabs .split button + button {
+  padding: 0 3px;
+}
+.tabs .split button + button svg {
+  width: 13px;
+}
+.home31 {
+  background: #fbfbfe;
+  color: var(--ink);
+  overflow: auto;
+  padding: 24px;
+}
+.home31 button:hover {
+  background: var(--pale);
+  color: var(--vio);
+}
+.launch31 {
+  width: min(550px, 100%);
+  margin: auto;
+  gap: 5px;
+  padding-bottom: 6vh;
+}
+.launch31 .brand {
+  font-weight: 650;
+  font-size: 27px;
+  letter-spacing: -1px;
+  margin: 0 auto 18px;
+  gap: 10px;
+}
+.launch31 .brand svg {
+  width: 38px;
+  height: 38px;
+  padding: 6px;
+  border-radius: 11px;
+}
+.finder {
+  border: 1px solid #dbddea;
+  background: white;
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 3px 9px #24205407;
+  color: var(--dim);
+}
+.finder:focus-within {
+  border-color: #9b92ef;
+  box-shadow: 0 0 0 3px #6255dc0e;
+}
+.finder input {
+  outline: none;
+  padding: 2px;
+}
+.finder kbd {
+  border-color: var(--line);
+}
+.launch31 .shortcuts {
+  justify-content: center;
+  margin: 7px 0 12px;
+  color: #464967;
+  flex-wrap: wrap;
+}
+.shortcuts svg,
+.launch31 .recent31 svg {
+  color: #7567d9;
+}
+.launch31 h3 {
+  color: var(--dim);
+  border-bottom: 1px solid var(--line);
+  padding: 13px 5px 8px;
+  font-size: 12px;
+}
+.recent31 {
+  text-align: left;
+}
+.hostrow {
+  gap: 0;
+  border-radius: 6px;
+}
+.hostrow.sel {
+  background: var(--pale);
+  color: var(--vio);
+}
+.hostrow button {
+  justify-content: start;
+  text-align: left;
+  padding: 5px 4px;
+  gap: 8px;
+}
+.hostrow button:first-child {
+  padding-left: 10px;
+}
+.hostrow button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 42%;
+}
+.hostrow svg {
+  width: 15px;
+  height: 15px;
+}
+.hostrow .hover {
+  opacity: 0;
+}
+.hostrow:hover .hover,
+.hostrow:focus-within .hover {
+  opacity: 1;
+}
+.hostrow .dot.idle {
+  background: transparent;
+  border: 1px solid #a4a7b9;
+}
+.fold > .row {
+  background: #f5f6fa;
+}
+.fold.unfold {
+  min-height: 74px;
+}
+.fold.unfold:has(~ .unfold):not(:has(.tree)) {
+  max-height: 40%;
+}
+dialog.dock[open] {
+  top: 42px;
+  bottom: 24px;
+  height: calc(100dvh - 66px);
+  width: 320px;
+}
+dialog.anchor31[open] {
+  width: 318px;
+  border-radius: 11px;
+  box-shadow: 0 8px 35px #25204321;
+  overflow: auto;
+}
+dialog .body {
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+dialog .body > button:not(.pri) {
+  justify-content: start;
+}
+dialog .title h2 {
+  font-size: 14px;
+}
+dialog hr {
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+dialog .body select,
+.muxForm input {
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: 7px;
+}
+.muxForm {
+  align-items: stretch;
+}
+.muxForm .field {
+  margin: 0;
+}
+.line31 {
+  text-align: left;
+}
+.line31 small {
+  display: block;
+}
+.anchor31 .title {
+  padding: 6px 12px;
+}
+.anchor31 .title button {
+  padding: 3px;
+}
+@media (min-width: 1081px) {
+  body:has(dialog.dock[open]) .work main {
+    margin-left: 320px;
+  }
+}
+@media (max-width: 625px) {
+  dialog.dock[open] {
+    inset: auto 0 0;
+    width: 100%;
+    height: auto;
+  }
+  .home31 {
+    padding: 15px;
+  }
+  .shortcuts {
+    gap: 1px;
+  }
+  .shortcuts button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .launch31 .brand {
+    font-size: 23px;
+  }
+  .hostrow .hover {
+    opacity: 1;
+  }
+  .term-head .secondary {
+    display: none;
+  }
+  .mobile.nav {
+    background: white;
+  }
+}
+
+dialog.dock .field {
+  margin: 2px 0;
+  gap: 4px;
+}
+dialog .field input,
+dialog .field select {
+  padding: 7px 9px;
+  min-width: 0;
+}
+.endpoint31 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  gap: 8px;
+}
+.endpoint31 .field {
+  min-width: 0;
+}
+details {
+  min-width: 0;
+}
+summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: #565e77;
+}
+details[open] summary {
+  color: var(--vio);
+}
+.sticky31 {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  background: white;
+}
+@media (min-width: 821px) {
+  .work .explorer {
+    width: var(--left);
+    flex: none;
+  }
+  .work .monitor {
+    width: var(--right);
+    flex: none;
+  }
+  .resize31 {
+    width: 6px;
+    margin: 0 -3px;
+    z-index: 3;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .resize31:hover,
+  .resize31:active {
+    background: #6956e580;
+  }
+  .zen .resize31 {
+    display: none;
+  }
+}

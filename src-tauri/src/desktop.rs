@@ -9,12 +9,13 @@ use terminal::{TerminalEvent, Terminals};
 async fn sftp_operation(
     config: tauri::State<'_, ConfigStore>,
     host_id: String,
+    route: Option<crate::config::Route>,
     action: String,
     path: String,
     local_path: Option<String>,
     target: Option<String>,
 ) -> Result<crate::sftp::SftpResult, String> {
-    let host = config.host(&host_id)?;
+    let host = config.on_route(&host_id, route)?;
     tauri::async_runtime::spawn_blocking(move || {
         if action == "rename" {
             crate::sftp::rename(&host, &path, target.as_deref().ok_or("缺少目标路径")?)
@@ -97,11 +98,40 @@ fn list_environments(
     crate::environment::inventory(&config.home)
 }
 #[tauri::command]
+async fn probe_sites(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+    route: Option<crate::config::Route>,
+    port: u16,
+    socks: bool,
+) -> Result<Vec<String>, String> {
+    let host = config.on_route(&host_id, route)?;
+    if port == 0 {
+        return Err("端口无效".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let protocol=if socks{"socks5h"}else{"http"};
+        let script=format!(r#"command -v curl >/dev/null || exit 127
+for url in https://www.google.com/generate_204 https://github.com/ https://pypi.org/; do
+  curl -q --noproxy '' --proxy {protocol}://127.0.0.1:{port} --max-time 3 --silent --output /dev/null --write-out '%{{http_code}} %{{time_total}}\n' "$url"
+done
+exit 0"#);
+        let mut cmd=std::process::Command::new(ssh::ssh_program());
+        cmd.args(["-T","-o","BatchMode=yes"]).args(ssh::ssh_arguments(&host)?).arg(&host.target).arg(script);
+        let result=ssh::bounded_output(cmd)?;
+        let rows:Vec<_>=result.lines().map(str::to_owned).collect();
+        if rows.len()!=3{return Err("请检查远端 curl 与代理配置".to_string());}
+        Ok(rows)
+    }).await.map_err(|e|e.to_string())?
+}
+
+#[tauri::command]
 async fn sample_host(
     config: tauri::State<'_, ConfigStore>,
     host_id: String,
+    route: Option<crate::config::Route>,
 ) -> Result<crate::environment::HostMetrics, String> {
-    let host = config.host(&host_id)?;
+    let host = config.on_route(&host_id, route)?;
     tauri::async_runtime::spawn_blocking(move || crate::environment::sample_host(&host))
         .await
         .map_err(|e| e.to_string())?
@@ -246,17 +276,71 @@ async fn list_keys(config: tauri::State<'_, ConfigStore>) -> Result<Vec<ssh::Pub
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
+async fn tmux_control(
+    config: tauri::State<'_, ConfigStore>,
+    host_id: String,
+    route: Option<crate::config::Route>,
+    action: String,
+    target: String,
+    created: String,
+    name: String,
+) -> Result<String, String> {
+    let host = config.on_route(&host_id, route)?;
+    if !matches!(action.as_str(), "list" | "rename" | "kill") {
+        return Err("会话操作无效".into());
+    }
+    if action != "list" {
+        ssh::tmux_target(&target)?;
+    }
+    if action == "rename"
+        && (name.is_empty()
+            || name.len() > 48
+            || name.starts_with('-')
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))
+    {
+        return Err("会话名无效".into());
+    }
+    let script = include_str!("tmux.sh").replace('\r', "");
+    let args = [script, action, target, created, name].map(|v| ssh::shell_quote(&v));
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = std::process::Command::new(ssh::ssh_program());
+        cmd.args([
+            "-T",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "ConnectTimeout=7",
+        ])
+        .args(ssh::ssh_arguments(&host)?)
+        .arg(&host.target)
+        .arg(format!("sh -c {} rovide {}", args[0], args[1..].join(" ")));
+        ssh::bounded_output(cmd)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn connect_ssh(
     config: tauri::State<'_, ConfigStore>,
     terminals: tauri::State<'_, Terminals>,
     host_id: String,
+    route: Option<crate::config::Route>,
     directory: Option<String>,
     persistent_session: Option<String>,
+    tmux_id: Option<String>,
+    tmux_created: Option<u64>,
+    exclusive: Option<bool>,
     cols: u16,
     rows: u16,
     on_event: Channel<TerminalEvent>,
 ) -> Result<String, String> {
-    let host = config.host(&host_id)?;
+    let host = config.on_route(&host_id, route)?;
+    let directory = directory.or_else(|| Some(host.workspace.directory.clone()));
     let mut password = crate::secure_store::password(&config, &host_id)?;
     if password.is_none() {
         if let Some(identity) = config.identities()?.into_iter().find(|i| {
@@ -291,6 +375,9 @@ async fn connect_ssh(
             directory.as_deref(),
             &marker,
             persistent_session.as_deref(),
+            tmux_id.as_deref(),
+            tmux_created,
+            exclusive.unwrap_or(false),
         )?;
         terminals.open_authenticated(
             cmd,
@@ -372,6 +459,7 @@ async fn terminal_close(terminals: tauri::State<'_, Terminals>, id: String) -> R
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Terminals::default())
         .manage(crate::connections::EnvironmentConnections::default())
         .manage(crate::webdav_sync::SyncManager::default())
@@ -403,6 +491,7 @@ pub fn run() {
             crate::secure_store::migrate_legacy(&config, &old).map_err(std::io::Error::other)?;
             crate::webdav_sync::recover(&config).map_err(std::io::Error::other)?;
             app.manage(config);
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -434,6 +523,9 @@ pub fn run() {
             preview_private_key,
             remove_vault_key,
             create_vault_key,
+            app_update,
+            tmux_control,
+            history_blob,
             connect_ssh,
             generate_key,
             upload_key,
@@ -444,6 +536,7 @@ pub fn run() {
             read_project,
             list_environments,
             sample_host,
+            probe_sites,
             open_environment,
             sftp_operation,
             open_remote_file,
@@ -706,9 +799,10 @@ fn disconnect_environment(
 async fn open_remote_file(
     config: tauri::State<'_, ConfigStore>,
     host_id: String,
+    route: Option<crate::config::Route>,
     path: String,
 ) -> Result<crate::remote_files::RemoteDocument, String> {
-    let host = config.host(&host_id)?;
+    let host = config.on_route(&host_id, route)?;
     tauri::async_runtime::spawn_blocking(move || crate::remote_files::read(&host, &path))
         .await
         .map_err(|e| e.to_string())?
@@ -717,13 +811,14 @@ async fn open_remote_file(
 async fn save_remote_file(
     config: tauri::State<'_, ConfigStore>,
     host_id: String,
+    route: Option<crate::config::Route>,
     path: String,
     content: String,
     bom: bool,
     expected: Option<crate::remote_files::FileVersion>,
     canonical: Option<String>,
 ) -> Result<crate::remote_files::SaveResult, String> {
-    let host = config.host(&host_id)?;
+    let host = config.on_route(&host_id, route)?;
     tauri::async_runtime::spawn_blocking(move || {
         crate::remote_files::save(&host, &path, &content, bom, expected, canonical)
     })
@@ -756,4 +851,44 @@ async fn preview_remote_image(
     tauri::async_runtime::spawn_blocking(move || crate::remote_files::image(&host, &path))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn history_blob(
+    config: tauri::State<'_, ConfigStore>,
+    payload: Option<String>,
+    revision: String,
+) -> Result<serde_json::Value, String> {
+    let store = config.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::webdav_sync::history_blob(&store, payload, revision)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn app_update(
+    app: tauri::AppHandle,
+    install: Option<String>,
+) -> Result<serde_json::Value, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app
+        .updater_builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+        return Ok(serde_json::Value::Null);
+    };
+    if let Some(version) = install {
+        if version != update.version {
+            return Err("版本已变更，请重新检查".into());
+        }
+        update
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(serde_json::json!({"version":update.version,"notes":update.body}))
 }

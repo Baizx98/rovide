@@ -1,3 +1,4 @@
+import { Routes } from './Routes';
 import type { HostAction } from './TerminalLauncher';
 import { matchesHost } from '../lib/quick-connect';
 import { t, ui } from '../lib/i18n';
@@ -116,6 +117,7 @@ function HostLibrary({
   );
   const [usernameHost, setUsernameHost] = useState<Host | null>(null);
   const [persistentHost, setPersistentHost] = useState<Host>();
+  const [taskDir, setTaskDir] = useState('');
   const [sessionName, setSessionName] = useState('rovide');
   const [persistentName, setPersistentName] = useState<string>();
   const [username, setUsername] = useState('');
@@ -156,7 +158,12 @@ function HostLibrary({
   }, [groupFilter, hosts]);
   const launchHost = (h: Host, name?: string) => {
     onLaunch(
-      { type: 'ssh', hostId: h.id, persistentSession: name },
+      {
+        type: 'ssh',
+        hostId: h.id,
+        persistentSession: name,
+        directory: name && taskDir ? taskDir : undefined,
+      },
       name ? h.name + ' · ' + name : h.name,
       h,
     );
@@ -200,6 +207,7 @@ function HostLibrary({
       } else if (action.type === 'tmux') {
         setPersistentHost(action.host);
         setSessionName('rovide');
+        setTaskDir('');
       } else connectHost(action.host);
     };
     return () => {
@@ -245,6 +253,7 @@ function HostLibrary({
             onClick={() => {
               setPersistentHost(filtered[0] ?? hosts[0]);
               setSessionName('rovide');
+              setTaskDir('');
             }}
           >
             <Radio size={16} />
@@ -394,6 +403,7 @@ function HostLibrary({
               onPersistent={() => {
                 setPersistentHost(h);
                 setSessionName('rovide');
+                setTaskDir('');
               }}
               icon={<HostIcon host={h} size={26} />}
               detail={
@@ -455,6 +465,7 @@ function HostLibrary({
                   action: () => {
                     setPersistentHost(h);
                     setSessionName('rovide');
+                    setTaskDir('');
                   },
                 },
                 {
@@ -584,6 +595,17 @@ function HostLibrary({
               autoFocus
               value={sessionName}
               onChange={(e) => setSessionName(e.target.value)}
+            />
+          </label>
+          <label className="form-field">
+            启动目录（新建时）
+            <input
+              value={taskDir}
+              placeholder={
+                persistentHost?.workspace?.directory || '主目录 · 可填绝对路径'
+              }
+              pattern="/.*"
+              onChange={(e) => setTaskDir(e.target.value)}
             />
           </label>
           <div className="dialog-actions">
@@ -953,6 +975,16 @@ function HostEditor({
       }
     >
       {readonly && <p className="key-help">{t('SSH Config · 只读')}</p>}
+      {!readonly && (
+        <Routes
+          choices={(inventory?.hosts ?? []).filter((h) => h.id !== value.id)}
+          host={{ ...value, port: Number(port) }}
+          update={(patch) => {
+            setValue((v) => ({ ...v, ...patch }));
+            if (patch.port) setPort(String(patch.port));
+          }}
+        />
+      )}
       <section className="property-section property-address">
         <h3>{ui('Address', '地址')}</h3>
         <div>

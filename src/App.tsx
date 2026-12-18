@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { PanelLeft, Settings2 } from 'lucide-react';
+import { Activity, PanelLeft, Settings2 } from 'lucide-react';
 import {
   AppMenu,
   SettingsDialog,
@@ -24,6 +24,7 @@ import { usePreferences } from './lib/ui-store';
 import '@xterm/xterm/css/xterm.css';
 
 export default function App() {
+  const [monitor, setMonitor] = useState(false);
   const [vaultTopbar, setVaultTopbar] = useState<HTMLDivElement | null>(null);
   const { language, interfaceStyle, vaultCollapsed, set } = usePreferences();
   const [settings, setSettings] = useState<'theme' | 'sync' | 'status'>();
@@ -144,6 +145,15 @@ export default function App() {
         <div className="application-actions">
           <button
             className="settings-button"
+            aria-label="主机监控"
+            title="主机监控"
+            aria-pressed={monitor}
+            onClick={() => setMonitor(!monitor)}
+          >
+            <Activity size={17} />
+          </button>
+          <button
+            className="settings-button"
             aria-label={t('打开设置')}
             onClick={() => setSettings('theme')}
           >
@@ -163,6 +173,8 @@ export default function App() {
         />
       </div>
       <StatusBar
+        monitor={monitor}
+        setMonitor={setMonitor}
         inventory={inventory}
         onSettings={() => setSettings('status')}
       />

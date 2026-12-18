@@ -79,10 +79,10 @@ final class DeviceVault implements Nutstore.Store {
                         .put("target", host.getString("target")).put("port", host.optInt("port", 22))
                         .put("username", text(host, "username")).put("group", host.optString("group"))
                         .put("keyRef", text(value, "keyRef")).put("hasPassword", !value.isNull("password"))
-                        .put("tags", host.optJSONArray("tags")));
+                        .put("tags", host.optJSONArray("tags")).put("workspace",host.optJSONObject("workspace")).put("jumpHosts",host.optJSONArray("jumpHosts")));
             } else if (id.startsWith("key:")) {
                 keys.put(new JSONObject().put("id", id).put("name", record.getString("name"))
-                        .put("fingerprint", value.optString("fingerprint")));
+                        .put("publicKey",value.optString("publicKey")).put("fingerprint", value.optString("fingerprint")));
             }
         }
         return new JSONObject().put("hosts", hosts).put("keys", keys)
@@ -146,6 +146,8 @@ final class DeviceVault implements Nutstore.Store {
                 for (String field : new String[]{"password","proxyPassword","keyHint","systemAlias"})
                     value.put(field, JSONObject.NULL);
             }
+            if (args.has("workspace")) host.put("workspace",args.getJSONObject("workspace"));
+            if (args.has("jumpHosts")) host.put("jumpHosts",args.getJSONArray("jumpHosts"));
             host.put("id", id).put("name", name).put("target", target).put("username", user)
                     .put("port", args.getInt("port")).put("group", args.optString("group")).put("source", "app");
             String key = args.optString("keyRef");

@@ -1,8 +1,13 @@
+import {
+  rememberVisible,
+  suggestions,
+  useRecall,
+} from '../src/lib/command-recall';
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { listeners, send, type Session } from './bridge';
+import { listeners, request, send, type Session } from './bridge';
 import {
   ChevronLeft,
   FolderOpen,
@@ -12,19 +17,46 @@ import {
   ScrollText,
 } from 'lucide-react';
 
-const keys = [
-  ['Esc', '\x1b'],
-  ['Tab', '\t'],
-  ['⌃C', '\x03'],
-  ['↑', '\x1b[A'],
-  ['↓', '\x1b[B'],
-  ['←', '\x1b[D'],
-  ['→', '\x1b[C'],
-  ['/', '/'],
-  ['-', '-'],
-  ['|', '|'],
-  ['⌃D', '\x04'],
-  ['⌃L', '\x0c'],
+import { encodeKey, SHIFT, ALT, CTRL } from './keymap';
+const pages = {
+  字母: [
+    ...'1234567890 qwertyuiop asdfghjkl zxcvbnm'.split(' ').map((x) => [...x]),
+    ['Space', 'Backspace', 'Enter'],
+  ],
+  符号: [
+    ...'~!@#$%^& *()_-+=| {}[]<>/\\ :;"\x27\x60,.?'
+      .split(' ')
+      .map((x) => [...x]),
+    ['Space', 'Backspace', 'Enter'],
+  ],
+  导航: [
+    ['Home', '↑', 'End', 'PgUp'],
+    ['←', '↓', '→', 'PgDn'],
+    ['Ins', 'Del', 'Backspace', 'Enter'],
+    ['Ctrl A', 'Ctrl E', 'Ctrl K', 'Ctrl U'],
+    ['Ctrl B', 'Ctrl D', 'Ctrl L', 'Ctrl Z'],
+  ],
+  功能: [
+    ['F1', 'F2', 'F3', 'F4'],
+    ['F5', 'F6', 'F7', 'F8'],
+    ['F9', 'F10', 'F11', 'F12'],
+    ['Shift Tab', 'Ctrl R', 'Ctrl W', 'Ctrl V'],
+  ],
+};
+type Page = keyof typeof pages;
+const quick = [
+  'Esc',
+  'Tab',
+  'Ctrl C',
+  '↑',
+  '↓',
+  '←',
+  '→',
+  'Enter',
+  'Backspace',
+  '/',
+  '-',
+  '|',
 ];
 type Props = {
   s: Session;
@@ -60,10 +92,58 @@ export default function Console({
   const drag = useRef<{ x: number; y: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
+  const updateRef = useRef(update);
+  updateRef.current = update;
   const inputBlocked = useRef(false);
   inputBlocked.current = blocked || !visible;
-  const ctrl = useRef(false);
-  const [armed, arm] = useState(false);
+
+  const recent = useRecall((s) => s.recent);
+  const [hints, toggleHints] = useState(false);
+  const mods = useRef(0);
+  const [armed, arm] = useState(0);
+  const [page, setPage] = useState<Page>();
+  const [notice, notify] = useState('');
+  function change(value: number) {
+    mods.current = value;
+    arm(value);
+  }
+  function press(key: string) {
+    const term = terminals.get(s.id);
+    if (!term || inputBlocked.current || !online) return;
+    const text = key.startsWith('Ctrl ')
+      ? encodeKey(key.slice(5), CTRL)
+      : key === 'Shift Tab'
+        ? encodeKey('Tab', SHIFT)
+        : encodeKey(key, mods.current, term.modes.applicationCursorKeysMode);
+    change(0);
+    rememberVisible(term, text);
+    send('write', { session: s.id, text });
+  }
+  async function clipboard(copy: boolean) {
+    const term = terminals.get(s.id);
+    if (!term || !online || inputBlocked.current) return;
+    change(0);
+    try {
+      if (copy) {
+        const text = term.getSelection();
+        if (!text) return notify('请先选择终端文字');
+        await request('copy', { text, session: s.id });
+        notify('已复制');
+      } else {
+        const text = await request<string>('paste', { session: s.id });
+        if (inputBlocked.current || terminals.get(s.id) !== term) return;
+        if (text) term.paste(text);
+      }
+    } catch (e) {
+      notify(String(e));
+    }
+  }
+  useEffect(() => {
+    if (notice) {
+      const timer = setTimeout(() => notify(''), 2400);
+      return () => clearTimeout(timer);
+    }
+  }, [notice]);
   const online = s.state === '在线';
   useEffect(() => {
     const el = box.current!;
@@ -93,25 +173,29 @@ export default function Console({
       if (type === 'data') {
         const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
         term.write(bytes, () => send('ack', { session }));
-      } else if (type === 'connected') update('在线');
-      else if (type === 'error') setError(data);
-      else if (type === 'exit') update('已断开');
+      } else if (type === 'connected') {
+        term.writeln(
+          '\x1b[1;36m❯_ Rovide · ' + (s.name ? 'tmux' : 'SSH') + '\x1b[0m',
+        );
+        updateRef.current('在线');
+      } else if (type === 'error') setError(data);
+      else if (type === 'exit') updateRef.current('已断开');
     });
     send('connect', {
       session,
       hostId: s.host.id,
       name: s.name,
+      directory: s.directory,
       cols: term.cols,
       rows: term.rows,
     });
     term.onData((text) => {
       if (inputBlocked.current) return;
-      if (ctrl.current) {
-        if (/^[a-z@\[\\\]\^_]$/i.test(text))
-          text = String.fromCharCode(text.toUpperCase().charCodeAt(0) & 31);
-        ctrl.current = false;
-        arm(false);
+      if (mods.current) {
+        if (text.length === 1) text = encodeKey(text, mods.current);
+        change(0);
       }
+      rememberVisible(term, text);
       send('write', { session, text });
     });
     term.onResize((size) => send('resize', { session, ...size }));
@@ -128,11 +212,11 @@ export default function Console({
     };
   }, [s.id]);
   useEffect(() => {
-    if (!visible || blocked) {
-      ctrl.current = false;
-      arm(false);
+    if (!visible || blocked || !online) {
+      change(0);
+      setPage(undefined);
     }
-  }, [visible, blocked]);
+  }, [visible, blocked, online]);
   const swipe = {
     onTouchStart: (e: React.TouchEvent) => {
       const p = e.touches[0];
@@ -174,7 +258,11 @@ export default function Console({
       <div
         ref={box}
         className="screen"
-        onClick={() => terminals.get(s.id)?.focus()}
+        onFocusCapture={() => setPage(undefined)}
+        onClick={() => {
+          setPage(undefined);
+          terminals.get(s.id)?.focus();
+        }}
       />
       {(error || s.state === '已断开') && (
         <div className="offline">
@@ -185,39 +273,115 @@ export default function Console({
           </button>
         </div>
       )}
-      <div className="accessory" onPointerDown={(e) => e.preventDefault()}>
-        <button
-          {...swipe}
-          aria-label="切换会话"
-          className="switcher"
-          onClick={switcher}
-        >
-          <Layers size={16} />
-          {count}
-        </button>
-        <div className="keys">
+      {notice && (
+        <div role="status" className="keyboard-notice">
+          {notice}
+        </div>
+      )}
+      <div className="keydeck" onPointerDown={(e) => e.preventDefault()}>
+        <div className="accessory">
           <button
-            aria-pressed={armed}
+            {...swipe}
+            aria-label="切换会话"
+            className="switcher"
+            onClick={switcher}
+          >
+            <Layers size={16} />
+            {count}
+          </button>
+          {(
+            [
+              ['Ctrl', CTRL],
+              ['Alt', ALT],
+              ['Shift', SHIFT],
+            ] as const
+          ).map(([name, bit]) => (
+            <button
+              key={name}
+              disabled={!online}
+              aria-pressed={!!(armed & bit)}
+              onClick={() => change(armed ^ bit)}
+            >
+              {name}
+            </button>
+          ))}
+          <button disabled={!online} onClick={() => clipboard(false)}>
+            粘贴
+          </button>
+          <button
+            aria-expanded={!!page}
             onClick={() => {
-              ctrl.current = !armed;
-              arm(!armed);
-              terminals.get(s.id)?.focus();
+              if (page) terminals.get(s.id)?.focus();
+              else terminals.get(s.id)?.blur();
+              setPage(page ? undefined : '字母');
             }}
           >
-            Ctrl
+            {page ? '收起' : '全键'}
           </button>
-          {keys.map(([label, text]) => (
-            <button
-              key={label}
-              onClick={() => {
-                send('write', { session: s.id, text });
-                terminals.get(s.id)?.focus();
-              }}
-            >
-              {label}
+        </div>
+        {hints && (
+          <div className="keys">
+            <button onClick={() => useRecall.setState({ recent: [] })}>
+              清空
+            </button>
+            {[...new Set([...recent, ...suggestions])].map((c) => (
+              <button
+                key={c}
+                disabled={!online}
+                onClick={() => {
+                  change(0);
+                  terminals.get(s.id)?.paste(c);
+                  toggleHints(false);
+                }}
+              >
+                {recent.includes(c) ? '↺ ' : ''}
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="keys">
+          <button aria-pressed={hints} onClick={() => toggleHints(!hints)}>
+            提示
+          </button>
+          {quick.map((k) => (
+            <button key={k} disabled={!online} onClick={() => press(k)}>
+              {k}
             </button>
           ))}
         </div>
+        {page && (
+          <>
+            <div className="keyrow">
+              {(Object.keys(pages) as Page[]).map((k) => (
+                <button
+                  key={k}
+                  aria-pressed={page === k}
+                  onClick={() => setPage(k)}
+                >
+                  {k}
+                </button>
+              ))}
+              <button onClick={() => clipboard(true)}>复制</button>
+              <button onClick={snippets}>片段</button>
+            </div>
+            {pages[page].map((row, i) => (
+              <div key={i} className="keyrow">
+                {row.map((k) => (
+                  <button disabled={!online} key={k} onClick={() => press(k)}>
+                    {armed & SHIFT && k.length === 1
+                      ? encodeKey(k, SHIFT)
+                      : k === 'Backspace'
+                        ? '⌫'
+                        : k === 'Space'
+                          ? '空格'
+                          : k}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </>
+        )}
       </div>
     </section>
   );

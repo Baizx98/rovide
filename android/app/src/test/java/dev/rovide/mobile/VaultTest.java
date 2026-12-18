@@ -45,6 +45,20 @@ public class VaultTest {
         assertTrue(Nutstore.equal(data,VaultCodec.decrypt(windows, PHRASE)));
     }
 
+    @Test public void routesAndDirectory() throws Exception {
+        JSONObject data = snapshot("work");
+        JSONObject host=data.getJSONObject("records").getJSONObject(HOST).getJSONObject("value").getJSONObject("host");
+        JSONObject route=new JSONObject().put("name","FRP").put("port",50002).put("target","relay.example.org").put("jumpHosts",new JSONArray());
+        JSONObject ws=new JSONObject().put("routeName","LAN").put("directory","/data").put("routes",new JSONArray().put(route)).put("sftp","auto");
+        host.put("workspace",ws);
+        VaultCodec.validate(data);
+        route.put("port",0);
+        assertThrows(IllegalArgumentException.class,()->VaultCodec.validate(data));
+        route.put("port",50002);
+        ws.put("directory","relative");
+        assertThrows(IllegalArgumentException.class,()->VaultCodec.validate(data));
+    }
+
     @Test public void detectsEditsAndDeletes() throws Exception {
         JSONObject state = new JSONObject().put("records",records("phone")).put("baseline",records("base"));
         JSONObject remote = snapshot("desktop");
@@ -140,6 +154,27 @@ public class VaultTest {
             for(int i=0;i<4;i++)web.takeRequest();
             assertEquals("abc_12-34",web.takeRequest().getHeader("If-Match"));
             assertEquals(0,device.state.getJSONObject("baseline").length());
+        }
+    }
+
+    @Test public void historyUsesIndependentConditionalFile() throws Exception {
+        try(MockWebServer web=new MockWebServer()){
+            web.start();
+            Nutstore sync=new Nutstore(new Memory(null),web.url("/dav/rovide/").toString());
+            web.enqueue(new MockResponse().setResponseCode(404));
+            assertEquals("",sync.historyBlob(account()).getString("body"));
+            assertEquals("/dav/rovide/history-v1.enc",web.takeRequest().getPath());
+            web.enqueue(new MockResponse().setResponseCode(201));
+            web.enqueue(new MockResponse().addHeader("ETag","\"1\"").setBody("RVH1.test"));
+            JSONObject revision=sync.historyBlob(account().put("payload","RVH1.test"));
+            assertEquals("\"1\"",revision.getString("revision"));
+            assertEquals("*",web.takeRequest().getHeader("If-None-Match"));
+            assertEquals("GET",web.takeRequest().getMethod());
+            web.enqueue(new MockResponse().setResponseCode(412));
+            try {
+                sync.historyBlob(account().put("payload","RVH1.test").put("revision","\"1\""));
+                fail("stale revision accepted");
+            } catch(IllegalStateException expected) {assertEquals("\"1\"",web.takeRequest().getHeader("If-Match"));}
         }
     }
 }

@@ -149,6 +149,14 @@ pub fn wsl_terminal(name: &str, directory: Option<&str>) -> Result<CommandBuilde
 #[derive(Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostMetrics {
+    pub collector_ms: u64,
+    pub uptime: u64,
+    pub clock: u64,
+    pub loads: Vec<f64>,
+    pub users: Vec<String>,
+    pub processes: Vec<String>,
+    #[serde(default)]
+    pub latency: Option<u64>,
     pub cpu_percent: f64,
     pub memory_used: u64,
     pub memory_total: u64,
@@ -179,7 +187,17 @@ pub struct MountSpace {
     pub available: u64,
 }
 #[derive(Serialize, serde::Deserialize)]
+pub struct GpuUser {
+    pub name: String,
+    pub mib: u64,
+}
+#[derive(Serialize, serde::Deserialize)]
 pub struct GpuLoad {
+    #[serde(default)]
+    pub users: Vec<GpuUser>,
+    pub used: Option<u64>,
+    pub total: Option<u64>,
+    pub detail: Option<String>,
     pub id: String,
     pub name: String,
     pub percent: Option<u8>,
@@ -192,8 +210,9 @@ pub fn sample_host(host: &Host) -> Result<HostMetrics, String> {
         .args(ssh_arguments(host)?)
         .arg(&host.target)
         .arg(format!("LC_ALL=C python3 -c {}", shell_quote(script)));
+    let start = std::time::Instant::now();
     let text = bounded_output(cmd)?;
-    let value: HostMetrics =
+    let mut value: HostMetrics =
         serde_json::from_str(&text).map_err(|e| format!("无法读取系统指标：{e}"))?;
     if !(0.0..=100.0).contains(&value.cpu_percent)
         || value.memory_total == 0
@@ -201,5 +220,6 @@ pub fn sample_host(host: &Host) -> Result<HostMetrics, String> {
     {
         return Err("系统指标超出有效范围".into());
     }
+    value.latency = Some((start.elapsed().as_millis() as u64).saturating_sub(value.collector_ms));
     Ok(value)
 }

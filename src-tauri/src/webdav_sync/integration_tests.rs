@@ -202,6 +202,7 @@ fn host(store: &ConfigStore, path: Option<String>) -> Host {
             proxy_command: None,
             proxy: None,
             environment: String::new(),
+            workspace: Default::default(),
             runtime_config: None,
             tags: vec!["test".into()],
             group: "Test".into(),
@@ -229,6 +230,15 @@ fn two_devices_sync_keys_credentials_conflicts_deletion_and_unlink() {
         .unwrap();
     secure_store::save_password(&a, &identity.id, "fixture-identity-secret").unwrap();
     let mut h = host(&a, Some(key.private_path.clone()));
+    h.workspace.directory = "/data/fixture".into();
+    h.workspace.route_name = "LAN".into();
+    h.workspace.sftp = "off".into();
+    h.workspace.routes.push(crate::config::Route {
+        name: "FRP".into(),
+        target: "relay.example.org".into(),
+        port: 50002,
+        jump_hosts: vec![],
+    });
     h.identity_id = Some(identity.id.clone());
     a.save(h.clone()).unwrap();
     secure_store::save_host_passwords(
@@ -242,6 +252,7 @@ fn two_devices_sync_keys_credentials_conflicts_deletion_and_unlink() {
     let encrypted = dav.bytes();
     for secret in [
         "PRIVATE KEY",
+        "relay.example.org",
         "fixture-host-secret",
         "192.0.2.10",
         "fixture-identity-secret",
@@ -270,6 +281,10 @@ fn two_devices_sync_keys_credentials_conflicts_deletion_and_unlink() {
         "scanned and metadata paths must identify one key"
     );
     assert_eq!(imported.id, h.id);
+    assert_eq!(imported.workspace.routes[0].port, 50002);
+    assert_eq!(imported.workspace.routes[0].target, "relay.example.org");
+    assert_eq!(imported.workspace.directory, "/data/fixture");
+    assert_eq!(imported.workspace.sftp, "off");
     assert_eq!(
         fs::read(imported.identity_file.as_ref().unwrap()).unwrap(),
         original
@@ -404,4 +419,16 @@ fn cancellations_and_unsafe_servers_leave_the_vault_untouched() {
         .contains("条件写入"));
     assert_eq!(dav.state.lock().unwrap().puts, 0);
     assert_eq!(store.read().unwrap().len(), 1);
+}
+
+#[test]
+fn history_blob_is_separate_and_conditional() {
+    let dav = Dav::new();
+    let root = tempfile::tempdir().unwrap();
+    let (store, _manager) = device(root.path(), &dav);
+    let first = history_blob(&store, None, String::new()).unwrap();
+    assert_eq!(first["body"], "");
+    let saved = history_blob(&store, Some("RVH1.test".into()), String::new()).unwrap();
+    assert!(history_blob(&store, Some("RVH1.retry".into()), String::new()).is_err());
+    assert_eq!(history_blob(&store, None, String::new()).unwrap(), saved);
 }

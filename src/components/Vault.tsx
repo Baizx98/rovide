@@ -1,3 +1,4 @@
+import { suggestions, useRecall } from '../lib/command-recall';
 import { t, ui } from '../lib/i18n';
 import { workspaceKey } from '../lib/quick-connect';
 import { RemoteEditorBoundary } from './RemoteEditorBoundary';
@@ -28,7 +29,6 @@ import {
   KeyRound,
   Server,
   SquareTerminal,
-  PanelRight,
   PanelsTopLeft,
   Columns2,
   Rows2,
@@ -65,6 +65,7 @@ import { usePreferences, useVaultData } from '../lib/ui-store';
 import {
   disposeTerminal,
   focusTerminal,
+  pasteSnippet,
   isLive,
   queueTerminal,
   useTerminalStatus,
@@ -407,6 +408,8 @@ export function Vault({
     focus(id);
     showWorkspace();
     if (request.type === 'ssh') {
+      if (host?.workspace?.sftp === 'auto')
+        preferences.set({ vaultCollapsed: false });
       setSftpHost(request.hostId);
       setFollow(true);
     }
@@ -744,6 +747,7 @@ export function Vault({
             setEditorSftpOverride(undefined);
             setFollow(false);
             setTools(false);
+            preferences.set({ vaultCollapsed: false });
             setSftpOpen(true);
             setSftpReveal({ ...file, revision: Date.now() });
           }}
@@ -880,6 +884,30 @@ export function Vault({
     (h) =>
       h.id === effectiveSftpHost || all.some(({ tab }) => tab.hostId === h.id),
   );
+  const currentHost = inventory?.hosts.find(
+    (h) => h.id === selected?.tab.hostId,
+  );
+  const recent = useRecall((s) => s.recent);
+  const [hint, queryHint] = useState('');
+  const [confirmFiles, setConfirmFiles] = useState(false);
+  useEffect(() => {
+    setConfirmFiles(false);
+    setSftpOpen(currentHost?.workspace?.sftp === 'auto');
+  }, [active]);
+  function toggleFiles() {
+    if (!sftpOpen && currentHost?.workspace?.sftp === 'off' && !confirmFiles) {
+      setConfirmFiles(true);
+      return;
+    }
+    setConfirmFiles(false);
+    setSftpOpen(!sftpOpen);
+  }
+  const addHost = () => {
+    setGroupFilter('');
+    setSection('hosts');
+    useOperations.setState({ vaultActive: false });
+    hostAction.current?.({ type: 'add' });
+  };
   const links = [
     { id: 'start', label: ui('Desk', '工作台'), icon: LayoutDashboard },
     { id: 'hosts', label: ui('Hosts', '主机'), icon: Server },
@@ -1272,18 +1300,11 @@ export function Vault({
                   title={ui('Sidebar', '侧栏')}
                   aria-pressed={sidebarOpen}
                   onClick={() => {
-                    if (sidebarOpen) {
-                      snippetGuard.request(() => {
-                        setSftpOpen(false);
-                        setTools(false);
-                      });
-                    } else {
-                      setTools(!editorFile && !selected?.tab.hostId);
-                      setSftpOpen(!!editorFile || !!selected?.tab.hostId);
-                    }
+                    preferences.set({ vaultCollapsed: false });
+                    toggleFiles();
                   }}
                 >
-                  <PanelRight size={16} />
+                  <FolderOpen size={16} />
                 </button>
               )}
             </div>,
@@ -1321,6 +1342,230 @@ export function Vault({
         </div>
         <div className="vault-session-workspace" hidden={!workspace || !tree}>
           <div className="vault-session-body">
+            <div
+              className="work-folds"
+              hidden={preferences.vaultCollapsed}
+              style={{ width: preferences.sftpWidth }}
+            >
+              <details open>
+                <summary>
+                  主机{' '}
+                  <button
+                    onClick={(e) => {
+                      e.preventDefault();
+                      addHost();
+                    }}
+                  >
+                    ＋ 新增主机
+                  </button>
+                </summary>
+                {rankedHosts(inventory?.hosts ?? [], usage).map((h) => (
+                  <div className="host-shortcut" key={h.id}>
+                    <button
+                      className={currentHost?.id === h.id ? 'picked' : ''}
+                      title={h.target}
+                      onClick={() =>
+                        hostAction.current?.({ type: 'connect', host: h })
+                      }
+                    >
+                      <Server size={14} />
+                      {h.name}
+                    </button>
+                    <button
+                      title="服务端托管"
+                      onClick={() =>
+                        hostAction.current?.({ type: 'tmux', host: h })
+                      }
+                    >
+                      tmux
+                    </button>
+                    <button
+                      aria-label={'编辑 ' + h.name}
+                      onClick={() => {
+                        setSection('hosts');
+                        useOperations.setState({ vaultActive: false });
+                        window.dispatchEvent(
+                          new CustomEvent('rovide:edit-host', { detail: h.id }),
+                        );
+                      }}
+                    >
+                      ···
+                    </button>
+                  </div>
+                ))}
+              </details>
+              <details open>
+                <summary>
+                  任务{' '}
+                  <button
+                    onClick={(e) => {
+                      e.preventDefault();
+                      addPicker();
+                    }}
+                  >
+                    ＋ 新建
+                  </button>
+                </summary>
+                {all.map(({ tab }) => (
+                  <button
+                    key={tab.id}
+                    className={active === tab.id ? 'picked' : ''}
+                    onClick={() => select(tab.id)}
+                  >
+                    <SquareTerminal size={14} />
+                    {tab.title}
+                  </button>
+                ))}
+              </details>
+              <button
+                className="fold-title"
+                aria-expanded={sftpOpen}
+                disabled={!toolsAvailable}
+                onClick={toggleFiles}
+              >
+                {sftpOpen ? '▾' : '▸'}　资源管理器 · SFTP
+              </button>
+              {confirmFiles && (
+                <button onClick={toggleFiles}>本次启用 SFTP</button>
+              )}
+              <div
+                className="vault-sftp-wrap"
+                hidden={!toolsAvailable || !sftpOpen}
+              >
+                <div className="vault-sidebar-body" hidden={!sftpOpen}>
+                  <SftpExplorer
+                    reveal={sftpReveal}
+                    onOpenFile={(file) => openFile(file, file.mode)}
+                    onOpenVSCode={(hostId, path) =>
+                      void backend
+                        .openVSCode(hostId, path)
+                        .catch((e) => setEditorError(String(e)))
+                    }
+                    hosts={sftpHosts}
+                    hostId={effectiveSftpHost}
+                    visible={workspace && toolsAvailable && sftpOpen}
+                    follow={editorFile ? !editorOverride : follow}
+                    focusRevision={editorFile ? 0 : focusRevision}
+                    cwd={
+                      editorFile && !editorOverride
+                        ? parentPath(editorFile.path)
+                        : follow
+                          ? activeStatus?.cwd
+                          : undefined
+                    }
+                    terminalId={
+                      !editorFile && follow ? (active ?? undefined) : undefined
+                    }
+                    onFollow={() => {
+                      if (editorFile) {
+                        setEditorSftpOverride(
+                          editorOverride
+                            ? undefined
+                            : {
+                                fileId: documentId(editorFile),
+                                hostId: effectiveSftpHost!,
+                              },
+                        );
+                        return;
+                      }
+                      setFollow(!follow);
+                      if (!follow) setSftpHost(selected?.tab.hostId);
+                    }}
+                    onHost={(id) => {
+                      if (editorFile) {
+                        setEditorSftpOverride({
+                          fileId: documentId(editorFile),
+                          hostId: id,
+                        });
+                        return;
+                      }
+                      setSftpHost(id);
+                      setFollow(false);
+                    }}
+                  />
+                </div>
+              </div>
+              {!editorId && (
+                <button
+                  className="fold-title"
+                  aria-expanded={tools}
+                  onClick={() => snippetGuard.request(() => setTools(!tools))}
+                >
+                  {tools ? '▾' : '▸'}　命令片段
+                </button>
+              )}
+              {tools && !editorId && (
+                <div className="vault-sidebar-body">
+                  <TerminalTools
+                    terminalId={active ?? undefined}
+                    onDirty={setSnippetDirty}
+                  />
+                </div>
+              )}
+
+              <details className="commands">
+                <summary>
+                  命令历史与提示{' '}
+                  <button
+                    onClick={(e) => {
+                      e.preventDefault();
+                      useRecall.setState({ recent: [] });
+                    }}
+                  >
+                    清空
+                  </button>
+                </summary>
+                <input
+                  type="search"
+                  placeholder="搜索常用命令 · 仅填入"
+                  value={hint}
+                  onChange={(e) => queryHint(e.target.value)}
+                />
+                {[...new Set([...recent, ...suggestions])]
+                  .filter((c) => c.includes(hint))
+                  .map((c) => (
+                    <button
+                      key={c}
+                      disabled={!toolsAvailable || !active || !!editorId}
+                      onClick={() => {
+                        try {
+                          if (active) pasteSnippet(active, c);
+                        } catch (e) {
+                          setEditorError(String(e));
+                        }
+                      }}
+                    >
+                      {recent.includes(c) ? '↺' : '＋'} {c}
+                    </button>
+                  ))}
+              </details>
+              <div className="fold-bottom">
+                {links
+                  .filter((l) => l.id !== 'start')
+                  .map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      onClick={() => {
+                        setSection(id);
+                        useOperations.setState({ vaultActive: false });
+                      }}
+                    >
+                      <Icon size={15} />
+                      {label}
+                    </button>
+                  ))}
+              </div>
+            </div>
+            {!preferences.vaultCollapsed && (
+              <ResizeHandle
+                measureSibling
+                value={preferences.sftpWidth}
+                onChange={(sftpWidth) => preferences.set({ sftpWidth })}
+                label="调整侧栏"
+                min={216}
+                max={520}
+              />
+            )}
             <div className="vault-terminal-dock">
               {tree && (
                 <DockLayout
@@ -1363,124 +1608,6 @@ export function Vault({
                 </div>
               </>
             )}
-            {sidebarOpen && (
-              <ResizeHandle
-                measureSibling
-                value={preferences.sftpWidth}
-                onChange={(sftpWidth) => preferences.set({ sftpWidth })}
-                label={t('调整 SFTP 宽度')}
-                min={!editorId && rightEditor ? 160 : 220}
-                max={650}
-                reverse
-              />
-            )}
-            <div
-              className="vault-sftp-wrap"
-              data-open={sidebarOpen}
-              style={{
-                width: preferences.sftpWidth,
-                display: sidebarOpen ? 'flex' : 'none',
-              }}
-            >
-              <nav className="vault-sidebar-nav">
-                <button
-                  aria-pressed={sftpOpen}
-                  onClick={() => {
-                    snippetGuard.request(() => {
-                      setSftpOpen(true);
-                      setTools(false);
-                    });
-                  }}
-                >
-                  <FolderOpen size={15} />
-                  SFTP
-                </button>
-                {!editorId && (
-                  <button
-                    aria-pressed={tools}
-                    onClick={() => {
-                      setTools(true);
-                      setSftpOpen(false);
-                    }}
-                  >
-                    <Braces size={15} />
-                    {ui('Snippets', '命令片段')}
-                  </button>
-                )}
-                <button
-                  className="sidebar-close"
-                  aria-label={ui('Close sidebar', '关闭侧栏')}
-                  onClick={() => {
-                    snippetGuard.request(() => {
-                      setSftpOpen(false);
-                      setTools(false);
-                    });
-                  }}
-                >
-                  <X size={15} />
-                </button>
-              </nav>
-              <div className="vault-sidebar-body" hidden={!sftpOpen}>
-                <SftpExplorer
-                  reveal={sftpReveal}
-                  onOpenFile={(file) => openFile(file, file.mode)}
-                  onOpenVSCode={(hostId, path) =>
-                    void backend
-                      .openVSCode(hostId, path)
-                      .catch((e) => setEditorError(String(e)))
-                  }
-                  hosts={sftpHosts}
-                  hostId={effectiveSftpHost}
-                  visible={workspace && toolsAvailable && sftpOpen}
-                  follow={editorFile ? !editorOverride : follow}
-                  focusRevision={editorFile ? 0 : focusRevision}
-                  cwd={
-                    editorFile && !editorOverride
-                      ? parentPath(editorFile.path)
-                      : follow
-                        ? activeStatus?.cwd
-                        : undefined
-                  }
-                  terminalId={
-                    !editorFile && follow ? (active ?? undefined) : undefined
-                  }
-                  onFollow={() => {
-                    if (editorFile) {
-                      setEditorSftpOverride(
-                        editorOverride
-                          ? undefined
-                          : {
-                              fileId: documentId(editorFile),
-                              hostId: effectiveSftpHost!,
-                            },
-                      );
-                      return;
-                    }
-                    setFollow(!follow);
-                    if (!follow) setSftpHost(selected?.tab.hostId);
-                  }}
-                  onHost={(id) => {
-                    if (editorFile) {
-                      setEditorSftpOverride({
-                        fileId: documentId(editorFile),
-                        hostId: id,
-                      });
-                      return;
-                    }
-                    setSftpHost(id);
-                    setFollow(false);
-                  }}
-                />
-              </div>
-              {tools && !editorId && (
-                <div className="vault-sidebar-body">
-                  <TerminalTools
-                    terminalId={active ?? undefined}
-                    onDirty={setSnippetDirty}
-                  />
-                </div>
-              )}
-            </div>
             {editingHost && (
               <TerminalHostEditor
                 host={editingHost}

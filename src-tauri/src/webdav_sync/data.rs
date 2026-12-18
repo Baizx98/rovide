@@ -266,6 +266,13 @@ pub(super) fn capture(store: &ConfigStore, cancel: &AtomicBool) -> Result<Local,
         host.identity_file = None;
         host.source = "app".into();
         host.runtime_config = None;
+        for route in &mut host.workspace.routes {
+            for id in &mut route.jump_hosts {
+                if let Some(mapped) = id_map.get(id) {
+                    *id = mapped.clone();
+                }
+            }
+        }
         host.jump_hosts = host
             .jump_hosts
             .iter()
@@ -415,6 +422,15 @@ pub(super) fn validate(snapshot: &Snapshot) -> Result<(), String> {
                         .map_or(true, |item| item.kind != "identity")
                     {
                         return Err("主机引用的身份缺失".into());
+                    }
+                }
+                for route in &host.workspace.routes {
+                    if route
+                        .jump_hosts
+                        .iter()
+                        .any(|jump| !snapshot.records.contains_key(&format!("host:{jump}")))
+                    {
+                        return Err("备用线路引用的跳板不存在".into());
                     }
                 }
                 for jump in &host.jump_hosts {

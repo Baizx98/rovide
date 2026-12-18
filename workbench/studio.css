@@ -1,0 +1,554 @@
+/* Unified workstation */
+.rail32 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 42px;
+  flex: none;
+  padding: 6px 0 7px;
+  gap: 6px;
+  background: #f3f4fa;
+  border-right: 1px solid #e4e6ef;
+}
+.rail32 button {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #656a83;
+  padding: 0;
+}
+.rail32 svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.7;
+}
+.rail32 button:first-child {
+  margin-bottom: 6px;
+  border-bottom: 1px solid #dfe1ed;
+}
+.rail32 button:hover,
+.rail32 button.on {
+  background: #e5e3fd;
+  color: #5144cb;
+}
+.rail32 .active32 {
+  color: #483fb0;
+}
+.zen .rail32 {
+  display: none;
+}
+.work .explorer {
+  background: #fbfbfd;
+}
+.work aside.explorer.inspector32 {
+  width: clamp(300px, 26vw, 358px);
+  background: white;
+}
+.inline32 {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.inline32 > .title {
+  padding: 6px 11px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: #fafafe;
+}
+.inline32 > .title .grow {
+  justify-content: flex-start;
+  padding-left: 4px;
+}
+.inline32 > .title .grow svg {
+  color: var(--vio);
+}
+.inline32 > .body {
+  padding: 10px 16px 0;
+  gap: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  flex: 1;
+  min-height: 0;
+}
+.inline32 .body > * {
+  flex-shrink: 0;
+}
+.inline32 .field {
+  margin: 0;
+  gap: 5px;
+  font-weight: 500;
+  font-size: 12px;
+  color: #454965;
+}
+.inline32 .field input,
+.inline32 .field select,
+.inline32 input,
+.inline32 select,
+.import32 input,
+.release32 input:not([type='checkbox']),
+.pref .stack > input,
+.journey32 select {
+  border: 1px solid #dfe1eb;
+  border-radius: 7px;
+  background: #fafbfe;
+  padding: 8px 10px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 400;
+}
+.inline32 .field :is(input, select):focus,
+.import32 input:focus,
+.import32 textarea:focus {
+  background: white;
+  outline: 2px solid #7968eb66;
+  border-color: #7968eb;
+}
+.inline32 .sticky31 {
+  margin-top: auto;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  z-index: 2;
+}
+.inline32 details > .field {
+  margin-bottom: 10px;
+}
+.inline32 details summary {
+  padding: 5px 0;
+  font-size: 12px;
+}
+.label32 {
+  color: #716a99;
+  font-size: 11px;
+  letter-spacing: 1px;
+  font-weight: 660;
+  margin: 3px 0 0;
+}
+.journey32 {
+  border-radius: 10px;
+  border: 1px solid #e2e3ee;
+  padding: 10px 12px;
+  background: #f7f8fd;
+}
+.journey32 select {
+  width: 100%;
+  padding: 6px;
+  background: white;
+  color: #5248bf;
+}
+.journey32 > small {
+  display: block;
+  margin-top: 5px;
+}
+.path32 {
+  padding: 6px 0;
+}
+.path32 > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.path32 > div + div {
+  padding-top: 7px;
+}
+.path32 > div + div:before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 11px;
+  height: 19px;
+  border-left: 1px dashed #a5a1d3;
+}
+.path32 > div > svg {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  padding: 4px;
+  background: #e9e8fc;
+  color: #5c4cca;
+  z-index: 1;
+}
+.path32 > div:last-child > svg {
+  color: #0c836c;
+  background: #dff5ed;
+}
+.path32 small {
+  margin: 0;
+  font-size: 11px;
+  display: block;
+}
+.path32 button {
+  min-height: 24px;
+}
+.branch32 .hostrow > button {
+  padding-inline: 4px;
+}
+.branch32 .hostrow button.disclose32 {
+  padding-left: 1px;
+  flex: none;
+}
+.branch32 .hostrow .grow {
+  gap: 7px;
+}
+.branch32 .hostrow svg {
+  color: #777c96;
+}
+.branch32 .sel svg {
+  color: #6155cb;
+}
+.branch32 .sel .grow {
+  font-weight: 620;
+}
+.branches32 {
+  margin-left: 13px;
+  padding-left: 7px;
+  border-left: 1px solid #dedfec;
+}
+.branches32 button {
+  font-size: 12px;
+  min-height: 28px;
+  padding-block: 3px;
+}
+.branches32 .current32 {
+  background: #eeeff8;
+  color: #5042c3;
+}
+.branches32 small {
+  font-size: 10px;
+}
+.branches32 .hostrow button:first-child {
+  padding-left: 7px;
+}
+.branches32 svg {
+  width: 13px;
+}
+.branches32 .hostrow:not(:hover) button:last-child:not(:focus) {
+  opacity: 0.52;
+}
+.explorer .fold.unfold:has(.branch32) {
+  min-height: 104px;
+  max-height: 55%;
+  flex: 0 1 auto;
+}
+.explorer .fold.unfold:has(.local32),
+.explorer .fold.unfold:has(.switch32) {
+  flex: 3 1 120px;
+  max-height: none;
+}
+.switch32 {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  background: #edeff6;
+  padding: 3px;
+  gap: 2px;
+}
+.switch32 button {
+  min-height: 25px;
+  padding: 3px 12px;
+  font-size: 12px;
+  flex: 1;
+  color: #626681;
+}
+.switch32 button.on {
+  background: white;
+  color: var(--vio);
+  box-shadow: 0 1px 3px #22254c15;
+}
+.local32 {
+  margin-top: 4px;
+}
+.local32 button {
+  justify-content: flex-start;
+  font-size: 12px;
+  min-height: 27px;
+  padding: 3px 7px;
+}
+.local32 > button {
+  display: flex;
+  width: 100%;
+  padding-left: 17px;
+}
+.local32 svg {
+  width: 14px;
+  color: #848ba8;
+}
+.local32 .purple {
+  color: #786dd6;
+}
+.local32 .row {
+  gap: 3px;
+}
+.local32 .row .grow {
+  font-weight: 620;
+}
+.preview32 {
+  padding: 15px 20px;
+  margin: 0;
+  overflow: auto;
+  line-height: 1.6;
+}
+.monitor .section {
+  padding: 13px 15px;
+  border-bottom: 1px solid #e9eaf1;
+  flex: none;
+}
+.monitor h3,
+.proxy32 h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  line-height: 20px;
+  font-size: 13px;
+}
+.monitor h3 small,
+.proxy32 h3 small {
+  font-weight: 400;
+  font-size: 11px;
+}
+.monitor code,
+.sites32,
+.rate32 {
+  font:
+    12px 'Cascadia Mono',
+    Consolas,
+    monospace;
+  letter-spacing: -0.2px;
+}
+.summary32 {
+  background: linear-gradient(#f9f9ff, #fff);
+}
+.summary32 h3 {
+  font-size: 15px;
+}
+.summary32 h3 small {
+  color: #088369;
+  background: #e0f6ee;
+  padding: 1px 7px;
+  border-radius: 6px;
+}
+.summary32 .stat {
+  height: 32px;
+}
+.summary32 .stat code {
+  font-size: 15px !important;
+  font-weight: 600;
+}
+.summary32 .spread {
+  margin-top: 5px;
+}
+.monitor .meter {
+  height: 4px;
+  background: #eceef5;
+}
+.monitor .meter i {
+  background: #7766e4;
+}
+.gpu32 + .gpu32 {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.gpu32 > .row {
+  margin-top: 6px;
+}
+.gpu32 .meter:nth-of-type(5) i {
+  background: #209d90;
+}
+.user32 {
+  font-size: 12px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: #f5f6fa;
+}
+.vol32 {
+  margin-top: 10px;
+}
+.vol32 strong {
+  min-width: 34px;
+  text-align: right;
+  font-size: 12px;
+}
+.vol32 b {
+  font-size: 12px;
+}
+.vol32 code {
+  color: var(--dim);
+  font-size: 11px;
+}
+.vol32.critical .meter i {
+  background: #e58a43;
+}
+.critical strong {
+  color: #a85b18;
+}
+.rate32 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36% 36%;
+  text-align: right;
+  align-items: center;
+  padding: 3px 0;
+}
+.rate32 span {
+  text-align: left;
+}
+.rate32 code {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.iorow32 {
+  background: #f6f7fb;
+  padding: 4px 7px;
+  margin: 6px 0;
+  border-radius: 7px;
+}
+.iorow32 .rate32:first-child {
+  color: var(--dim);
+}
+.iorow32 .rate32:last-child span {
+  color: #727898;
+  font-size: 11px;
+}
+.iorow32 .rate32:last-child code {
+  font-weight: 600;
+}
+.monitor summary {
+  font-size: 12px;
+  color: var(--vio);
+  padding: 5px 0 0;
+}
+.sites32 {
+  display: flex;
+  justify-content: space-around;
+  padding: 9px 0;
+  gap: 6px;
+}
+.sites32 > div {
+  display: grid;
+  text-align: center;
+  gap: 6px;
+  background: #f6f7fc;
+  border-radius: 7px;
+  padding: 8px 2px;
+  flex: 1;
+}
+.sites32 span {
+  font:
+    12px 'Segoe UI',
+    sans-serif;
+}
+.proxy32 > small {
+  font-size: 11px;
+  margin-top: 6px;
+  display: block;
+}
+.proxy32 .tools {
+  margin-top: 6px;
+}
+.pref .import32,
+.pref .release32 {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-block: 15px;
+  background: #fafafe;
+}
+.drop32 {
+  border: 1px dashed #b8b7d8;
+  min-height: 110px;
+  background: white;
+  flex-direction: column;
+  white-space: normal;
+}
+.drop32 svg {
+  width: 26px;
+  height: 26px;
+  color: #6655d6;
+}
+.drop32.over {
+  border-color: var(--vio);
+  background: #ece9ff;
+}
+.keytext32 {
+  border: 1px solid var(--line);
+  padding: 12px;
+  min-height: 100px;
+  border-radius: 9px;
+  -webkit-text-security: disc;
+  resize: vertical;
+}
+.public32 {
+  background: #f7f8fc;
+  padding: 11px;
+  border-radius: 7px;
+}
+.public32 pre {
+  font:
+    12px/1.6 Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 0;
+}
+.pref .keybox .action small {
+  font:
+    11px Consolas,
+    monospace;
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+.pref .keybox .action strong {
+  font-size: 14px;
+}
+.release32 p {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+}
+@media (max-width: 820px) and (min-width: 626px) {
+  .work .explorer.reveal {
+    position: relative;
+    display: flex;
+    flex: none;
+    width: 205px;
+    inset: auto;
+  }
+  .work .monitor.reveal {
+    position: absolute;
+    right: 0;
+    top: 42px;
+    bottom: 24px;
+    width: 268px;
+  }
+  .status button {
+    max-width: 35vw;
+    overflow: hidden;
+  }
+}
+@media (max-width: 625px) {
+  .rail32 {
+    display: none;
+  }
+  .import32 > .row {
+    flex-wrap: wrap;
+  }
+  .drop32 {
+    width: 100%;
+  }
+}
+.inline32 .auth32 {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+}
+.inline32 .auth32 :is(input, select, .field) {
+  width: 100%;
+  min-width: 0;
+}

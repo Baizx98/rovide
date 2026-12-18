@@ -115,6 +115,28 @@ final class Nutstore {
                 .put("deleted", new JSONArray(deleted)));
     }
 
+    JSONObject historyBlob(JSONObject args) throws Exception {
+        String username=args.getString("account").trim(), secret=args.getString("appPassword");
+        if(username.isEmpty() || username.contains(":") || secret.isEmpty()) throw new IllegalArgumentException("请填写坚果云账号和应用密码");
+        auth=Credentials.basic(username,secret,java.nio.charset.StandardCharsets.UTF_8);
+        String file="history-v1.enc", tag=args.optString("revision"), body=args.optString("payload","");
+        if (!body.isEmpty()) {
+            if (!body.startsWith("RVH1.") || body.length()>1048576 || (!tag.isEmpty()&&!validRevision(tag)))
+                throw new IllegalArgumentException("历史快照无效");
+            try(Response response=request("PUT",file,body.getBytes(java.nio.charset.StandardCharsets.UTF_8),tag.isEmpty()?"*":tag)) {
+                check(response);
+            }
+        }
+        try(Response response=request("GET",file,null,null)){
+            if(response.code()==404&&body.isEmpty())return new JSONObject().put("body","").put("revision","");
+            check(response);
+            String result=new String(data(response),java.nio.charset.StandardCharsets.UTF_8);
+            if(result.isEmpty()||result.length()>1048576||(!body.isEmpty()&&!body.equals(result))||!validRevision(response.header("ETag")))
+                throw new IllegalStateException("无法校验历史快照，请重新同步");
+            return new JSONObject().put("body",result).put("revision",response.header("ETag"));
+        } finally {auth=null;}
+    }
+
     synchronized JSONArray preview(JSONObject args) throws Exception {
         clear();
         String username = args.getString("account").trim();

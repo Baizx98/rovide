@@ -14,6 +14,7 @@ export interface HostProxy {
   hasPassword?: boolean;
 }
 export interface Host {
+  workspace?: import('./routes').Workspace;
   id: string;
   name: string;
   target: string;
@@ -82,6 +83,12 @@ export type RemoteSaveResult =
     }
   | { status: 'conflict'; remote: RemoteDocument | null; reason: string };
 export interface HostMetrics {
+  uptime: number;
+  clock: number;
+  loads: number[];
+  users: string[];
+  processes: string[];
+  latency: number | null;
   cpuPercent: number;
   memoryUsed: number;
   memoryTotal: number;
@@ -95,7 +102,15 @@ export interface HostMetrics {
     used: number;
     available: number;
   }[];
-  gpus: { id: string; name: string; percent: number | null }[];
+  gpus: {
+    users?: { name: string; mib: number }[];
+    used?: number | null;
+    total?: number | null;
+    detail?: string;
+    id: string;
+    name: string;
+    percent: number | null;
+  }[];
 }
 export interface HostInventory {
   hosts: Host[];

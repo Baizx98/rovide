@@ -9,8 +9,8 @@ android {
         applicationId 'dev.rovide.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 30200
+        versionName '3.2.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -38,3 +38,9 @@ tasks.register('verifyWebAssets') {
     }
 }
 tasks.named('preBuild').configure { dependsOn 'verifyWebAssets' }
+tasks.register('monitorAssets', Copy) {
+    from('../../src-tauri/src/host_metrics.py','../../src-tauri/src/tmux.sh')
+    into(layout.buildDirectory.dir('monitorAssets'))
+}
+android.sourceSets.main.assets.srcDir layout.buildDirectory.dir('monitorAssets')
+tasks.named('preBuild').configure { dependsOn 'monitorAssets' }

@@ -97,7 +97,9 @@ function ResourceList({
 export function HostResources({
   metrics,
   history,
+  compact = false,
 }: {
+  compact?: boolean;
   metrics: HostMetrics;
   history: HostMetrics[];
 }) {
@@ -114,6 +116,20 @@ export function HostResources({
       value: bytes(metrics.memoryUsed) + ' / ' + bytes(metrics.memoryTotal),
     },
   ];
+  const gpu = (m: HostMetrics) =>
+    Math.max(0, ...m.gpus.map((g) => g.percent ?? 0));
+  if (metrics.gpus.some((g) => g.percent != null))
+    metricsHistory.push({
+      label: 'GPU',
+      select: gpu,
+      value: gpu(metrics) + '%',
+    });
+  if (metrics.latency != null)
+    metricsHistory.push({
+      label: 'SSH 耗时',
+      select: (m) => Math.min(100, (m.latency ?? 0) / 10),
+      value: metrics.latency + ' ms',
+    });
   return (
     <>
       <div className="resource-grid">
@@ -152,47 +168,95 @@ export function HostResources({
           </section>
         ))}
       </div>
-      <ResourceList
-        title="GPU"
-        items={metrics.gpus.map((gpu) => ({
-          id: gpu.id,
-          label: gpu.name,
-          value: gpu.percent == null ? '—' : gpu.percent + '%',
-        }))}
-      />
-      <ResourceList
-        title={ui('Mounts', '挂载盘')}
-        items={metrics.mounts.map((mount) => ({
-          id: mount.device + ' ' + mount.mount,
-          label: mount.mount,
-          detail: mount.device,
-          value:
-            bytes(mount.available) +
-            ' / ' +
-            bytes(mount.total) +
-            ui(' free', ' 可用'),
-        }))}
-      />
-      <ResourceList
-        title={ui('Network', '网络')}
-        items={metrics.network.map((device) => ({
-          id: device.name,
-          label: device.name,
-          value: '↓ ' + rate(device.receive) + '  ↑ ' + rate(device.transmit),
-        }))}
-      />
-      <ResourceList
-        title={ui('Disk I/O', '磁盘 I/O')}
-        items={metrics.disks.map((disk) => ({
-          id: disk.name,
-          label: disk.name,
-          value:
-            ui('R ', '读 ') +
-            rate(disk.read) +
-            ui(' · W ', ' · 写 ') +
-            rate(disk.write),
-        }))}
-      />
+      {!compact && (
+        <>
+          <ResourceList
+            title="系统"
+            items={[
+              {
+                id: 'boot',
+                label: '开机时间',
+                value: new Date(
+                  (metrics.clock - metrics.uptime) * 1000,
+                ).toLocaleString(),
+              },
+              {
+                id: 'up',
+                label: '运行时长',
+                value:
+                  Math.floor(metrics.uptime / 86400) +
+                  ' 天 ' +
+                  Math.floor((metrics.uptime / 3600) % 24) +
+                  ' 小时',
+              },
+              {
+                id: 'load',
+                label: '负载 1/5/15',
+                value: metrics.loads.map((n) => n.toFixed(2)).join(' · '),
+              },
+            ]}
+          />
+          <ResourceList
+            title="登录会话"
+            items={metrics.users.map((v, i) => ({
+              id: String(i),
+              label: v,
+              value: '',
+            }))}
+          />
+          <ResourceList
+            title="GPU 进程 · PID / 程序 / 显存"
+            items={metrics.processes.map((v, i) => ({
+              id: String(i),
+              label: v,
+              value: '',
+            }))}
+          />
+          <ResourceList
+            title="GPU"
+            items={metrics.gpus.map((gpu) => ({
+              id: gpu.id,
+              label: gpu.id + ' · ' + gpu.name,
+              detail: gpu.detail,
+              value: gpu.percent == null ? '—' : gpu.percent + '%',
+            }))}
+          />
+          <ResourceList
+            title={ui('Mounts', '挂载盘')}
+            items={metrics.mounts.map((mount) => ({
+              id: mount.device + ' ' + mount.mount,
+              label: mount.mount,
+              detail: mount.device + ' · 已用 ' + bytes(mount.used),
+              value:
+                bytes(mount.available) +
+                ' / ' +
+                bytes(mount.total) +
+                ui(' free', ' 可用'),
+            }))}
+          />
+          <ResourceList
+            title={ui('Network', '网络')}
+            items={metrics.network.map((device) => ({
+              id: device.name,
+              label: device.name,
+              value:
+                '↓ ' + rate(device.receive) + '  ↑ ' + rate(device.transmit),
+            }))}
+          />
+          <ResourceList
+            title={ui('Disk I/O', '磁盘 I/O')}
+            items={metrics.disks.map((disk) => ({
+              id: disk.name,
+              label: disk.name,
+              value:
+                ui('R ', '读 ') +
+                rate(disk.read) +
+                ui(' · W ', ' · 写 ') +
+                rate(disk.write),
+            }))}
+          />
+        </>
+      )}
     </>
   );
 }

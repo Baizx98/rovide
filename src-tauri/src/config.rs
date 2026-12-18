@@ -8,7 +8,26 @@ use std::{
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Route {
+    pub name: String,
+    pub target: String,
+    pub port: u16,
+    #[serde(default)]
+    pub jump_hosts: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Workspace {
+    pub route_name: String,
+    pub routes: Vec<Route>,
+    pub directory: String,
+    pub sftp: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Host {
+    #[serde(default)]
+    pub workspace: Workspace,
     pub id: String,
     pub name: String,
     pub target: String,
@@ -67,6 +86,35 @@ pub struct HostInventory {
 }
 
 pub fn validate_host(host: &Host) -> Result<(), String> {
+    let w = &host.workspace;
+    if w.routes.len() > 16
+        || w.route_name.len() > 96
+        || w.route_name.chars().any(char::is_control)
+        || (!w.directory.is_empty()
+            && (!w.directory.starts_with('/')
+                || w.directory.len() > 2048
+                || w.directory.chars().any(char::is_control)))
+        || !matches!(w.sftp.as_str(), "" | "manual" | "off" | "auto")
+    {
+        return Err("请检查线路、SFTP 策略和远端绝对路径".into());
+    }
+    for route in &w.routes {
+        if route.name.trim().is_empty()
+            || route.name.len() > 96
+            || route.name.chars().any(char::is_control)
+            || route.target.len() > 255
+        {
+            return Err("线路名称或地址无效".into());
+        }
+        let alternate = Host {
+            workspace: Workspace::default(),
+            target: route.target.clone(),
+            port: Some(route.port),
+            jump_hosts: route.jump_hosts.clone(),
+            ..host.clone()
+        };
+        validate_host(&alternate)?;
+    }
     if let Some(proxy) = &host.proxy {
         proxy.validate()?;
         if host.proxy_command.is_some() || host.proxy_jump.is_some() || !host.jump_hosts.is_empty()
@@ -456,6 +504,7 @@ impl ConfigStore {
             proxy_command: None,
             proxy: None,
             environment: String::new(),
+            workspace: Default::default(),
             runtime_config: None,
             tags: vec![],
             group: "本机 SSH Config".into(),
@@ -501,7 +550,30 @@ impl ConfigStore {
     }
 
     pub fn host(&self, id: &str) -> Result<Host, String> {
+        self.on_route(id, None)
+    }
+
+    pub fn on_route(&self, id: &str, route: Option<Route>) -> Result<Host, String> {
         let mut host = self.raw_host(id)?;
+        if let Some(r) = route {
+            if !(host.target == r.target
+                && host.port.unwrap_or(22) == r.port
+                && host.jump_hosts == r.jump_hosts)
+            {
+                let saved = host
+                    .workspace
+                    .routes
+                    .iter()
+                    .find(|x| {
+                        x.target == r.target && x.port == r.port && x.jump_hosts == r.jump_hosts
+                    })
+                    .ok_or("线路已变更，请重新连接")?;
+                host.target = saved.target.clone();
+                host.port = Some(saved.port);
+                host.jump_hosts = saved.jump_hosts.clone();
+                validate_host(&host)?;
+            }
+        }
         if !host.jump_hosts.is_empty() {
             crate::key_vault::secure_dir(self)?;
             let quote = |v: &str| format!("\"{}\"", v.replace('\\', "/").replace('\"', "\\\""));
@@ -610,7 +682,13 @@ impl ConfigStore {
         let mut hosts = self.read()?;
         let users: Vec<_> = hosts
             .iter()
-            .filter(|h| h.jump_hosts.iter().any(|v| v == id))
+            .filter(|h| {
+                h.jump_hosts.iter().any(|v| v == id)
+                    || h.workspace
+                        .routes
+                        .iter()
+                        .any(|r| r.jump_hosts.iter().any(|v| v == id))
+            })
             .map(|h| h.name.as_str())
             .collect();
         if !users.is_empty() {
@@ -805,6 +883,7 @@ mod tests {
                 proxy_command: None,
                 proxy: None,
                 environment: String::new(),
+                workspace: Default::default(),
                 runtime_config: None,
                 tags: vec![],
                 group: "Research".into(),

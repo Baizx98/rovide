@@ -13,3 +13,6 @@ android/*.keystore
 *.tsbuildinfo
 src-tauri/icons/android/
 src-tauri/icons/ios/
+*.key
+*.key.pub
+*.pem

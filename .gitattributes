@@ -1,0 +1,5 @@
+
+agent/*.py text eol=lf
+agent/*.sh text eol=lf
+src-tauri/src/tmux.sh text eol=lf
+tests/tmux_pty.py text eol=lf

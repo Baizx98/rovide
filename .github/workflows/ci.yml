@@ -3,6 +3,7 @@ name: Build and test
 on:
   push:
     branches: [main]
+    tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:
 
@@ -20,6 +21,7 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
+      - run: ./scripts/release.ps1 -CheckVersion
       - run: pnpm test
       - run: rustup default stable
       - run: rustup component add rustfmt

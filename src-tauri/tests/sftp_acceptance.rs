@@ -33,6 +33,7 @@ fn real_sftp_roundtrip() {
         jump_hosts: vec![],
         proxy: None,
         environment: String::new(),
+        workspace: Default::default(),
         runtime_config: None,
         tags: vec![],
         group: String::new(),

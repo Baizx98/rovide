@@ -123,7 +123,27 @@ final class VaultCodec {
                     || host.optInt("port", 22) > 65535) throw new IllegalArgumentException("主机记录无效");
             if (!host.isNull("identityId") && !records.has("identity:" + host.getString("identityId")))
                 throw new IllegalArgumentException("关联的身份不存在");
+            JSONObject ws = host.optJSONObject("workspace");
+            if (ws != null) {
+                String dir = ws.optString("directory");
+                if (!dir.isEmpty() && (!dir.startsWith("/") || dir.matches("(?s).*\\p{Cntrl}.*") || dir.getBytes(StandardCharsets.UTF_8).length>2048))
+                    throw new IllegalArgumentException("请输入绝对路径");
+                JSONArray routes = ws.getJSONArray("routes");
+                if (routes.length()>16) throw new IllegalArgumentException("最多 16 条备用线路");
+                for(int j=0;j<routes.length();j++){
+                    JSONObject r=routes.getJSONObject(j);
+                    JSONArray refs=r.getJSONArray("jumpHosts");
+                    for(int n=0;n<refs.length();n++)if(uuid.equals(refs.getString(n))||!records.has("host:"+refs.getString(n)))
+                        throw new IllegalArgumentException("请检查备用线路的跳板主机");
+                    String addr=r.getString("target");
+                    if(r.getString("name").trim().isEmpty() || addr.isEmpty() || addr.startsWith("-") ||
+                       addr.matches("(?s).*[\\s/@\\\\\\p{Cntrl}].*") || r.getInt("port")<1 || r.getInt("port")>65535)
+                        throw new IllegalArgumentException("请检查线路名称、地址和端口");
+                }
+            }
             JSONArray jumps = host.optJSONArray("jumpHosts");
+            if(jumps!=null && (jumps.length()>8 || jumps.toString().contains("\""+uuid+"\"")))
+                throw new IllegalArgumentException("不能将自身设为跳板");
             if (jumps != null) for (int i = 0; i < jumps.length(); i++)
                 if (!records.has("host:" + jumps.getString(i)))
                     throw new IllegalArgumentException("请先解除跳板主机引用");

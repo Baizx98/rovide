@@ -394,6 +394,10 @@ it('combines adjacent VT reads before a terminal render', async () => {
     await Promise.resolve();
     const receive = fake.start.mock.calls.at(-1)![1];
     const terminal = fake.terminals.at(-1);
+    expect(terminal.write).toHaveBeenCalledWith(
+      expect.stringContaining('Rovide · LOCAL'),
+    );
+    terminal.write.mockClear();
     const erase = [27, 91, 50, 74];
     const text = [65, 66, 67];
     receive({ type: 'data', data: erase });

@@ -1,0 +1,112 @@
+name: Prepare signed draft
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/release-pipeline]
+    paths: ['.github/workflows/release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: release-draft
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm android:web
+      - run: bash android/gradlew -p android --no-daemon testReleaseUnitTest lintRelease assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-android
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: pnpm/action-setup@v4
+      - run: ./scripts/release.ps1 -CheckVersion
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml --features custom-protocol
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-windows
+          path: src-tauri/target/release/rovide.exe
+          if-no-files-found: error
+          retention-days: 2
+  sign:
+    needs: [android, windows]
+    environment: production
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-windows
+          path: src-tauri/target/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-android
+          path: artifacts
+      - run: ./scripts/release.ps1 -UseExistingBuild
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      - run: ./scripts/sign-apk.ps1
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-packages
+          path: artifacts/release/v*/*
+          if-no-files-found: error
+          retention-days: 3
+  draft:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-packages
+          path: verified
+      - name: Create unpublished draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="v$(jq -r .version package.json)"
+          (cd "verified/$tag" && sha256sum --check SHA256SUMS.txt)
+          if gh release view "$tag" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Rovide $tag" --notes-file "docs/releases/$tag.md" "verified/$tag/"*
+          test "$(gh release view "$tag" --json isDraft -q .isDraft)" = true

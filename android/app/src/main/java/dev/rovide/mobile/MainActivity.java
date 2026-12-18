@@ -98,7 +98,7 @@ public final class MainActivity extends Activity {
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setAllowFileAccess(false);
         view.getSettings().setAllowContentAccess(false);
-        view.getSettings().setDomStorageEnabled(false);
+        view.getSettings().setDomStorageEnabled(true);
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) { return true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView web, WebResourceRequest request) {
@@ -181,6 +181,32 @@ public final class MainActivity extends Activity {
                 String sessionId = args.optString("session");
                 SshConnection connection = sessions.get(sessionId);
                 switch (op) {
+                    case "copy": case "paste":
+                        runOnUiThread(() -> {
+                            try {
+                                if (connection == null || sessions.get(sessionId) != connection || !hasWindowFocus())
+                                    throw new IllegalStateException();
+                                android.content.ClipboardManager cb = getSystemService(android.content.ClipboardManager.class);
+                                if ("copy".equals(op)) {
+                                    cb.setPrimaryClip(android.content.ClipData.newPlainText("Rovide",args.optString("text")));
+                                    emit(id, "result", true);
+                                    return;
+                                }
+                                android.content.ClipData clip = cb.getPrimaryClip();
+                                CharSequence data = clip == null || clip.getItemCount()==0 ? null : clip.getItemAt(0).getText();
+                                if (data == null || data.length()==0 || data.length()>65536)
+                                    throw new IllegalStateException();
+                                String text = data.toString();
+                                if (text.matches("(?s).*\\p{Cntrl}.*")) {
+                                    new AlertDialog.Builder(MainActivity.this).setTitle("粘贴包含换行或控制字符")
+                                        .setMessage("可能立即执行命令。仅粘贴可信文本。")
+                                        .setPositiveButton("粘贴",(dialog,which)->emit(id,"result",text))
+                                        .setNegativeButton("取消",(dialog,which)->emit(id,"result",""))
+                                        .setOnCancelListener(dialog->emit(id,"result","")).show();
+                                } else emit(id,"result",text);
+                            } catch(Exception ex) { emit(id,"failure","请在前台复制或粘贴不超过 64K 的文本"); }
+                        });
+                        return;
                     case "ack": if (connection != null) connection.ack(); return;
                     case "write": if (connection != null) connection.write(args.getString("text")); return;
                     case "resize": if (connection != null) connection.resize(args.getInt("cols"), args.getInt("rows")); return;
@@ -191,7 +217,7 @@ public final class MainActivity extends Activity {
                         runOnUiThread(MainActivity.this::refreshSessionService);
                         tasks.execute(() -> {
                             try {
-                                ssh.run(vault.read().getJSONObject("records"), args.getString("hostId"), args.optString("name"));
+                                ssh.run(vault.read().getJSONObject("records"), args.getString("hostId"), args.optString("name"),args.optString("directory"),args.optString("tmuxId"),args.optLong("tmuxCreated"),args.optBoolean("exclusive"),args.optJSONObject("route"));
                             } catch (Exception e) {
                                 emit(sessionId, "error", "无法读取本地资料库");
                                 ssh.close();
@@ -211,12 +237,32 @@ public final class MainActivity extends Activity {
                             try {
                                 Object result;
                                 switch (op) {
+                                    case "importText":
+                                        try(InputStream in=new java.io.ByteArrayInputStream(args.getString("text").getBytes(java.nio.charset.StandardCharsets.UTF_8))){
+                                            vault.importKey(args.getString("name"),PrivateKeyImport.read(in,()->promptUser("SSH 私钥口令","用于验证密钥，不会保存。",true)));
+                                        }
+                                        result=vault.overview();break;
                                     case "overview": result = vault.overview(); break;
                                     case "save": case "remove": case "snippets": case "removeKey":
                                         vault.edit(op, args.getJSONObject("value")); result = vault.overview(); break;
                                     case "preview": result = sync.preview(args); break;
                                     case "commit": sync.commit(args.getJSONObject("choices")); result = vault.overview(); break;
                                     case "cancel": sync.clear(); result = true; break;
+                                    case "historyBlob": result=new Nutstore(vault).historyBlob(args); break;
+                                    case "tmux":
+                                        try (java.io.InputStream script = getAssets().open("tmux.sh")) {
+                                            SshConnection control = connection==null ? new SshConnection(frontend(id),80,24) : connection;
+                                            result=control.control(vault.read().getJSONObject("records"),args,script);
+                                        }
+                                        break;
+                                    case "metrics": case "probe":
+                                        if (connection == null) throw new IllegalStateException("SSH 已断开");
+                                        if ("metrics".equals(op)) {
+                                            try (java.io.InputStream source = getAssets().open("host_metrics.py")) {
+                                                result = connection.metrics(source);
+                                            }
+                                        } else result = connection.probe(args.getInt("port"), args.optBoolean("socks"));
+                                        break;
                                     case "files":
                                         if (connection == null) throw new IllegalStateException("会话已结束");
                                         result = connection.list(args.optString("path")); break;

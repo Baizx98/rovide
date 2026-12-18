@@ -75,13 +75,11 @@ final class SshConnection {
         };
     }
 
-    void run(JSONObject records, String id, String name) {
-        try {
-            JSONObject value = records.getJSONObject("host:" + id).getJSONObject("value");
-            JSONObject host = value.getJSONObject("host");
-            if (!host.isNull("proxy") || !host.isNull("proxyCommand") || !host.isNull("proxyJump") ||
-                    (host.optJSONArray("jumpHosts") != null && host.getJSONArray("jumpHosts").length() > 0))
-                throw new IllegalArgumentException("此主机需要代理或跳板，请在 Windows 端连接");
+    private final java.util.List<Session> connections=new java.util.concurrent.CopyOnWriteArrayList<>();
+    private Session login(JSONObject records, JSONObject value, Session previous) throws Exception {
+            JSONObject host=value.getJSONObject("host");
+            if (!host.isNull("proxy") || !host.isNull("proxyCommand") || !host.isNull("proxyJump"))
+                throw new IllegalArgumentException("此主机需要外部代理，请在 Windows 端连接");
             String target = host.getString("target");
             int port = host.optInt("port", 22);
             String address = "[" + target + "]:" + port;
@@ -97,7 +95,7 @@ final class SshConnection {
             if (!keyId.isEmpty()) {
                 JSONObject key = records.getJSONObject(keyId).getJSONObject("value");
                 String pass = key.optBoolean("encrypted") ? ui.prompt("SSH 私钥口令", address, true) : "";
-                if (pass == null) return;
+                if (pass == null) return null;
                 jsch.addIdentity(keyId, key.getString("privateKey").getBytes(StandardCharsets.UTF_8),
                         null, pass.isEmpty() ? null : pass.getBytes(StandardCharsets.UTF_8));
             }
@@ -106,29 +104,99 @@ final class SshConnection {
                 password = DeviceVault.text(identity, "password");
             if (password.isEmpty() && keyId.isEmpty()) {
                 password = ui.prompt("SSH 密码", username + "@" + address, true);
-                if (password == null) return;
+                if (password == null) return null;
             }
-            if (closed) return;
-            session = jsch.getSession(username, target, port);
+            if (closed) return null;
+            if(previous!=null){
+                port=previous.setPortForwardingL("127.0.0.1",0,target,port);
+                target="127.0.0.1";
+            }
+            Session session = jsch.getSession(username, target, port);
+            connections.add(session);
+            if(closed){session.disconnect();return null;}
             session.setConfig("StrictHostKeyChecking", "yes");
             session.setConfig("PreferredAuthentications", "publickey,password,keyboard-interactive");
             session.setServerAliveInterval(15000);
             session.setServerAliveCountMax(3);
             if (!password.isEmpty()) session.setPassword(password);
             session.connect(20000);
-            if (closed) return;
+            if (closed) return null;
+            return session;
+    }
+
+    private JSONObject authenticate(JSONObject records, String id, JSONObject route) throws Exception {
+            JSONObject value = records.getJSONObject("host:" + id).getJSONObject("value");
+            JSONObject host = value.getJSONObject("host");
+            if(route!=null){
+                JSONArray routes=host.optJSONObject("workspace")==null?null:host.getJSONObject("workspace").optJSONArray("routes");
+                boolean found=false;
+                for(int i=-1;i<(routes==null?0:routes.length());i++){
+                    JSONObject candidate=i<0?host:routes.getJSONObject(i);
+                    JSONArray hops=candidate.optJSONArray("jumpHosts");
+                    if(candidate.getString("target").equals(route.getString("target"))&&candidate.optInt("port",22)==route.getInt("port")
+                            &&(hops==null?"[]":hops.toString()).equals(route.getJSONArray("jumpHosts").toString())){
+                        host.put("target",candidate.getString("target")).put("port",candidate.optInt("port",22)).put("jumpHosts",hops);
+                        found=true;
+                        break;
+                    }
+                }
+                if(!found)throw new IllegalArgumentException("线路已变更，请重新连接");
+            }
+            JSONArray jumps = host.optJSONArray("jumpHosts");
+            Session previous=null;
+            java.util.Set<String> visited=new java.util.HashSet<>();
+            visited.add(id);
+            if(jumps!=null)for(int i=0;i<jumps.length();i++){
+                String hop=jumps.getString(i);
+                if(i>=8||!visited.add(hop))throw new IllegalArgumentException("跳板链无效");
+                JSONObject via=records.getJSONObject("host:"+hop).getJSONObject("value");
+                JSONArray nested=via.getJSONObject("host").optJSONArray("jumpHosts");
+                if(nested!=null && nested.length()>0)throw new IllegalArgumentException("请按顺序列出跳板，不使用嵌套跳板");
+                previous=login(records,via,previous);
+                if(previous==null)throw new IllegalStateException("跳板连接已取消");
+            }
+            session=login(records,value,previous);
+            if(session==null||closed)throw new IllegalStateException("连接已取消");
+            return host;
+    }
+
+    private static String quote(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    String control(JSONObject records, JSONObject args, InputStream source) throws Exception {
+        String action=args.getString("action"), target=args.getString("target"), name=args.getString("name");
+        if (!action.matches("list|rename|kill") || (!action.equals("list") && !target.matches("[0-9]{1,16}")) ||
+                (action.equals("rename") && !name.matches("[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}"))) throw new IllegalArgumentException("会话参数无效");
+        try {
+            if (session==null) authenticate(records,args.getString("hostId"),args.optJSONObject("route"));
+            return execute("sh -c " + quote(readBounded(source).replace("\r","")) + " rovide " + action + " " +
+                    quote(target) + " " + quote(args.getString("created")) + " " + quote(name));
+        } finally { if (writer==null) close(); }
+    }
+
+    void run(JSONObject records,String id,String name,String directory,String tmuxId,long created,boolean exclusive,JSONObject route) {
+        try {
+            JSONObject host=authenticate(records,id,route);
+            JSONObject ws=host.optJSONObject("workspace");
+            String dir=!tmuxId.isEmpty()?"":!name.isEmpty()||!directory.isEmpty()?directory:ws==null?"":ws.optString("directory");
+            if(!dir.isEmpty() && (!dir.startsWith("/") || dir.matches("(?s).*\\p{Cntrl}.*")))throw new IllegalArgumentException("启动目录必须是绝对路径");
+            String cd=dir.isEmpty()?"":"cd -- '"+dir.replace("'","'\\''")+"' || exit 72; ";
             int openingCols = cols, openingRows = rows;
-            if (name.isEmpty()) {
+            if (tmuxId.isEmpty() && name.isEmpty() && dir.isEmpty()) {
                 ChannelShell shell = (ChannelShell) session.openChannel("shell");
                 shell.setPtyType("xterm-256color", openingCols, openingRows, 0, 0);
                 channel = shell;
             } else {
-                if (!name.matches("[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}"))
+                if (!name.isEmpty() && !name.matches("[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}"))
                     throw new IllegalArgumentException("会话名无效");
                 ChannelExec exec = (ChannelExec) session.openChannel("exec");
                 exec.setPty(true);
                 exec.setPtyType("xterm-256color", openingCols, openingRows, 0, 0);
-                exec.setCommand("command -v tmux >/dev/null 2>&1 || { echo 'tmux not installed'; exit 127; }; exec tmux new-session -A -s '" + name + "'");
+                if(!tmuxId.isEmpty()){
+                    if(!tmuxId.matches("[0-9]{1,16}"))throw new IllegalArgumentException("会话编号无效");
+                    exec.setCommand("[ \"$(tmux display-message -p -t '$"+tmuxId+"' '#{session_created}')\" = '"+created+"' ] || { echo 'Rovide: tmux session expired'; exit 1; }; exec tmux attach-session " + (exclusive?"-d ":"") + "-t '$" + tmuxId + "'");
+                }else exec.setCommand(cd+(name.isEmpty()?"exec \"$SHELL\" -i":"command -v tmux >/dev/null 2>&1 || { echo 'tmux not installed'; exit 127; }; exec tmux new-session -s '" + name + "'" + (dir.isEmpty()?"":" -c \"$PWD\"")));
                 channel = exec;
             }
             InputStream input = channel.getInputStream();
@@ -188,6 +256,50 @@ final class SshConnection {
         }
     }
 
+    private static String readBounded(InputStream input) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        for (int n; (n = input.read(buf)) >= 0;) {
+            if (out.size() + n > 262144) throw new IllegalStateException("监控数据过大");
+            out.write(buf, 0, n);
+        }
+        return out.toString("UTF-8");
+    }
+
+    private String execute(String command) throws Exception {
+        ChannelExec exec = (ChannelExec)session.openChannel("exec");
+        java.util.Timer timer = new java.util.Timer(true);
+        try {
+            timer.schedule(new java.util.TimerTask() {
+                public void run() { exec.disconnect(); }
+            }, 16000);
+            exec.setCommand(command);
+            InputStream in = exec.getInputStream();
+            exec.connect(6000);
+            String data = readBounded(in).trim();
+            if (data.isEmpty()) throw new IllegalStateException("请检查远端 Python 3 或 curl");
+            return data;
+        } finally {
+            timer.cancel();
+            exec.disconnect();
+        }
+    }
+
+    JSONObject metrics(InputStream source) throws Exception {
+        String code = readBounded(source);
+        long start = android.os.SystemClock.elapsedRealtime();
+        JSONObject data = new JSONObject(execute("python3 -c '" + code.replace("'", "'\\''") + "'"));
+        return data.put("latency", Math.max(0L,android.os.SystemClock.elapsedRealtime() - start - data.optLong("collectorMs")));
+    }
+
+    JSONArray probe(int port, boolean socks) throws Exception {
+        if (port < 1 || port > 65535) throw new IllegalArgumentException("端口无效");
+        String result = execute("for url in https://www.google.com/generate_204 https://github.com/ https://pypi.org/; do curl -q --noproxy '' --proxy "
+            + (socks ? "socks5h" : "http") + "://127.0.0.1:" + port
+            + " --max-time 3 --silent --output /dev/null --write-out '%{http_code} %{time_total}\\n' \"$url\"; done");
+        return new JSONArray(java.util.Arrays.asList(result.split("\\n")));
+    }
+
     JSONObject list(String directory) throws Exception {
         return (JSONObject) files(sftp -> {
             if (!directory.isEmpty()) sftp.cd(directory);
@@ -208,6 +320,6 @@ final class SshConnection {
         capacity.release();
         send.shutdownNow();
         if (channel != null) channel.disconnect();
-        if (session != null) session.disconnect();
+        for(int i=connections.size()-1;i>=0;i--)connections.get(i).disconnect();
     }
 }

@@ -1,3 +1,5 @@
+import { Routes } from '../src/components/Routes';
+import type { Endpoint as RouteHost } from '../src/lib/routes';
 import { useEffect, useState } from 'react';
 import {
   ArrowUp,
@@ -22,6 +24,12 @@ export function HostForm({
   vault: Vault;
   done: Done;
 }) {
+  const [endpoint, update] = useState<RouteHost>({
+    target: host?.target ?? seed?.target ?? '',
+    port: host?.port ?? seed?.port ?? 22,
+    jumpHosts: host?.jumpHosts ?? [],
+    workspace: host?.workspace,
+  });
   const [remove, setRemove] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,6 +45,8 @@ export function HostForm({
             await request(remove ? 'remove' : 'save', {
               value: {
                 ...fields,
+                workspace: endpoint.workspace,
+                jumpHosts: endpoint.jumpHosts,
                 id: host?.id ?? '',
                 port: Number(fields.port),
                 clearPassword: !!fields.clearPassword,
@@ -75,7 +85,10 @@ export function HostForm({
                 spellCheck={false}
                 required
                 placeholder="主机名或 IP"
-                defaultValue={host?.target ?? seed?.target}
+                value={endpoint.target}
+                onChange={(e) =>
+                  update({ ...endpoint, target: e.target.value })
+                }
               />
             </label>
             <label>
@@ -86,10 +99,44 @@ export function HostForm({
                 min={1}
                 max={65535}
                 required
-                defaultValue={host?.port ?? seed?.port ?? 22}
+                value={endpoint.port || ''}
+                onChange={(e) =>
+                  update({ ...endpoint, port: Number(e.target.value) })
+                }
               />
             </label>
           </div>
+          <Routes
+            choices={vault.hosts.filter((h) => h.id !== host?.id)}
+            host={endpoint}
+            update={(patch) => update({ ...endpoint, ...patch })}
+          />
+          <label>
+            默认线路跳板
+            <select
+              value={endpoint.jumpHosts?.join(',') || ''}
+              onChange={(e) =>
+                update({
+                  ...endpoint,
+                  jumpHosts: e.target.value ? [e.target.value] : [],
+                })
+              }
+            >
+              <option value="">直连</option>
+              {(endpoint.jumpHosts?.length ?? 0) > 1 && (
+                <option value={endpoint.jumpHosts!.join(',')}>
+                  保留多级跳板
+                </option>
+              )}
+              {vault.hosts
+                .filter((h) => h.id !== host?.id)
+                .map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+            </select>
+          </label>
           <label>
             用户名
             <input

@@ -1,4 +1,6 @@
 export type Host = {
+  workspace?: import('../src/lib/routes').Workspace;
+  jumpHosts?: string[];
   id: string;
   name: string;
   username: string;
@@ -18,6 +20,7 @@ export type Vault = {
   snippets?: Snippet[];
 };
 export type Session = {
+  directory?: string;
   id: string;
   host: Host;
   name: string;
