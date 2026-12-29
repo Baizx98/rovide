@@ -323,6 +323,39 @@ pub fn preview(
         inspect(store, path.ok_or("未选择私钥")?, "Preview")
     }
 }
+pub fn import_pair(
+    store: &ConfigStore,
+    private: &str,
+    public: &str,
+    label: &str,
+) -> Result<PublicKey, String> {
+    let normalized = format!(
+        "{}\n",
+        private
+            .trim_start_matches('\u{feff}')
+            .trim()
+            .replace("\r\n", "\n")
+    );
+    if !normalized.starts_with("-----BEGIN ") || !normalized.contains("PRIVATE KEY-----") {
+        return Err("请选择 SSH 私钥".into());
+    }
+    if !public.is_empty() {
+        let public = public.trim_start_matches('\u{feff}').trim();
+        if public.lines().count() != 1 || public.split_whitespace().count() < 2 {
+            return Err("需要单行 OpenSSH 公钥".into());
+        }
+        let derived = preview(store, None, Some(&normalized))?;
+        if !derived
+            .public_key
+            .split_whitespace()
+            .take(2)
+            .eq(public.split_whitespace().take(2))
+        {
+            return Err("公钥与私钥不匹配，未保存".into());
+        }
+    }
+    import_text(store, &normalized, label)
+}
 pub fn import_text(store: &ConfigStore, text: &str, label: &str) -> Result<PublicKey, String> {
     if text.len() > 1024 * 1024 || !text.starts_with("-----BEGIN ") {
         return Err("请输入有效的 OpenSSH 私钥，最大 1 MiB".into());
@@ -355,6 +388,51 @@ pub fn import_text(store: &ConfigStore, text: &str, label: &str) -> Result<Publi
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "Requires a local public-key-only SSH fixture"]
+    fn pair_loopback() {
+        let root = std::path::PathBuf::from(std::env::var("ROVIDE_LOOP").unwrap());
+        let store = ConfigStore::new(root.join("config"), root.join("home"));
+        let private = fs::read_to_string(root.join("client")).unwrap();
+        let public = fs::read_to_string(root.join("client.pub")).unwrap();
+        let port: u16 = std::env::var("ROVIDE_PORT").unwrap().parse().unwrap();
+        let key = import_pair(
+            &store,
+            &private.trim().replace('\n', "\r\n"),
+            &public,
+            "Local",
+        )
+        .unwrap();
+        let host:crate::config::Host=serde_json::from_value(serde_json::json!({"id":"","name":"test","target":"127.0.0.1","username":"dev","port":port,"identityFile":key.private_path,"group":"","source":"app"})).unwrap();
+        let saved = store.save(host).unwrap();
+        let output = Command::new(ssh::ssh_program())
+            .args([
+                "-F",
+                "none",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "IdentityAgent=none",
+                "-o",
+                "StrictHostKeyChecking=yes",
+                "-o",
+            ])
+            .arg(format!(
+                "UserKnownHostsFile=\"{}\"",
+                root.join("known").display()
+            ))
+            .args(ssh::ssh_arguments(&saved).unwrap())
+            .arg(&saved.target)
+            .arg("test")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.stdout, b"AUTHENTICATED");
+    }
     #[test]
     fn imports_always_create_managed_copies_without_modifying_source() {
         let tmp = tempfile::tempdir().unwrap();
@@ -439,7 +517,14 @@ mod tests {
         assert_eq!(previewed.public_key, original.public_key);
         assert_eq!(store.key_records().unwrap().len(), before);
         assert!(!Path::new(&previewed.private_path).exists());
-        let pasted = import_text(&store, &text, "Pasted Key").unwrap();
+        assert!(import_pair(&store, &text, "ssh-ed25519 bad", "Mismatch").is_err());
+        let pasted = import_pair(
+            &store,
+            &text.trim().replace("\n", "\r\n"),
+            &original.public_key,
+            "Pasted Key",
+        )
+        .unwrap();
         assert_eq!(pasted.source, "managed");
         assert_eq!(pasted.public_key, original.public_key);
         let host:crate::config::Host=serde_json::from_value(serde_json::json!({"id":"","name":"fixture","target":"example.invalid","username":null,"port":22,"identityFile":pasted.private_path,"group":"","source":"app"})).unwrap();

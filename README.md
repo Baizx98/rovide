@@ -4,6 +4,8 @@
 
 # Rovide
 
+**3.3 极简界面测试中** · [当前功能范围](docs/releases/v3.3.0.md) · 下方旧版截图及高级功能说明仅适用于 3.2 和更早版本。
+
 **在电脑上启动远程任务，在手机上接着用。**
 
 [![CI](https://github.com/Baizx98/rovide/actions/workflows/ci.yml/badge.svg)](https://github.com/Baizx98/rovide/actions/workflows/ci.yml)
@@ -22,7 +24,7 @@ Rovide 是一个开源 SSH 客户端。同一主机可保存多条线路，支�
 
 ## 快速开始
 
-当前源码为 **3.2.0**。Windows x64 安装包支持启动检查和确认后升级，详见[版本发布与更新验证](docs/release.md)。可从 [Signed packages](https://github.com/Baizx98/rovide/actions/workflows/release.yml) 成功运行的 verified-packages 下载签名安装包，或[自行构建](CONTRIBUTING.md)。测试包用于试用，请保留主机和密钥的独立备份。
+当前源码为 **3.3.0**。Windows x64 安装包支持启动检查和确认后升级，详见[版本发布与更新验证](docs/release.md)。可从 [Signed packages](https://github.com/Baizx98/rovide/actions/workflows/release.yml) 成功运行的 verified-packages 下载签名安装包，或[自行构建](CONTRIBUTING.md)。测试包用于试用，请保留主机和密钥的独立备份。
 
 1. 在主机面板新增主机，按地址核对 SSH 指纹。Windows 可用 Ctrl P 搜索主机，按 Enter 打开终端。
 2. 点击主机打开终端。用 Ctrl Shift T 创建持久终端，目标主机需已安装 tmux。

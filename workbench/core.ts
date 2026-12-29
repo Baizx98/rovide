@@ -68,7 +68,7 @@ export function save(key: string, data: unknown) {
   localStorage.setItem('rv3:' + key, JSON.stringify(data));
 }
 export const prefs = load('prefs', {
-  size: phone ? 13 : 14,
+  size: phone ? 13 : 17,
   monitor: false,
   welcome: true,
   history: false,
@@ -336,14 +336,19 @@ export class Session {
     cursorStyle: 'block',
     scrollback: 8000,
     theme: {
-      background: '#141725',
-      foreground: '#e1e4f8',
-      cursor: '#bfb0ff',
-      selectionBackground: '#494476',
-      green: '#6ee2b8',
-      blue: '#a6b3ff',
-      yellow: '#ffca80',
-      cyan: '#76d9dc',
+      background: '#ffffff',
+      foreground: '#19191b',
+      cursor: '#1b1b1c',
+      selectionBackground: '#c6daf9',
+      green: '#107855',
+      yellow: '#956209',
+      blue: '#225aba',
+      cyan: '#08787f',
+      white: '#545454',
+      brightWhite: '#555555',
+      brightGreen: '#17875d',
+      brightYellow: '#906009',
+      brightCyan: '#00747b',
     },
   });
   fit = new FitAddon();
@@ -393,7 +398,9 @@ export class Session {
     });
     this.term.attachCustomKeyEventHandler((e) => {
       if (
-        (e.ctrlKey && e.shiftKey && ['KeyP', 'KeyT'].includes(e.code)) ||
+        (e.ctrlKey &&
+          e.shiftKey &&
+          ['KeyP', 'KeyT', 'KeyB', 'KeyK'].includes(e.code)) ||
         (e.ctrlKey && e.key === ',') ||
         (e.altKey && /^[1-9]$/.test(e.key))
       )
@@ -533,14 +540,6 @@ export class Session {
     this.link = link;
 
     update();
-    if (prefs.welcome)
-      this.term.writeln(
-        '\x1b[38;5;147m╭──╮  Rovide\x1b[0m  ·  ' +
-          modes[this.spec.mode] +
-          '\r\n\x1b[38;5;147m│❯_│\x1b[0m  ' +
-          (this.spec.host?.name || '本地终端').replace(/[\x00-\x1f\x7f]/g, '') +
-          '\r\n\x1b[38;5;147m╰──╯  Ctrl Shift R · 历史提示  /  Tab · 补全\x1b[0m\r\n',
-      );
     const exit = (reason: string) => {
       if (link !== this.link || link.closed) return;
       this.online = false;
@@ -562,7 +561,7 @@ export class Session {
       this.spec.exclusive = false;
       record(this.spec);
       const h = this.spec.host;
-      if (h && (this.spec.mode === 'tmux' || options(h).auto))
+      if (h && this.spec.mode === 'tmux')
         window.setTimeout(() => {
           if (!link.closed) void refresh(h, this.spec.route);
         }, 450);

@@ -1,1 +1,1 @@
-import '../workbench/start';
+import '../workbench/Minimal';

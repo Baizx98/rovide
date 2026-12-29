@@ -37,6 +37,21 @@ public final class MainActivity extends Activity {
     private DeviceVault vault;
     private Nutstore sync;
     private WebView view;
+    private volatile boolean acceptKeys;
+    private String keyDocument(Uri uri) throws Exception {
+        if (uri == null || !"content".equals(uri.getScheme())) throw new IllegalArgumentException("请选择密钥文件");
+        try (InputStream in=getContentResolver().openInputStream(uri)){
+            java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+            byte[] block=new byte[4096];
+            for(int n;(n=in.read(block))>=0;) {
+                if(data.size()+n>1048576) throw new IllegalArgumentException("密钥过大");
+                data.write(block,0,n);
+            }
+            String text=data.toString("UTF-8").trim();
+            if(!text.matches("(?s)^(-----BEGIN .*PRIVATE KEY-----|ssh-|ecdsa-|sk-).*")) throw new IllegalArgumentException("请选择 SSH 密钥");
+            return text;
+        }
+    }
     private JSONObject transfer;
     private volatile boolean destroyed;
     private boolean serviceRunning;
@@ -95,6 +110,25 @@ public final class MainActivity extends Activity {
         }
         setContentView(frame);
         // xterm.js runs only in the packaged UI. Deny all non-asset requests and navigations below.
+        view.setOnDragListener((v,event)->{
+            if(!acceptKeys)return false;
+            if(event.getAction()==android.view.DragEvent.ACTION_DRAG_STARTED)
+                return event.getClipDescription()!=null && event.getClipDescription().hasMimeType("*/*");
+            if(event.getAction()==android.view.DragEvent.ACTION_DROP){
+                android.view.DragAndDropPermissions grants=requestDragAndDropPermissions(event);
+                android.content.ClipData clip=event.getClipData();
+                tasks.execute(()->{
+                    try {
+                        org.json.JSONArray files=new org.json.JSONArray();
+                        if(clip.getItemCount()>2)throw new IllegalArgumentException();
+                        for(int j=0;j<clip.getItemCount();j++)files.put(keyDocument(clip.getItemAt(j).getUri()));
+                        if(acceptKeys)emit("dropKeys","data",files.toString());
+                    }catch(Exception e){emit("dropKeys","error","请选择一对 SSH 密钥");}
+                    finally{if(grants!=null)grants.release();}
+                });
+            }
+            return true;
+        });
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setAllowFileAccess(false);
         view.getSettings().setAllowContentAccess(false);
@@ -228,6 +262,8 @@ public final class MainActivity extends Activity {
                             }
                         });
                         return;
+                    case "acceptKeys": acceptKeys=args.optBoolean("enabled");return;
+                    case "keyDocument": runOnUiThread(()->chooseFile(args,IMPORT_KEY));return;
                     case "importKey": case "upload": case "download":
                         runOnUiThread(() -> chooseFile(args, op.equals("importKey") ? IMPORT_KEY :
                                 op.equals("upload") ? UPLOAD : DOWNLOAD));
@@ -239,13 +275,21 @@ public final class MainActivity extends Activity {
                                 switch (op) {
                                     case "importText":
                                         try(InputStream in=new java.io.ByteArrayInputStream(args.getString("text").getBytes(java.nio.charset.StandardCharsets.UTF_8))){
-                                            vault.importKey(args.getString("name"),PrivateKeyImport.read(in,()->promptUser("SSH 私钥口令","用于验证密钥，不会保存。",true)));
+                                            JSONObject pair=PrivateKeyImport.read(in,()->promptUser("SSH 私钥口令","仅用于本次验证",true));
+                                            String pub=args.optString("publicText").trim();
+                                            if(!pub.isEmpty()){
+                                                String[] parts=pub.split("\\s+",3);
+                                                if(pub.contains("\n")||parts.length<2||!(parts[0]+" "+parts[1]).equals(pair.getString("publicKey")))
+                                                    throw new IllegalArgumentException("公钥与私钥不匹配，未保存");
+                                            }
+                                            vault.importKey(args.getString("name"),pair);
                                         }
                                         result=vault.overview();break;
                                     case "overview": result = vault.overview(); break;
                                     case "save": case "remove": case "snippets": case "removeKey":
-                                        vault.edit(op, args.getJSONObject("value")); result = vault.overview(); break;
+                                        vault.edit(op, args.getJSONObject("value")); result = vault.overview().put("savedId",args.getJSONObject("value").optString("id")); break;
                                     case "preview": result = sync.preview(args); break;
+                                    case "previewDetails": result = sync.previewDetails(args); break;
                                     case "commit": sync.commit(args.getJSONObject("choices")); result = vault.overview(); break;
                                     case "cancel": sync.clear(); result = true; break;
                                     case "historyBlob": result=new Nutstore(vault).historyBlob(args); break;
@@ -299,6 +343,9 @@ public final class MainActivity extends Activity {
         Uri uri = data.getData();
         tasks.execute(() -> {
             try {
+                if(request==IMPORT_KEY && "keyDocument".equals(args.optString("op"))){
+                    emit(id,"result",keyDocument(uri));return;
+                }
                 if (request == IMPORT_KEY) {
                     try (InputStream in = getContentResolver().openInputStream(uri)) {
                         JSONObject material = PrivateKeyImport.read(in,

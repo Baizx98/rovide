@@ -101,7 +101,7 @@ final class Nutstore {
                 boolean upload = conflict ? "local".equals(choices.optString(id)) : !equal(before, left);
                 selected = upload ? left : right;
                 changes.put(new JSONObject().put("id", id).put("name", (left != null ? left : right).getString("name"))
-                        .put("action", conflict ? "冲突" : selected == null ? (upload ? "删除云端" : "删除本地")
+                        .put("local",description(left)).put("cloud",description(right)).put("action", conflict ? "冲突" : selected == null ? (upload ? "删除云端" : "删除本地")
                                 : upload ? "上传" : "下载"));
             }
             if (selected == null) deleted.add(id);
@@ -135,6 +135,18 @@ final class Nutstore {
                 throw new IllegalStateException("无法校验历史快照，请重新同步");
             return new JSONObject().put("body",result).put("revision",response.header("ETag"));
         } finally {auth=null;}
+    }
+
+    synchronized JSONObject previewDetails(JSONObject args) throws Exception {
+        return new JSONObject().put("changes",preview(args)).put("cloudExists",exists);
+    }
+
+    private static Object description(JSONObject record) throws Exception {
+        if(record==null)return JSONObject.NULL;
+        JSONObject value=record.getJSONObject("value"),host=value.optJSONObject("host");
+        String detail=host==null?value.optString("fingerprint",record.optString("name")):
+            host.optString("username")+"@"+host.optString("target")+":"+host.optInt("port",22);
+        return new JSONObject().put("detail",detail);
     }
 
     synchronized JSONArray preview(JSONObject args) throws Exception {

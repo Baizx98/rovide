@@ -520,6 +520,7 @@ pub fn run() {
             pick_terminal_folder,
             register_private_key,
             import_key_text,
+            import_key_pair,
             preview_private_key,
             remove_vault_key,
             create_vault_key,
@@ -620,6 +621,35 @@ fn write_ui_state(
     config.save_ui_value(key, value)
 }
 
+#[tauri::command]
+async fn import_key_pair(
+    config: tauri::State<'_, ConfigStore>,
+    private_path: Option<String>,
+    private_text: Option<String>,
+    public_path: Option<String>,
+    public_text: Option<String>,
+    label: String,
+) -> Result<ssh::PublicKey, String> {
+    let store = config.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        fn material(path: Option<String>, text: Option<String>) -> Result<String, String> {
+            if let Some(path) = path {
+                let meta = std::fs::metadata(&path).map_err(|_| "无法读取密钥文件")?;
+                if !meta.is_file() || meta.len() > 1048576 {
+                    return Err("请选择不超过 1 MiB 的密钥文件".into());
+                }
+                std::fs::read_to_string(path).map_err(|_| "密钥文件读取失败".into())
+            } else {
+                Ok(text.unwrap_or_default())
+            }
+        }
+        let private = material(private_path, private_text)?;
+        let public = material(public_path, public_text)?;
+        crate::key_vault::import_pair(&store, &private, &public, &label)
+    })
+    .await
+    .map_err(|_| "密钥导入失败")?
+}
 #[tauri::command]
 async fn import_key_text(
     config: tauri::State<'_, ConfigStore>,

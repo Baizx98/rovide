@@ -146,7 +146,7 @@ final class DeviceVault implements Nutstore.Store {
                 for (String field : new String[]{"password","proxyPassword","keyHint","systemAlias"})
                     value.put(field, JSONObject.NULL);
             }
-            if (args.has("workspace")) host.put("workspace",args.getJSONObject("workspace"));
+            if (args.optJSONObject("workspace")!=null) host.put("workspace",args.getJSONObject("workspace"));
             if (args.has("jumpHosts")) host.put("jumpHosts",args.getJSONArray("jumpHosts"));
             host.put("id", id).put("name", name).put("target", target).put("username", user)
                     .put("port", args.getInt("port")).put("group", args.optString("group")).put("source", "app");
@@ -155,6 +155,7 @@ final class DeviceVault implements Nutstore.Store {
             value.put("host", host).put("keyRef", key.isEmpty() ? JSONObject.NULL : key);
             if (args.optBoolean("clearPassword")) value.put("password", JSONObject.NULL);
             if (!args.optString("password").isEmpty()) value.put("password", args.getString("password"));
+            args.put("id",id);
             records.put("host:" + id, new JSONObject().put("kind", "host").put("name", name).put("value", value));
         }
         VaultCodec.validate(new JSONObject().put("version", 1).put("revision", UUID.randomUUID().toString())
