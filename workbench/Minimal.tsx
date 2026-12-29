@@ -224,7 +224,7 @@ function ToolKeys({ t }: { t: Session }) {
     </div>
   );
 }
-type Source = { path?: string; text?: string };
+type Source = { path?: string; text?: string; file?: string };
 function Pair({ done }: { done: (k: PublicKey) => void }) {
   const [priv, A] = state<Source>({}),
     [pub, B] = state<Source>({}),
@@ -249,7 +249,12 @@ function Pair({ done }: { done: (k: PublicKey) => void }) {
       listeners.set('dropKeys', (type, v) =>
         type === 'error'
           ? E(v)
-          : files(JSON.parse(v).map((text: string) => ({ text }))),
+          : files(
+              JSON.parse(v).map((text: string) => ({
+                text,
+                file: '已拖入文件',
+              })),
+            ),
       );
       send('acceptKeys', { enabled: true });
       return () => {
@@ -284,7 +289,7 @@ function Pair({ done }: { done: (k: PublicKey) => void }) {
               try {
                 if (phone) {
                   const text = await request<string>('keyDocument');
-                  if (text) files([{ text }]);
+                  if (text) files([{ text, file: '已选择文件' }]);
                 } else {
                   const path = await backend.pickTransferPath(false);
                   if (path) {
@@ -304,7 +309,7 @@ function Pair({ done }: { done: (k: PublicKey) => void }) {
         {v.path || v.text ? (
           <div className="row input">
             <Check />
-            {v.path?.split(/[\\/]/).pop() || '已粘贴'}
+            {v.path?.split(/[\\/]/).pop() || v.file || '已粘贴'}
             {gap}
             <Icon title="移除" run={() => set({})}>
               <X />
@@ -322,7 +327,10 @@ function Pair({ done }: { done: (k: PublicKey) => void }) {
                 if (list.some((f) => f.size > 1048576)) return E('最大 1 MiB');
                 files(
                   await Promise.all(
-                    list.map(async (f) => ({ text: await f.text() })),
+                    list.map(async (f) => ({
+                      text: await f.text(),
+                      file: f.name,
+                    })),
                   ),
                 );
               }
@@ -934,7 +942,7 @@ function App() {
       <label>
         名称
         <input
-          autoFocus
+          autoFocus={!phone}
           value={draft.name}
           placeholder={draft.target}
           onChange={(e) => H({ ...draft, name: e.target.value })}

@@ -868,3 +868,18 @@ button.line {
 .compact .brand {
   margin: 0;
 }
+
+.mobile .stack > .row > .go {
+  flex: 1;
+  min-width: 0;
+}
+.mobile aside:has(.edit) > .search {
+  display: none;
+}
+.mobile .page > .icon {
+  margin-bottom: 10px;
+}
+.mobile .tools button.on {
+  background: #25262a;
+  color: #fff;
+}
